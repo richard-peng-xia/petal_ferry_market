@@ -1,0 +1,1539 @@
+import Phaser from 'phaser'
+import { Market, fresh, settle, padCost, slots, statOf, rep, type State } from './game'
+import { boatPeriod, boatCap, boatUpCost, shipTargets, importsOf, fmt, toolNames, cutRadius, ECON, importPremium, demandWave, landOf, crateOf, madeIn } from './data'
+import {
+  t,
+  byId as P,
+  type Station,
+  goods,
+  price,
+  prices,
+  regions,
+  jobs,
+  jobById,
+  machines,
+  machineById,
+  stations,
+  jobUpCost,
+  machineUpCost,
+  helperWalk,
+  helperCarry,
+  helperWork,
+  upKinds,
+  maxLevel,
+  capacity,
+  walkSpeed,
+  clamp,
+  type Job,
+} from './data'
+import { Archive, encode, decode } from './save'
+import stamp from './version.json'
+import { Island } from './scene'
+import { Sound } from './audio'
+import { glyph } from './art'
+import { guide } from './guide'
+import './style.css'
+
+const $ = (id: string) => document.getElementById(id)!
+const m = new Market(fresh()),
+  store = new Archive(),
+  audio = new Sound()
+const gameRoot = $('shell'),
+  surface = $('play'),
+  shade = $('shade'),
+  content = $('content'),
+  stick = $('stick')
+const icons = new Map<string, string>()
+function img(name: string) {
+  if (!icons.has(name)) icons.set(name, glyph(name).toDataURL())
+  const a = new Image()
+  a.src = icons.get(name)!
+  a.alt = ''
+  a.draggable = false
+  return a
+}
+const bind = (id: string, fn: () => void) => {
+  $(id).onclick = fn
+}
+let message = 0,
+  fast = false,
+  fps = false,
+  mutedAt = 0,
+  hidden = document.hidden,
+  pausedSize = false,
+  busy = false,
+  launched = false
+function toast(key: string, v: Record<string, string | number> = {}) {
+  $('message').textContent = t(key, v)
+  clearTimeout(message)
+  message = window.setTimeout(() => ($('message').textContent = ''), 2700)
+}
+m.notice = toast
+function playSound() {
+  audio.unlock()
+  if (audio.started) audio.setMusic(regions[m.s.region].music)
+}
+document.addEventListener('pointerup', playSound, { capture: true })
+document.addEventListener('click', playSound, { capture: true })
+function style() {
+  document.documentElement.classList.toggle('large', m.s.large)
+  $('actions').classList.toggle('mirror', m.s.left)
+  stick.classList.toggle('mirror', m.s.left)
+  audio.setVolumes(m.s.music, m.s.sfx)
+  audio.setMuted(m.s.mute)
+  $('sound').replaceChildren(img(m.s.mute ? 'mute' : 'speaker'))
+  $('sound').setAttribute('aria-label', t(m.s.mute ? 'audio.unmute' : 'audio.mute'))
+}
+function button(parent: HTMLElement, label: string, action: () => void, cls = 'primary', disabled = false, id = '') {
+  const a = document.createElement('button')
+  a.textContent = label
+  a.disabled = disabled
+  a.className = cls
+  a.onclick = action
+  if (id) a.id = id
+  parent.append(a)
+  return a
+}
+// Rows register updaters here so prices and affordability stay current without rebuilding the list.
+const live: (() => void)[] = []
+function refreshLive() {
+  for (const f of live) f()
+}
+function panel(title: string, keep = false) {
+  stop()
+  shade.hidden = false
+  const y = keep && $('heading').textContent === title ? content.scrollTop : 0
+  $('heading').textContent = title
+  content.replaceChildren()
+  live.length = 0
+  content.scrollTop = 0
+  if (y) requestAnimationFrame(() => (content.scrollTop = y))
+}
+// A purchase button that updates in place and repeats on a long press (a scroll cancels it).
+let holdStop: (() => void) | null = null
+document.addEventListener('pointerup', () => holdStop?.())
+document.addEventListener('pointercancel', () => holdStop?.())
+function priceButton(parent: HTMLElement, cost: () => number, label: (c: number) => string, buy: () => boolean, id: string, cls = 'primary') {
+  const b = button(parent, '', () => {}, cls, true, id)
+  const rowEl = parent.closest('.row') || parent
+  const update = () => {
+    const c = cost()
+    b.textContent = label(c)
+    b.disabled = !c || c > m.s.cash
+    rowEl.classList.toggle('afford', !!c && c <= m.s.cash)
+  }
+  update()
+  live.push(update)
+  let timer = 0,
+    repeat = 0,
+    held = false,
+    sx = 0,
+    sy = 0
+  const stopHold = () => {
+    clearTimeout(timer)
+    clearInterval(repeat)
+    timer = repeat = 0
+    if (holdStop === stopHold) holdStop = null
+  }
+  const tick = () => {
+    if (!buy()) stopHold()
+    refreshLive()
+    updateHUD()
+  }
+  b.onclick = () => {
+    if (held) {
+      held = false
+      return
+    }
+    tick()
+  }
+  b.addEventListener('pointerdown', (ev) => {
+    sx = ev.clientX
+    sy = ev.clientY
+    held = false
+    stopHold()
+    holdStop = stopHold
+    timer = window.setTimeout(() => {
+      held = true
+      tick()
+      repeat = window.setInterval(tick, 230)
+    }, 420)
+  })
+  b.addEventListener('pointermove', (ev) => {
+    if (timer && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 10) stopHold()
+  })
+  b.addEventListener('pointerleave', stopHold)
+  return b
+}
+function chips(items: [string, string][], current: string, pick: (v: string) => void) {
+  const box = document.createElement('div')
+  box.className = 'tabs'
+  for (const [v, label] of items) button(box, label, () => pick(v), 'chip' + (v === current ? ' on' : ''), false, 'tab-' + v)
+  content.append(box)
+  return box
+}
+function text(str: string, cls = '') {
+  const a = document.createElement('p')
+  a.textContent = str
+  if (cls) a.className = cls
+  content.append(a)
+  return a
+}
+function row(label: string, detail = '', icon = '', iconUrl = '') {
+  const a = document.createElement('div')
+  a.className = 'row'
+  const left = document.createElement('div'),
+    wrap = document.createElement('span'),
+    name = document.createElement('strong')
+  name.textContent = label
+  wrap.append(name)
+  if (detail) {
+    const sub = document.createElement('small')
+    sub.textContent = detail
+    wrap.append(sub)
+  }
+  if (icon) left.append(img(icon))
+  if (iconUrl) {
+    const i = new Image()
+    i.src = iconUrl
+    i.alt = ''
+    left.append(i)
+  }
+  left.append(wrap)
+  a.append(left)
+  content.append(a)
+  return a
+}
+function heading(str: string) {
+  const a = document.createElement('h3')
+  a.textContent = str
+  content.append(a)
+}
+const wide = (key: string, run: () => void, id = '', cls = 'primary') => button(content, t(key), run, 'wide ' + cls, false, id)
+function close() {
+  shade.hidden = true
+  content.replaceChildren()
+  stop()
+  updateHUD()
+}
+bind('close', close)
+shade.addEventListener('pointerdown', (ev) => {
+  if (ev.target === shade && !busy) {
+    ev.preventDefault()
+    close()
+  }
+})
+function changeOption(k: 'eco' | 'mute' | 'tutorial' | 'left' | 'motion' | 'large') {
+  m.s[k] = !m.s[k]
+  style()
+  void save()
+}
+function slider(label: string, key: 'music' | 'sfx') {
+  const r = row(label, '', key === 'music' ? 'music' : 'speaker')
+  const a = document.createElement('input')
+  a.type = 'range'
+  a.min = '0'
+  a.max = '100'
+  a.value = String(Math.round(m.s[key] * 100))
+  a.id = 'vol-' + key
+  a.setAttribute('aria-label', label)
+  a.oninput = () => {
+    m.s[key] = +a.value / 100
+    audio.setVolumes(m.s.music, m.s.sfx)
+  }
+  a.onchange = () => {
+    void save()
+    if (key === 'sfx') audio.play('pick')
+  }
+  r.append(a)
+}
+function settings(keep = false) {
+  panel(t('nav.settings'), keep)
+  slider(t('opt.music'), 'music')
+  slider(t('opt.sound'), 'sfx')
+  for (const [k, label] of [
+    ['mute', 'audio.mute'],
+    ['tutorial', 'ui.tips'],
+    ['large', 'opt.size'],
+    ['motion', 'opt.motion'],
+    ['left', 'opt.left'],
+    ['eco', 'opt.eco'],
+  ] as const) {
+    button(
+      row(t(label)),
+      t(m.s[k] ? 'opt.on' : 'opt.off'),
+      () => {
+        changeOption(k)
+        settings(true)
+      },
+      m.s[k] ? 'primary' : '',
+      false,
+      'opt-' + k,
+    )
+  }
+  button(row(t('opt.fx')), t('opt.fx' + m.s.fx), () => {
+    m.s.fx = (m.s.fx + 1) % 3
+    void save()
+    settings(true)
+  }, m.s.fx ? 'primary' : '', false, 'opt-fx')
+  button(row(t('opt.pace')), t('opt.pace' + m.s.pace), () => {
+    m.s.pace = (m.s.pace + 1) % 3
+    void save()
+    settings(true)
+  }, m.s.pace === 1 ? '' : 'primary', false, 'opt-pace')
+  button(row(t('opt.shake')), t(m.s.shake ? 'opt.on' : 'opt.off'), () => {
+    m.s.shake = !m.s.shake
+    void save()
+    settings(true)
+  }, m.s.shake ? 'primary' : '', false, 'opt-shake')
+  button(row(t('opt.labels')), t(m.s.labels ? 'opt.on' : 'opt.off'), () => {
+    m.s.labels = !m.s.labels
+    void save()
+    settings(true)
+  }, m.s.labels ? 'primary' : '', false, 'opt-labels')
+  wide('save.menu', backup, 'backups')
+  text(backupAge(), 'dim')
+  text(t('opt.version', { v: stamp.version, d: stamp.built }), 'dim')
+}
+function backupAge() {
+  const at = m.s.exported
+  if (!at) return t('save.never')
+  const days = Math.floor((Date.now() - at) / 864e5)
+  return days <= 0 ? t('save.today') : t('save.last', { n: days })
+}
+function debug(keep = false) {
+  panel(t('ui.debug'), keep)
+  const status = text('')
+  const refresh = () => (status.textContent = t('hud.cash') + '  ' + m.s.cash + '　' + t('hud.rep', { n: rep(m.s) }))
+  refresh()
+  const give = (n: number, id: string) =>
+    wide(
+      n === 500 ? 'ui.add' : 'ui.add5k',
+      () => {
+        m.s.cash = Math.min(999999000, m.s.cash + n)
+        refresh()
+        audio.play('cash')
+        void save()
+        updateHUD()
+      },
+      id,
+    )
+  give(500, 'give')
+  give(5000, 'give5k')
+  wide(
+    'ui.unlockall',
+    () => {
+      m.unlockAll()
+      toast('msg.saved')
+      refresh()
+    },
+    'unlockall',
+    '',
+  )
+  wide(
+    'ui.spawn20',
+    () => {
+      m.spawnMany(20)
+      close()
+    },
+    'spawn20',
+    '',
+  )
+  wide(
+    'ui.allmach',
+    () => {
+      m.giveMachines()
+      toast('msg.saved')
+      refresh()
+    },
+    'allmach',
+    '',
+  )
+  wide(
+    'ui.offline1h',
+    () => {
+      const c = m.offline(1)
+      toast('msg.offline', { n: 1, c })
+      refresh()
+      void save()
+    },
+    'offline1h',
+    '',
+  )
+  button(row(t('ui.fast')), t(fast ? 'opt.on' : 'opt.off'), () => {
+    fast = !fast
+    debug(true)
+  }, fast ? 'primary' : '', false, 'speed5')
+  button(row(t('ui.fps')), t(fps ? 'opt.on' : 'opt.off'), () => {
+    fps = !fps
+    debug(true)
+  }, fps ? 'primary' : '', false, 'showfps')
+  wide(
+    'ui.reset',
+    () => {
+      panel(t('ui.reset'))
+      text(t('ui.sure'))
+      wide('act.cancel', debug)
+      wide(
+        'ui.erase',
+        async () => {
+          if (busy) return
+          busy = true
+          fast = fps = false
+          m.replace(fresh())
+          style()
+          scene.fx = []
+          scene.first = true
+          const ok = await save(undefined, true)
+          busy = false
+          close()
+          if (ok) toast('msg.saved')
+        },
+        'erase',
+        'danger',
+      )
+    },
+    'reset',
+    'danger',
+  )
+}
+let taps: number[] = []
+surface.addEventListener(
+  'pointerup',
+  (e) => {
+    const time = performance.now(),
+      rc = $('cash').getBoundingClientRect()
+    if (e.clientX <= rc.right + 4 && e.clientY <= rc.bottom + 5) {
+      taps = taps.filter((ts) => time - ts < 2400)
+      taps.push(time)
+      if (taps.length >= 5) {
+        taps = []
+        debug()
+      }
+    } else taps = []
+  },
+  true,
+)
+function priceLabel(n: number, key: string) {
+  return m.s.cash < n ? t('plot.need', { n: fmt(n - m.s.cash) }) : t(key, { n: fmt(n) })
+}
+let upTab = 'all',
+  upScene = '-1',
+  upSort = false
+function upgrades(keep = false) {
+  panel(t('nav.up'), keep)
+  const s = m.s
+  const cashLine = text('')
+  live.push(() => (cashLine.textContent = t('hud.cash') + '  ' + fmt(s.cash) + '　' + t('ui.holdTip')))
+  refreshLive()
+  chips(
+    [
+      ['all', t('ui.tab.all')],
+      ['me', t('ui.tab.me')],
+      ['staff', t('ui.tab.staff')],
+      ['mach', t('ui.tab.mach')],
+    ],
+    upTab,
+    (v) => {
+      upTab = v
+      upgrades(true)
+    },
+  )
+  const openRegions = regions.filter((r) => m.regionOpen(r.id))
+  if (openRegions.length > 1)
+    chips([['-1', t('ui.tab.scene')], ...openRegions.map((r) => [String(r.id), t(r.key)] as [string, string])], upScene, (v) => {
+      upScene = v
+      upgrades(true)
+    })
+  const sortRow = row(t('ui.sortAfford'))
+  button(sortRow, t(upSort ? 'opt.on' : 'opt.off'), () => {
+    upSort = !upSort
+    upgrades(true)
+  }, upSort ? 'primary' : '', false, 'sortafford')
+  type Entry = { kind: 'me' | 'staff' | 'mach'; r: number; cost: number; build: () => void }
+  const entries: Entry[] = []
+  const effects = [
+    (l: number) => t('info.bag', { n: capacity(l) }),
+    (l: number) => t('info.pace', { n: +walkSpeed(l).toFixed(1) }),
+    (l: number) => t('info.tool', { name: t(toolNames[Math.min(l, 3)]), n: cutRadius(l) }),
+  ]
+  for (const [i, k] of ['bag', 'walk', 'tool'].entries()) {
+    const costOf = () => prices[i][s.up[i]] || 0
+    entries.push({
+      kind: 'me',
+      r: -1,
+      cost: costOf(),
+      build: () => {
+        const r = row('', '', ['bag', 'upgrade', 'tool'][i])
+        const name = r.querySelector('strong')!,
+          sub = document.createElement('small')
+        name.after(sub)
+        live.push(() => {
+          const l = s.up[i],
+            p = prices[i][l]
+          name.textContent = t('up.' + k) + '  ' + t('up.lvl', { n: l })
+          sub.textContent = p ? t('up.change', { old: effects[i](l), new: effects[i](l + 1) }) : effects[i](l)
+        })
+        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'up.buy') : t('up.max')), () => m.upgradePlayer(i), 'up' + i)
+      },
+    })
+  }
+  if (s.open.includes('r1')) {
+    const costOf = () => boatUpCost[s.boat.lv] || 0
+    entries.push({
+      kind: 'mach',
+      r: -1,
+      cost: costOf(),
+      build: () => {
+        const r = row('', '', 'boat')
+        const name = r.querySelector('strong')!,
+          sub = document.createElement('small')
+        name.after(sub)
+        live.push(() => {
+          name.textContent = t('up.boat') + '  ' + t('mach.lv', { n: s.boat.lv + 1 })
+          sub.textContent = t('up.boatd', { p: boatPeriod(s.boat.lv), n: boatCap(s.boat.lv) })
+        })
+        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'mach.up') : t('mach.max')), () => m.upgradeBoat(), 'boatup')
+      },
+    })
+  }
+  for (const mc of machines) {
+    if (!s.mach[mc.id]) continue
+    const costOf = () => (s.mach[mc.id].lv < 2 ? machineUpCost(mc, s.mach[mc.id].lv) : 0)
+    entries.push({
+      kind: 'mach',
+      r: mc.r,
+      cost: costOf(),
+      build: () => {
+        const r = row('', '', 'gear')
+        const name = r.querySelector('strong')!,
+          sub = document.createElement('small')
+        name.after(sub)
+        live.push(() => {
+          name.textContent = t(mc.key) + ' · ' + t(regions[mc.r].key)
+          sub.textContent = t('mach.lv', { n: s.mach[mc.id].lv + 1 }) + ' · ' + t('mach.d.' + mc.kind, { from: mc.from ? t(P[mc.from].key) : '', to: mc.to[0] ? t(P[mc.to[0]].key) : '' })
+        })
+        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'mach.up') : t('mach.max')), () => m.upgradeMachine(mc.id), 'mach-' + mc.id)
+      },
+    })
+  }
+  for (const j of jobs) {
+    if (!s.hired[j.id]) continue
+    const costs = upKinds.map((_, i) => () => (s.hired[j.id].lv[i] < maxLevel ? jobUpCost(j, s.hired[j.id].lv[i]) : 0))
+    entries.push({
+      kind: 'staff',
+      r: j.r,
+      cost: Math.min(...costs.map((c) => c() || 1e9)),
+      build: () => helperRow(j, costs),
+    })
+  }
+  let shown = entries.filter((e) => (upTab === 'all' || e.kind === upTab) && (upScene === '-1' || e.r === -1 || String(e.r) === upScene))
+  if (upSort) shown = [...shown].sort((a, b) => Number(!(a.cost && a.cost <= s.cash)) - Number(!(b.cost && b.cost <= s.cash)) || a.cost - b.cost)
+  let last = ''
+  for (const e of shown) {
+    const head = e.kind === 'me' ? t('ui.player') : e.kind === 'staff' ? t('nav.team') : t('ui.machines')
+    if (!upSort && head !== last) {
+      heading(head)
+      last = head
+    }
+    e.build()
+  }
+  if (!shown.length) text(t('ui.nohire'))
+}
+// Pan the camera to a helper; sail there first if they work in another scene.
+let pendingFocus = ''
+function locate(id: string) {
+  const j = jobById[id],
+    h = m.s.hands[id]
+  if (!h) return
+  if (j.r === m.s.region) {
+    close()
+    scene.focusOn(h, id, 3)
+  } else {
+    pendingFocus = id
+    toast('msg.focus', { name: t(j.who), place: t(regions[j.r].key) })
+    sail(j.r)
+  }
+}
+// One helper with three in-place upgrade buttons.
+function helperRow(j: Job, costs: (() => number)[]) {
+  const s = m.s
+  const r1 = row(t(j.who) + ' · ' + t(j.key), '', '', icons.get('p' + j.look) || personIcon(j.look))
+  const sub = document.createElement('small')
+  r1.querySelector('strong')!.after(sub)
+  live.push(() => {
+    const lv = s.hired[j.id].lv
+    const stat = [helperWalk(lv[0]).toFixed(1), helperCarry(lv[1]), helperWork(lv[2]).toFixed(2)]
+    sub.textContent = t(regions[j.r].key) + ' · ' + upKinds.map((k, i) => t('up.h' + k) + ' ' + t('info.lv', { n: lv[i] }) + ' (' + stat[i] + ')').join(' · ')
+  })
+  const box = document.createElement('div')
+  box.className = 'ups'
+  r1.append(box)
+  for (const [i, k] of upKinds.entries()) priceButton(box, costs[i], (c) => t('up.h' + k) + (c ? ' ' + c : ' ' + t('up.max')), () => m.upgradeHelper(j.id, i), 'hup-' + j.id + '-' + i, 'primary small')
+  return r1
+}
+function team(keep = false) {
+  panel(t('nav.team'), keep)
+  const s = m.s
+  const cashLine = text('')
+  live.push(() => (cashLine.textContent = t('hud.cash') + '  ' + fmt(s.cash) + '　' + t('ui.earn')))
+  refreshLive()
+  const hired = jobs.filter((j) => s.hired[j.id])
+  if (!hired.length) text(t('ui.nohire'))
+  for (const r of regions) {
+    const mine = hired.filter((j) => j.r === r.id)
+    if (!mine.length) continue
+    heading(t(r.key))
+    for (const j of mine) {
+      const r1 = helperRow(j, upKinds.map((_, i) => () => (s.hired[j.id].lv[i] < maxLevel ? jobUpCost(j, s.hired[j.id].lv[i]) : 0)))
+      button(r1.querySelector('.ups') as HTMLElement, t('act.locate'), () => locate(j.id), 'small', false, 'find-' + j.id)
+    }
+  }
+  const open = jobs.filter((j) => !s.hired[j.id] && m.regionOpen(j.r) && m.isOpen(j.need))
+  if (open.length) {
+    heading(t('ui.walkto'))
+    for (const j of open) {
+      const pad = m.active.find((p) => p.kind === 'hire' && p.job === j.id)
+      const r1 = row(t(j.who) + ' · ' + t(j.key), t(regions[j.r].key) + ' · ' + t('up.hire', { n: j.cost }), '', personIcon(j.look))
+      if (pad) button(r1, t('act.find'), () => pin(pad), '')
+    }
+  }
+}
+function personIcon(k: number) {
+  const key = 'p' + k
+  if (!icons.has(key)) {
+    const c = document.createElement('canvas')
+    c.width = c.height = 80
+    const g = c.getContext('2d')!
+    import('./art').then(({ person }) => {
+      g.drawImage(person(k, 0), -12, -40, 104, 120)
+    })
+    icons.set(key, c.toDataURL())
+    return c.toDataURL()
+  }
+  return icons.get(key)!
+}
+function pin(p: Station) {
+  m.pin = p.id
+  close()
+}
+function sail(to: number) {
+  if (!m.regionOpen(to) || to === m.s.region || scene.voyage) return
+  close()
+  audio.play('sail')
+  scene.sail(to)
+}
+function map() {
+  panel(t('nav.map'))
+  const s = m.s
+  text([t('ui.counter', { n: s.orders }), t('ui.checkins', { n: s.checkins }), t('ui.burgers', { n: s.served }), t('hud.rep', { n: rep(s) })].join('　'))
+  if (m.pin)
+    wide('ui.stop', () => {
+      m.pin = ''
+      close()
+    })
+  if (s.open.includes('r1')) wide('nav.logistics', logisticsPanel, 'logistics', '')
+  for (const r of regions) {
+    const open = m.regionOpen(r.id),
+      here = r.id === s.region
+    let detail = t('map.desc' + (r.id + 1))
+    if (here) detail = t('map.here') + ' · ' + detail
+    else if (!open) {
+      const prev = regions[r.id - 1]
+      const prevOpen = m.regionOpen(prev.id)
+      const got = prevOpen ? statOf(s, prev.id) : 0
+      detail = (got >= r.goal.n && prevOpen ? t('map.ready', { n: r.cost }) : t('map.goal', { name: t('goal.' + r.goal.stat), n: got, max: r.goal.n }) + ' ' + t('map.fee', { n: r.cost })) + ' · ' + t(prev.key)
+    } else if (m.automated(r.id)) detail = t('ui.auto') + ' · ' + detail
+    const r1 = row(t(r.key) + (open ? '' : ' · ' + t('map.locked')), detail, open ? (here ? 'map' : 'boat') : 'lock')
+    if (open && !here) button(r1, t('act.sail'), () => sail(r.id), 'primary', false, 'sail' + r.id)
+    else if (!open && r.id > 0 && m.regionOpen(r.id - 1)) {
+      const gate = stations.find((p) => p.kind === 'gate' && p.to === r.id)
+      if (gate && gate.r === s.region) button(r1, t('act.find'), () => pin(gate), '')
+    }
+  }
+}
+function inventory() {
+  const s = m.s
+  panel(t('hud.bag'))
+  text(t('hud.count', { used: s.bag.length, max: m.max }))
+  const counts = goods.map((_, i) => s.bag.filter((g) => g === i).length)
+  if (!counts.some(Boolean)) text(t('ui.empty'))
+  counts.forEach((n, i) => {
+    if (!n) return
+    const r = row(t(goods[i]) + ' × ' + n, price[i] ? t('info.price', { n: price[i] }) : '', 'i' + i)
+    const options = m.active.filter((p) => {
+      if (p.kind === 'make') return slots(p).includes(i)
+      if (p.kind === 'shelf' || p.kind === 'ferry') return p.items.includes(i)
+      if (p.kind === 'pass') return i === 11
+      if (p.kind === 'bath' || p.kind === 'spring') return p.items[0] === i
+      if (p.kind === 'room') return i === 19
+      if (p.kind === 'source') return p.water && i === 18
+      return false
+    })
+    for (const p of options.slice(0, 3)) button(r, t(p.key), () => pin(p), '')
+  })
+}
+// Shipping crate: contents, what the next boat takes, what is on the boat, and per-item routing.
+const limitSteps = [-1, 0, 5, 10, 20]
+function crateSettings(p: Station, keep = false) {
+  const s = m.s,
+    st = m.sta(p.id)
+  panel(t(p.key), keep)
+  text(t('ui.ship.how'))
+  const period = boatPeriod(s.boat.lv)
+  const countdown = text('')
+  live.push(() => (countdown.textContent = s.boat.t > period - 2.5 ? t('ui.boatdock') : t('ui.nextboat', { n: Math.ceil(Math.max(0, s.boat.t)) })))
+  if (!p.items.length) text(t('ui.crate.info'))
+  for (const [k, g] of p.items.entries()) {
+    const rule = m.rule(p.id, g)
+    const r = row(t(goods[g]), '', 'i' + g)
+    const sub = document.createElement('small')
+    r.querySelector('strong')!.after(sub)
+    live.push(() => {
+      const best = m.destinations(g, p.r)[0]
+      sub.textContent = t('info.stock', { n: st.i[k], max: p.cap }) + (best ? ' · ' + t('ui.wanted', { place: t(regions[best.r].key) }) : '')
+    })
+    const box = document.createElement('div')
+    box.className = 'ups'
+    r.append(box)
+    button(box, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+    const limitLabel = (lim: number) => (lim < 0 ? t('ui.ship.auto') : lim === 0 ? t('ui.ship.off') : t('ui.ship.n', { n: lim }))
+    button(box, limitLabel(rule.limit), () => {
+      const i = limitSteps.indexOf(rule.limit)
+      m.setRule(p.id, g, { limit: limitSteps[(i + 1) % limitSteps.length] })
+      void save()
+      crateSettings(p, true)
+    }, rule.limit === 0 ? 'small' : 'primary small', false, 'ship-' + p.id + '-' + g)
+    button(box, t(rule.mode === 'auto' ? 'ui.ship.mode.auto' : 'ui.ship.mode.manual'), () => {
+      m.setRule(p.id, g, { mode: rule.mode === 'auto' ? 'manual' : 'auto' })
+      void save()
+      crateSettings(p, true)
+    }, rule.mode === 'manual' ? 'primary small' : 'small', false, 'mode-' + p.id + '-' + g)
+    if (rule.mode === 'manual') {
+      // One share button per scene that can take this product.
+      const places = regions.filter((reg) => reg.id !== p.r && m.regionOpen(reg.id) && shipTargets(g, p.r).some((q) => q.r === reg.id && m.isOpen(q.group)))
+      for (const reg of places) {
+        const share = rule.split[reg.id] || 0
+        const r2 = row(t(reg.key), t('info.price', { n: Math.round(price[g] * importPremium[reg.id]) }) + ' · ' + t('ui.item.demand') + ' ' + ((m.destinations(g, p.r).find((d) => d.r === reg.id)?.room ?? 0) + ''), 'boat')
+        button(r2, share ? t('ui.ship.split', { place: '', n: share }).replace('：', '') : t('ui.ship.off1'), () => {
+          m.setRule(p.id, g, { split: { ...rule.split, [reg.id]: (share + 1) % 4 } })
+          void save()
+          crateSettings(p, true)
+        }, share ? 'primary small' : 'small', false, 'split-' + p.id + '-' + g + '-' + reg.id)
+      }
+    }
+  }
+  heading(t('ui.nextload'))
+  const next = text('')
+  live.push(() => {
+    const load = m.nextLoad(p.r)
+    next.textContent = load.length ? load.map(([g, n, to]) => t(goods[g]) + ' ×' + n + ' → ' + t(regions[to].key)).join('　') : t('ui.nextloadNone')
+  })
+  heading(t('ui.cargo'))
+  const cargo = text('')
+  live.push(() => {
+    const counts = new Map<string, number>()
+    for (const c of s.boat.cargo) counts.set(c.g + '>' + c.to, (counts.get(c.g + '>' + c.to) || 0) + 1)
+    cargo.textContent = counts.size
+      ? [...counts].map(([key, n]) => t(goods[+key.split('>')[0]]) + ' ×' + n + (+key.split('>')[1] >= 0 ? ' → ' + t(regions[+key.split('>')[1]].key) : '')).join('　')
+      : t('ui.cargoEmpty')
+  })
+  wide('nav.logistics', logisticsPanel, 'logistics', '')
+  text(t('ui.clerkTip'), 'dim')
+  refreshLive()
+  if (p.id !== m.target) wide('act.find', () => pin(p))
+}
+// Product info card: what it is, where it is made, used and sold, and who wants it now.
+function itemCard(g: number) {
+  panel(t(goods[g]))
+  row(t(goods[g]), price[g] ? t('info.price', { n: price[g] }) : '', 'i' + g)
+  const made = stations.filter((q) => (q.kind === 'make' || q.kind === 'source') && q.item === g && m.exists(q)).map((q) => t(regions[q.r].key) + '·' + t(q.key))
+  if (made.length) text(t('ui.item.made', { places: [...new Set(made)].join('、') }))
+  const used = stations.filter((q) => q.kind === 'make' && q.recipe.includes(g) && m.regionOpen(q.r) && m.isOpen(q.group)).map((q) => t(regions[q.r].key) + '·' + t(q.key) + '→' + t(goods[q.item]))
+  if (used.length) text(t('ui.item.used', { places: [...new Set(used)].join('、') }))
+  const sold = stations.filter((q) => (q.kind === 'shelf' || q.kind === 'pass') && (q.kind === 'pass' ? q.item === g : q.items.includes(g)) && m.regionOpen(q.r) && m.isOpen(q.group))
+  if (sold.length) text(t('ui.item.sold', { places: sold.map((q) => t(regions[q.r].key) + '·' + t(q.key)).join('、') }))
+  heading(t('ui.item.demand'))
+  const takers = stations
+    .filter((q) => (q.kind === 'shelf' || q.kind === 'pass' || q.kind === 'make') && m.regionOpen(q.r) && m.isOpen(q.group) && (q.kind === 'make' ? q.recipe.includes(g) : q.kind === 'pass' ? q.item === g : q.items.includes(g)))
+    .map((q) => ({ q, room: m.room(q, g), local: madeIn(q.r).includes(g) }))
+    .sort((a, b) => b.room - a.room)
+  if (!takers.length) text(t('ui.item.none'))
+  for (const { q, room: n, local } of takers.slice(0, 10)) {
+    const unit = q.kind === 'make' ? '—' : fmt(Math.round(price[g] * (local ? 1 : importPremium[q.r])))
+    const wave = demandWave(q.r)
+    row(t(regions[q.r].key) + '·' + t(q.key) + (wave > 1.15 ? ' ↑' : wave < 0.85 ? ' ↓' : ''), t('ui.item.room', { place: t(regions[q.r].key), n, price: unit }), q.kind === 'make' ? 'gear' : 'boat')
+  }
+  wide('act.close', close)
+}
+// Logistics overview: every scene on one map with animated routes, flow per minute and shortages.
+function logisticsPanel() {
+  panel(t('nav.logistics'))
+  const s = m.s
+  const svgNS = 'http://www.w3.org/2000/svg'
+  const svg = document.createElementNS(svgNS, 'svg')
+  svg.setAttribute('viewBox', '0 0 540 320')
+  svg.setAttribute('class', 'logi')
+  const pos = (r: number) => ({ x: 75 + (r % 4) * 130, y: r < 4 ? 70 : 230 })
+  const rates = m.flowRates()
+  const planned = regions.filter((r) => m.regionOpen(r.id)).flatMap((r) => m.nextLoad(r.id).map(([g, n, to]) => ({ from: r.id, to, g, perMin: 0, n })))
+  const pairs = new Map<string, { from: number; to: number; perMin: number; items: Set<number>; planned: boolean }>()
+  for (const f of rates) {
+    const key = f.from + '>' + f.to,
+      row = pairs.get(key) || { from: f.from, to: f.to, perMin: 0, items: new Set<number>(), planned: false }
+    row.perMin += f.perMin
+    row.items.add(f.g)
+    pairs.set(key, row)
+  }
+  for (const f of planned) {
+    const key = f.from + '>' + f.to
+    if (!pairs.has(key)) pairs.set(key, { from: f.from, to: f.to, perMin: 0, items: new Set([f.g]), planned: true })
+    else pairs.get(key)!.items.add(f.g)
+  }
+  for (const route of pairs.values()) {
+    const a = pos(route.from),
+      b = pos(route.to)
+    const mx = (a.x + b.x) / 2,
+      my = (a.y + b.y) / 2 - (route.from < route.to ? 34 : -34)
+    const path = document.createElementNS(svgNS, 'path')
+    path.setAttribute('d', 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y)
+    path.setAttribute('class', 'route' + (route.planned ? ' planned' : ''))
+    path.setAttribute('stroke-width', String(route.planned ? 2 : Math.min(8, 2 + route.perMin / 4)))
+    svg.append(path)
+    const label = document.createElementNS(svgNS, 'text')
+    label.setAttribute('x', String(mx))
+    label.setAttribute('y', String((a.y + my * 2 + b.y) / 4 - 6))
+    label.setAttribute('class', 'flow')
+    label.textContent = [...route.items].slice(0, 3).map((g) => t(goods[g])).join('·') + (route.planned ? '' : ' ' + t('ui.flow.rate', { n: Math.round(route.perMin * 10) / 10 }))
+    svg.append(label)
+  }
+  for (const r of regions) {
+    const p = pos(r.id),
+      open = m.regionOpen(r.id)
+    const node = document.createElementNS(svgNS, 'circle')
+    node.setAttribute('cx', String(p.x))
+    node.setAttribute('cy', String(p.y))
+    node.setAttribute('r', '26')
+    node.setAttribute('class', 'node' + (open ? '' : ' closed') + (r.id === s.region ? ' here' : ''))
+    svg.append(node)
+    const name = document.createElementNS(svgNS, 'text')
+    name.setAttribute('x', String(p.x))
+    name.setAttribute('y', String(p.y + 46))
+    name.setAttribute('class', 'name' + (open ? '' : ' closed'))
+    name.textContent = t(r.key)
+    svg.append(name)
+    const wave = demandWave(r.id)
+    if (open && wave > 1.15) {
+      const up = document.createElementNS(svgNS, 'text')
+      up.setAttribute('x', String(p.x))
+      up.setAttribute('y', String(p.y + 6))
+      up.setAttribute('class', 'up')
+      up.textContent = '↑'
+      svg.append(up)
+    }
+  }
+  content.append(svg)
+  const nextStop = regions.find((r) => m.regionOpen(r.id) && s.boat.cargo.some((c) => c.to === r.id))
+  text(nextStop ? t('ui.flow.boat', { place: t(nextStop.key), n: Math.ceil(Math.max(0, s.boat.t)) }) : t('ui.nextboat', { n: Math.ceil(Math.max(0, s.boat.t)) }), 'dim')
+  heading(t('ui.flow.routes'))
+  if (!rates.length) text(t('ui.flow.none'))
+  for (const f of rates.sort((a, b) => b.perMin - a.perMin).slice(0, 12)) row(t(goods[f.g]) + '  ' + t(regions[f.from].key) + ' → ' + t(regions[f.to].key), t('ui.flow.rate', { n: Math.round(f.perMin * 10) / 10 }), 'i' + f.g)
+  heading(t('ui.flow.short'))
+  let shortages = 0
+  for (const r of regions) {
+    if (!m.regionOpen(r.id)) continue
+    for (const q of m.visible(r.id)) {
+      for (const [g, from] of m.missing(q)) {
+        shortages++
+        row(t(r.key) + '·' + t(q.key), t('ui.missing', { place: t(regions[from].key), item: t(goods[g]) }), 'i' + g)
+      }
+    }
+  }
+  if (!shortages) text(t('ui.flow.shortNone'))
+}
+function inspect(p: Station) {
+  const s = m.s,
+    st = m.sta(p.id)
+  if (p.kind === 'ferry') return crateSettings(p)
+  panel(t(p.key))
+  if (p.kind === 'land') {
+    text(t('ui.land.info'))
+    for (const [k, g] of p.items.entries()) {
+      const dest = m.visible(p.r).find((q) => importsOf(q).includes(g))
+      const r1 = row(t(goods[g]), t('info.stock', { n: st.i[k], max: p.cap }) + (dest ? ' · ' + t('ui.goesto', { place: t(dest.key) }) : ''), 'i' + g)
+      button(r1, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+    }
+    text(t('ui.clerkTip'), 'dim')
+  } else if (p.kind === 'make') {
+    const r0 = row(t(goods[p.item]), t('info.time', { n: p.time }) + ' · ' + t('info.stock', { n: st.n, max: p.cap }), 'i' + p.item)
+    button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
+    const rt = m.routesOf(p)
+    const parts = rt.local.map((l) => l.name + '（' + t(l.via) + '）')
+    if (rt.abroad.length) parts.push(rt.abroad.map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
+    if (parts.length) text(t('ui.sendto', { places: parts.join(' ') }))
+    slots(p).forEach((a, k) => row(t('info.needs', { item: t(goods[a]), n: p.recipe.filter((z) => z === a).length }), t('info.stock', { n: st.i[k], max: p.cap }), 'i' + a))
+    if (price[p.item]) text(t('info.price', { n: price[p.item] }))
+  } else if (p.kind === 'source') {
+    row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }) + ' · ' + t('info.time', { n: p.time }) + (p.water ? ' · ' + t('info.water', { n: Math.round(st.w * 100) }) : ''), 'i' + p.item)
+    text(t(p.id === 'h.well' ? 'ui.well.info' : 'ui.source'))
+  } else if (p.kind === 'shelf') {
+    text(t('ui.shelf'))
+    const local = (g: number) => madeIn(p.r).includes(g)
+    p.items.forEach((g, j) => {
+      const r1 = row(t(goods[g]), t('info.stock', { n: st.i[j], max: p.cap }) + ' · ' + t(local(g) ? 'info.price' : 'info.ship', { n: Math.round(price[g] * (local(g) ? 1 : importPremium[p.r])) }), 'i' + g)
+      button(r1, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+    })
+  } else if (p.kind === 'plot') {
+    text(t('plot.stand'))
+    text(t('info.buy', { n: p.cost, cash: s.cash }))
+    button(content, priceLabel(p.cost - st.paid, 'plot.buy'), () => {
+      if (m.buyPad(p)) close()
+    }, 'wide primary', s.cash < p.cost - st.paid)
+    return
+  } else if (p.kind === 'hire') {
+    const j = jobById[p.job]
+    row(t(j.who) + ' · ' + t(j.key), t('up.hire', { n: j.cost }), '', personIcon(j.look))
+    text(t('plot.stand'))
+    button(content, priceLabel(j.cost - st.paid, 'up.hire'), () => {
+      if (m.buyPad(p)) close()
+    }, 'wide primary', s.cash < j.cost - st.paid)
+    return
+  } else if (p.kind === 'build') {
+    const mc = machineById[p.machine]
+    row(t(mc.key), t('mach.d.' + mc.kind, { from: mc.from ? t(P[mc.from].key) : '', to: mc.to[0] ? t(P[mc.to[0]].key) : '' }), 'gear')
+    text(t('plot.stand'))
+    button(content, priceLabel(mc.cost - st.paid, 'plot.buy'), () => {
+      if (m.buyPad(p)) close()
+    }, 'wide primary', s.cash < mc.cost - st.paid)
+    return
+  } else if (p.kind === 'deco' && !s.open.includes(p.id)) {
+    text(t('plot.stand'))
+    button(content, priceLabel(p.cost - st.paid, 'plot.buy'), () => {
+      if (m.buyPad(p)) close()
+    }, 'wide primary', s.cash < p.cost - st.paid)
+    return
+  } else if (p.kind === 'gate' || p.kind === 'dock') {
+    if (p.kind === 'gate' && !m.regionOpen(p.to)) {
+      const r = regions[p.to]
+      text(t('map.goal', { name: t('goal.' + r.goal.stat), n: statOf(s, p.r), max: r.goal.n }))
+      if (m.canBuy(p)) button(content, priceLabel(p.cost - st.paid, 'plot.buy'), () => {
+        if (m.buyPad(p)) close()
+      }, 'wide primary', s.cash < p.cost - st.paid)
+      else text(t('map.fee', { n: p.cost }))
+    } else {
+      text(t('ui.travel'))
+      for (const r of regions) if (m.regionOpen(r.id) && r.id !== s.region) wide('act.visit', () => sail(r.id), 'sail' + r.id).textContent = t('act.visit', { name: t(r.key) })
+    }
+    return
+  } else if (p.kind === 'till') text(t('ui.till') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+  else if (p.kind === 'pass') text(t('ui.bell') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+  else if (p.kind === 'desk') text(t('ui.desk.info') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+  else if (p.kind === 'room') text(t('ui.room.info') + ' ' + t(st.t === 1 ? 'ui.stay' : st.t === 2 ? 'ui.dirty' : st.w ? 'ui.clean' : 'ui.towel'))
+  else if (p.kind === 'bath') text(t('ui.bath.info') + ' ' + t('info.stock', { n: st.n, max: p.cap }))
+  else if (p.kind === 'laundry') text(t('ui.laundry.info') + ' ' + t('info.stock', { n: st.n, max: p.cap }))
+  else if (p.kind === 'spring') text(t('ui.spring.info') + ' ' + t('info.stock', { n: st.n, max: p.cap }))
+  else if (p.kind === 'table') text(t('ui.wipe'))
+  else if (p.kind === 'deco') text(t(p.key))
+  if (p.id !== m.target) wide('act.find', () => pin(p))
+}
+async function backup() {
+  panel(t('save.menu'))
+  text(t('web.why'))
+  text(t('web.copyTip'))
+  wide('save.out', exportCode, 'export')
+  wide('save.in', importCode, 'import', '')
+  const old = await store.read(true).catch(() => undefined)
+  if (old && $('heading').textContent === t('save.menu')) wide('save.old', () => confirmImport(old, true), 'undo', '')
+}
+function area() {
+  const a = document.createElement('textarea')
+  a.id = 'code'
+  a.spellcheck = false
+  a.autocapitalize = 'none'
+  a.setAttribute('autocorrect', 'off')
+  a.setAttribute('aria-label', t('save.code'))
+  content.append(a)
+  a.onfocus = () =>
+    setTimeout(() => {
+      if (a.isConnected) a.scrollIntoView({ block: 'nearest' })
+    }, 300)
+  return a
+}
+function exportCode() {
+  panel(t('save.out'))
+  m.s.exported = Date.now()
+  void save()
+  const a = area()
+  a.value = encode(m.s)
+  a.readOnly = true
+  const caption = text(t('web.copyTip'))
+  wide(
+    'save.file',
+    () => {
+      const d = new Date(),
+        pad2 = (n: number) => String(n).padStart(2, '0')
+      const name = 'huadu-save-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '-' + pad2(d.getHours()) + pad2(d.getMinutes()) + '.json'
+      const body = JSON.stringify({ game: 'petal-ferry-market', version: stamp.version, savedAt: d.toISOString(), cash: m.s.cash, region: m.s.region, code: a.value }, null, 1)
+      const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      document.body.append(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 30000)
+      caption.textContent = t('save.fileDone')
+    },
+    'download',
+  )
+  wide(
+    'save.copy',
+    async () => {
+      try {
+        await navigator.clipboard.writeText(a.value)
+        caption.textContent = t('save.copied')
+      } catch {
+        a.focus()
+        a.select()
+        a.setSelectionRange(0, a.value.length)
+        caption.textContent = t('save.manual')
+      }
+    },
+    'copy',
+  )
+}
+function importCode() {
+  panel(t('save.in'))
+  const a = area()
+  a.placeholder = t('save.paste')
+  const error = text('')
+  const file = document.createElement('input')
+  file.type = 'file'
+  file.accept = '.json,.txt,application/json,text/plain'
+  file.id = 'file'
+  file.hidden = true
+  content.append(file)
+  file.onchange = async () => {
+    const f = file.files?.[0]
+    if (!f) return
+    try {
+      const raw = await f.text()
+      let code = raw.trim()
+      if (code.startsWith('{')) code = String(JSON.parse(code).code || '')
+      a.value = code
+      confirmImport(decode(code), false)
+    } catch {
+      error.textContent = t('save.fileBad')
+    }
+  }
+  wide('save.fromFile', () => file.click(), 'fromfile', '')
+  wide(
+    'save.check',
+    () => {
+      try {
+        const s = decode(a.value)
+        a.blur()
+        confirmImport(s, false)
+      } catch {
+        error.textContent = t(/^PFM[3-9]/.test(a.value.trim()) ? 'save.new' : 'save.bad')
+      }
+    },
+    'verify',
+  )
+}
+function confirmImport(s: State, undo: boolean) {
+  panel(t(undo ? 'save.old' : 'save.in'))
+  text(t('save.preview', { place: t(regions[s.region].key), n: s.cash }))
+  text(t('save.time', { time: new Date(s.at).toLocaleString('zh-CN') }))
+  text(t(undo ? 'save.undo' : 'save.warn'))
+  wide('act.cancel', close)
+  wide(
+    'save.confirm',
+    async () => {
+      if (busy) return
+      busy = true
+      const before = m.s
+      s.at = Date.now()
+      m.replace(s)
+      scene.first = true
+      scene.fx = []
+      const ok = await save(before)
+      busy = false
+      if (!ok && store.db) {
+        m.replace(before)
+        close()
+        toast('web.space')
+        return
+      }
+      style()
+      close()
+      toast(ok ? (undo ? 'save.done' : 'save.ok') : 'web.space')
+    },
+    'confirm',
+    'danger',
+  )
+}
+let saver = 0
+async function save(before?: State, reset = false) {
+  if (!launched) return false
+  m.s.at = Math.max(Date.now(), m.s.at)
+  try {
+    await store.write(m.s, before, reset)
+    return true
+  } catch {
+    if (store.conflict) {
+      if ($('heading').textContent !== t('web.other')) {
+        panel(t('web.other'))
+        wide('web.switch', async () => {
+          const current = await store.read()
+          if (current) {
+            m.replace(current)
+            style()
+            close()
+          }
+        })
+        wide('save.out', exportCode)
+      }
+    } else if (Date.now() - mutedAt > 12000) {
+      mutedAt = Date.now()
+      toast('web.space')
+    }
+    return false
+  }
+}
+m.commit = () => void save()
+bind('upgrade', upgrades)
+bind('team', team)
+bind('settings', settings)
+bind('map', map)
+bind('bag', () => inventory())
+bind('sound', () => {
+  changeOption('mute')
+  if (!m.s.mute) {
+    audio.unlock()
+    audio.play('pick')
+  }
+})
+bind('cash', () => {
+  if (shade.hidden) toast('ui.counter', { n: m.s.orders })
+})
+bind('hint', () => {
+  const a = guide(m)
+  if (a.id && P[a.id]) inspect(P[a.id])
+  else map()
+})
+bind('buy', () => {
+  const p = m.place
+  if (!p) return
+  if (m.atDock) {
+    inspect(p)
+    return
+  }
+  if (m.canBuy(p)) m.buyPad(p)
+  updateHUD()
+})
+for (const [id, ic, key] of [
+  ['team', 'team', 'nav.team'],
+  ['upgrade', 'upgrade', 'nav.up'],
+  ['settings', 'settings', 'nav.settings'],
+  ['map', 'map', 'nav.map'],
+  ['close', 'close', 'act.close'],
+]) {
+  $(id).replaceChildren(img(ic))
+  $(id).setAttribute('aria-label', t(key))
+  if (['team', 'upgrade'].includes(id)) $(id).append(t(key))
+}
+for (const [id, ic] of [
+  ['cash', 'money'],
+  ['bag', 'bag'],
+  ['hint', 'star'],
+])
+  $(id).replaceChildren(img(ic), document.createElement('span'))
+function caption(id: string, v: string) {
+  const a = $(id).lastElementChild!
+  if (a.textContent !== v) a.textContent = v
+}
+let shownCash = -1
+function updateHUD() {
+  if (!shade.hidden) refreshLive()
+  const s = m.s
+  // The counter rolls toward the real amount instead of jumping.
+  if (shownCash < 0 || Math.abs(s.cash - shownCash) > 1e6) shownCash = s.cash
+  else shownCash += (s.cash - shownCash) * 0.35
+  if (Math.abs(s.cash - shownCash) < 1) shownCash = s.cash
+  caption('cash', fmt(shownCash))
+  caption('bag', t('hud.count', { used: s.bag.length, max: m.max }))
+  $('cash').setAttribute('aria-label', t('hud.cash') + s.cash)
+  $('bag').setAttribute('aria-label', t('hud.bag') + s.bag.length)
+  const a = guide(m)
+  caption('hint', a.text)
+  $('hint').hidden = !a.text || !!scene?.voyage
+  const p = m.place,
+    btn = $('buy') as HTMLButtonElement
+  btn.hidden = true
+  if (p && m.hold > 0.3 && !scene?.voyage) {
+    if (m.atDock) {
+      btn.hidden = false
+      btn.disabled = false
+      btn.textContent = t('act.sail')
+    } else if (m.canBuy(p)) {
+      const left = padCost(p) - m.sta(p.id).paid
+      btn.hidden = false
+      btn.disabled = left > s.cash
+      const name = p.kind === 'hire' ? t(jobById[p.job].key) : p.kind === 'build' ? t(machineById[p.machine].key) : p.kind === 'gate' ? t(regions[p.to].key) : t(p.key)
+      btn.textContent = name + ' · ' + priceLabel(left, p.kind === 'hire' ? 'up.hire' : 'plot.buy')
+    }
+  }
+  const rushEl = $('rush')
+  if (s.rushLeft > 0) {
+    rushEl.hidden = false
+    rushEl.textContent = t('hud.rush', { n: Math.ceil(s.rushLeft) })
+  } else if (m.streak >= 5) {
+    rushEl.hidden = false
+    rushEl.textContent = t('hud.streak', { n: m.streak })
+  } else rushEl.hidden = true
+}
+let finger: number | null = null,
+  origin = [0, 0],
+  first = [0, 0],
+  moved = false,
+  down = 0
+function stop() {
+  const f = finger
+  finger = null
+  if (f !== null && surface.hasPointerCapture(f)) surface.releasePointerCapture(f)
+  m.resetInput()
+  stick.classList.remove('live')
+  stick.style.left = stick.style.top = ''
+  stick.firstElementChild!.removeAttribute('style')
+  stick.hidden = m.s.walked
+}
+function local(e: PointerEvent) {
+  const r = surface.getBoundingClientRect()
+  return [e.clientX - r.left, e.clientY - r.top]
+}
+function drawStick(dx: number, dy: number) {
+  stick.style.left = origin[0] + 'px'
+  stick.style.top = origin[1] + 'px'
+  const k = Math.min(1, 36 / (Math.hypot(dx, dy) || 1))
+  ;(stick.firstElementChild as HTMLElement).style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'
+}
+surface.addEventListener('pointerdown', (e) => {
+  if ((e.target as HTMLElement).closest('button') || e.button !== 0 || finger !== null || !shade.hidden || pausedSize || !launched || scene?.voyage) return
+  e.preventDefault()
+  finger = e.pointerId
+  surface.setPointerCapture(finger)
+  first = local(e)
+  origin = [...first]
+  moved = false
+  down = performance.now()
+  stick.hidden = false
+  stick.classList.add('live')
+  drawStick(0, 0)
+})
+surface.addEventListener('pointermove', (e) => {
+  if (e.pointerId !== finger) return
+  const [x, y] = local(e),
+    dx = x - origin[0],
+    dy = y - origin[1],
+    d = Math.hypot(dx, dy)
+  if (d > 7) moved = true
+  if (d > 70) origin = [x - (dx / d) * 70, y - (dy / d) * 70]
+  const v = clamp((d - 7) / 39, 0, 1) / (d || 1)
+  m.axis = { x: dx * v, y: dy * v }
+  drawStick(dx, dy)
+})
+surface.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== finger) return
+  stop()
+  if (moved || performance.now() - down > 280 || !shade.hidden) return
+  const point = scene.atPoint(first[0] * ratio, first[1] * ratio)
+  const hit = m.active.find((p) => Math.abs(point.x - p.x) <= 1.35 && point.y <= p.y + 0.5 && point.y >= p.y - 3.55)
+  if (hit)
+    setTimeout(() => {
+      if (shade.hidden && finger === null) inspect(hit)
+    }, 30)
+})
+for (const k of ['lostpointercapture', 'pointercancel'])
+  surface.addEventListener(k, (e) => {
+    if ((e as PointerEvent).pointerId === finger) stop()
+  })
+for (const k of ['gesturestart', 'gesturechange', 'gestureend', 'contextmenu', 'dragstart', 'selectstart', 'dblclick', 'touchmove'])
+  surface.addEventListener(
+    k,
+    (e) => {
+      if (e.cancelable) e.preventDefault()
+    },
+    { passive: false },
+  )
+window.addEventListener('blur', stop)
+let game: Phaser.Game,
+  scene: Island,
+  ratio = 1,
+  last = '',
+  raf = 0
+function resize() {
+  const v = window.visualViewport,
+    w = Math.round(v?.width || innerWidth),
+    h = Math.round(v?.height || innerHeight)
+  gameRoot.style.width = w + 'px'
+  gameRoot.style.height = h + 'px'
+  gameRoot.style.left = (v?.offsetLeft || 0) + 'px'
+  gameRoot.style.top = (v?.offsetTop || 0) + 'px'
+  if (document.activeElement instanceof HTMLTextAreaElement) return
+  const sig = w + ' ' + h
+  if (last === sig) return
+  last = sig
+  stop()
+  const warn = $('rotate')
+  pausedSize = h > w || w < 640 || h < 420
+  warn.classList.toggle('show', pausedSize)
+  if (pausedSize) {
+    warn.textContent = t(h > w ? 'web.rotate' : 'web.narrow')
+    button(warn, t('save.menu'), backup)
+  }
+  ratio = clamp(window.devicePixelRatio || 1, 1, 1.5)
+  if (game?.scale) game.scale.resize(Math.round(w * ratio), Math.round(h * ratio))
+}
+function queueResize() {
+  cancelAnimationFrame(raf)
+  raf = requestAnimationFrame(resize)
+}
+window.addEventListener('resize', queueResize)
+window.addEventListener('orientationchange', () => {
+  queueResize()
+  setTimeout(queueResize, 250)
+})
+window.visualViewport?.addEventListener('resize', queueResize)
+window.visualViewport?.addEventListener('scroll', queueResize)
+document.addEventListener('focusout', () => setTimeout(queueResize, 300))
+let accum = 0,
+  hudTime = 0,
+  frames = 0,
+  windowStart = performance.now(),
+  measured = 0,
+  lastInput = performance.now()
+document.addEventListener(
+  'pointerdown',
+  () => {
+    lastInput = performance.now()
+  },
+  { capture: true },
+)
+function run(dt: number, rate: number) {
+  const now = performance.now()
+  if (m.axis.x || m.axis.y) lastInput = now
+  // Phaser 3.90's limiter takes milliseconds. Keep 60 Hz panels on every vsync.
+  const loop = game.loop as unknown as { _limitRate: number }
+  loop._limitRate = m.s.eco || now - lastInput > 45000 || !shade.hidden ? 32 : 15.7
+  frames++
+  if (now - windowStart >= 700) {
+    measured = (frames * 1000) / (now - windowStart)
+    frames = 0
+    windowStart = now
+  }
+  const active = launched && shade.hidden && !pausedSize && !hidden && !busy && !store.conflict && !scene.voyage
+  if (active) {
+    accum += dt * (fast ? 5 : 1)
+    let steps = 0
+    while (accum >= 1 / 30 && steps < 12) {
+      scene.lastPlayer = { ...m.s.player }
+      m.step(1 / 30)
+      accum -= 1 / 30
+      steps++
+    }
+    if (accum > 1) accum = 0
+    scene.blend = accum * 30
+  }
+  hudTime -= dt
+  saver += dt
+  if (hudTime <= 0) {
+    hudTime = 0.08
+    updateHUD()
+    $('fps').textContent = fps ? t('ui.rate', { n: Math.round(measured || rate), g: scene.drawn }) : ''
+    // Read-only position and progress for the production smoke test.
+    const d = surface.dataset,
+      s = m.s
+    d.x = s.player.x.toFixed(3)
+    d.y = s.player.y.toFixed(3)
+    d.place = m.target
+    d.region = String(s.region)
+    d.bag = s.bag.join(',')
+    d.orders = String(s.orders)
+    d.cash = String(s.cash)
+    d.guests = String(s.guests.filter((g) => g.r === s.region).length)
+    d.queue = String(s.guests.filter((g) => g.r === s.region && g.st === 3).length)
+    d.hired = Object.keys(s.hired).join(',')
+    d.mach = Object.keys(s.mach).join(',')
+    d.open = s.open.join(',')
+    d.sold = s.sold.join(',')
+    d.checkins = String(s.checkins)
+    d.served = String(s.served)
+    d.washes = String(s.washes)
+    d.music = audio.playing ? '1' : '0'
+    d.fps = String(Math.round(measured || rate))
+    d.voyage = scene.voyage ? '1' : '0'
+    d.boat = s.boat.lv + '|' + s.boat.t.toFixed(1) + '|' + s.boat.cargo.map((c) => c.g + '>' + c.to).join('.')
+    d.exported = String(s.exported)
+    if (m.place) {
+      const sc = scene.screenOf({ x: m.place.x, y: m.place.y - 1 })
+      d.tap = Math.round(sc.x / ratio) + ',' + Math.round(sc.y / ratio)
+    } else d.tap = ''
+    d.held = s.guests.filter((g) => g.r === s.region && g.it >= 0 && g.st >= 2 && g.st <= 6).map((g) => g.it).join(',')
+    // Compact station states of the current region: id=n|inputs|water|state
+    d.st = m.active
+      .filter((p) => ['source', 'make', 'shelf', 'room', 'bath', 'laundry', 'pass', 'table', 'spring', 'ferry'].includes(p.kind))
+      .map((p) => {
+        const a = m.sta(p.id)
+        return p.id + '=' + a.n + '|' + a.i.join('.') + '|' + a.w + '|' + a.t
+      })
+      .join(' ')
+    d.belt = machines
+      .filter((mc) => s.mach[mc.id] && (mc.kind === 'belt' || mc.kind === 'rail' || mc.kind === 'cable'))
+      .map((mc) => mc.id + ':' + s.mach[mc.id].items.length)
+      .join(',')
+  }
+  if (saver >= 5 && launched && !hidden && !busy) {
+    saver = 0
+    void save()
+  }
+  // Rolling snapshots: every two minutes of play, plus shortly after any purchase.
+  snapTimer += dt
+  if (launched && !hidden && !busy && (snapTimer >= 120 || (snapAsked && snapTimer >= 20))) {
+    snapTimer = 0
+    snapAsked = false
+    void store.snapshot(m.s)
+  }
+  return active
+}
+let snapTimer = 0,
+  snapAsked = false
+function hide() {
+  if (hidden || !launched) return
+  stop()
+  hidden = true
+  audio.ctx?.suspend().catch(() => {})
+  void save()
+  game.loop.sleep()
+}
+function show() {
+  queueResize()
+  if (!hidden || !launched) return
+  hidden = false
+  const v = settle(m.s)
+  accum = 0
+  game.loop.wake()
+  audio.ctx?.resume().catch(() => {})
+  void save().then((ok) => {
+    if (v && ok) toast('msg.away', { n: v })
+  })
+  void checkUpdate()
+}
+document.addEventListener('visibilitychange', () => (document.hidden ? hide() : show()))
+window.addEventListener('pagehide', hide)
+document.addEventListener('freeze', hide)
+window.addEventListener('blur', () => {
+  if (launched && !hidden) void save()
+})
+// A newer build on the server: save first, then offer a reload instead of forcing one.
+let checkedAt = 0
+async function checkUpdate() {
+  if (Date.now() - checkedAt < 300000) return
+  checkedAt = Date.now()
+  try {
+    const res = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' })
+    if (!res.ok) return
+    const v = (await res.json()) as { version?: string; built?: string }
+    if (v.built && v.built !== stamp.built) {
+      await save()
+      $('update').hidden = false
+    }
+  } catch {
+    // Offline or blocked: try again later.
+  }
+}
+$('update').onclick = async () => {
+  await save()
+  location.reload()
+}
+window.addEventListener('pageshow', show)
+async function launch() {
+  let award = 0
+  try {
+    const s = await store.init()
+    if (s) {
+      m.replace(s)
+      award = settle(s)
+    }
+  } catch {
+    toast('web.space')
+  }
+  resize()
+  style()
+  stop()
+  updateHUD()
+  scene = new Island(m, run)
+  scene.onMid = (to) => {
+    m.travel(to)
+    audio.setMusic(regions[to].music)
+    updateHUD()
+    if (pendingFocus && m.s.hands[pendingFocus]) {
+      const id = pendingFocus
+      pendingFocus = ''
+      setTimeout(() => scene.focusOn(m.s.hands[id], id, 3.5), 1600)
+    }
+  }
+  m.effect = (kind, p, g, r) => {
+    if (['firsthire', 'hire', 'firstmachine', 'build', 'unlock', 'region'].includes(kind)) snapAsked = true
+    scene.fx.push({ kind, pos: { ...p }, g, start: scene.seconds, r: r ?? m.s.region })
+    const banner = (key: string, v: Record<string, string | number> = {}) => scene.banners.push({ text: t(key, v), start: scene.seconds })
+    if (kind === 'firsthire') banner('msg.first')
+    else if (kind === 'firstmachine') banner('msg.machine')
+    else if (kind === 'region') banner('msg.region', { name: t(regions[g].key) })
+    else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
+    else if (kind === 'rush') banner('msg.rush')
+    const sound: Record<string, string> = { firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const key = kind in sound ? sound[kind] : kind
+    // Pops climb in pitch during a pickup streak.
+    if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)
+  }
+  game = new Phaser.Game({
+    type: Phaser.CANVAS,
+    parent: 'world',
+    width: Math.round(gameRoot.clientWidth * ratio),
+    height: Math.round(gameRoot.clientHeight * ratio),
+    banner: false,
+    audio: { noAudio: true },
+    input: { mouse: false, touch: false, keyboard: false, gamepad: false },
+    fps: { target: 60, limit: 63, smoothStep: false },
+    render: { antialias: true },
+    scene: [scene],
+    callbacks: {
+      postBoot: () => {
+        launched = true
+        $('load').remove()
+      },
+    },
+  })
+  const ok = await store
+    .write(m.s)
+    .then(() => true)
+    .catch(() => false)
+  if (ok && award) toast('msg.away', { n: award })
+  if (ok && store.restored) toast(store.restored === 'auto' || store.restored === 'backup' ? 'msg.restoreAuto' : 'msg.restore')
+  if (ok && store.migrated) toast('msg.migrated')
+  if (ok && m.s.seen.includes('econ5') && !m.s.seen.includes('econ5told')) {
+    m.s.seen.push('econ5told')
+    setTimeout(() => toast('msg.converted', { k: ECON }), 2500)
+  }
+  if (!ok) toast('web.space')
+  if (ok && navigator.storage?.persist) navigator.storage.persist().catch(() => {})
+  // Gentle backup reminder once there is something worth keeping.
+  const days = m.s.exported ? Math.floor((Date.now() - m.s.exported) / 864e5) : m.s.orders > 20 ? 99 : 0
+  if (ok && days > 3 && (m.s.orders > 20 || m.s.cash > 200)) setTimeout(() => toast('save.remind', { n: Math.min(days, 99) }), 6000)
+  setTimeout(() => void checkUpdate(), 4000)
+}
+launch().catch((err) => {
+  if ($('load')) $('load').textContent = t('web.failed')
+  console.error(err)
+})

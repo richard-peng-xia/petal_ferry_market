@@ -1,0 +1,424 @@
+import { gzipSync, gunzipSync } from 'fflate'
+import { fresh, type State } from './game'
+import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod } from './data'
+
+// Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
+// keep any field they do not recognise, so a newer build never throws progress away.
+export const SCHEMA = 6
+// Accept only finite, bounded snapshots. No imported text is used as markup.
+const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
+const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
+const vector = (a: unknown, n: number, ok: (x: any) => boolean) => Array.isArray(a) && a.length === n && a.every(ok)
+const list = (a: unknown, ok: (x: any) => boolean, max = 5000) => Array.isArray(a) && a.length <= max && a.every(ok)
+const str = (v: unknown, n = 40) => typeof v === 'string' && v.length <= n
+const pos = (p: any) => !!p && number(p.x, 80) && number(p.y, 20)
+export function valid(s: State) {
+  try {
+    const shape = fresh()
+    return (
+      s.version === SCHEMA &&
+      number(s.at, 1e14) &&
+      integer(s.cash) &&
+      integer(s.region, regions.length - 1) &&
+      pos(s.player) &&
+      Object.keys(shape).every((k) => Object.hasOwn(s, k) && typeof s[k as keyof State] === typeof shape[k as keyof State]) &&
+      vector(s.up, 3, (x) => integer(x, 8)) &&
+      integer(s.fx, 2) &&
+      integer(s.pace, 2) &&
+      typeof s.shake === 'boolean' &&
+      typeof s.labels === 'boolean' &&
+      list(s.bag, (g) => integer(g, goods.length - 1), 130) &&
+      list(s.open, (g) => str(g), 400) &&
+      Object.entries(s.st).every(
+        ([id, a]) =>
+          Object.hasOwn(byId, id) &&
+          integer(a.n, 1e9) &&
+          number(a.p, 1e6) &&
+          number(a.w, 1) &&
+          integer(a.t, 3) &&
+          number(a.paid, 1e9) &&
+          (a.m === undefined || number(a.m, 2 ** 41)) &&
+          list(a.i, (x) => integer(x, 1000), 8),
+      ) &&
+      Object.entries(s.hired).every(([id, a]) => Object.hasOwn(jobById, id) && vector(a.lv, 3, (x) => integer(x, 3))) &&
+      Object.entries(s.hands).every(
+        ([id, a]) =>
+          Object.hasOwn(jobById, id) &&
+          pos(a) &&
+          integer(a.ph, 4) &&
+          integer(a.cargo, goods.length - 1, -1) &&
+          integer(a.qty, 60) &&
+          Number.isFinite(a.delay) &&
+          [a.from, a.to, a.task].every((x) => typeof x === 'string' && (x === '' || Object.hasOwn(byId, x))),
+      ) &&
+      Object.entries(s.mach).every(
+        ([id, a]) => Object.hasOwn(machineById, id) && integer(a.lv, 2) && Number.isFinite(a.t) && list(a.items, (x) => number(x, 1), 24),
+      ) &&
+      list(
+        s.guests,
+        (g) =>
+          integer(g.id) &&
+          integer(g.r, regions.length - 1) &&
+          pos(g) &&
+          integer(g.st, 8) &&
+          integer(g.k, 20) &&
+          integer(g.it, goods.length - 1, -1) &&
+          integer(g.n, 40) &&
+          number(g.w, 1e6) &&
+          str(g.flow) &&
+          Object.hasOwn(byId, g.flow) &&
+          (g.room === '' || Object.hasOwn(byId, g.room)) &&
+          integer(g.mood, 2) &&
+          integer(g.tip, 2) &&
+          number(g.sp, 2) &&
+          integer(g.want, goods.length - 1, -1),
+        400,
+      ) &&
+      vector(s.spawn, regions.length, (x) => Number.isFinite(x)) &&
+      vector(s.sold, regions.length, (x) => integer(x)) &&
+      integer(s.guestId) &&
+      integer(s.orders) &&
+      integer(s.served) &&
+      integer(s.washes) &&
+      integer(s.checkins) &&
+      integer(s.tips) &&
+      number(s.rushNext, 1e5) &&
+      number(s.rushLeft, 1e3) &&
+      number(s.rate, 1e7) &&
+      number(s.autoCash, 1e9) &&
+      number(s.autoTime, 1e5) &&
+      number(s.music, 1) &&
+      number(s.sfx, 1) &&
+      list(s.seen, (g) => str(g), 100) &&
+      number(s.exported, 1e14) &&
+      number(s.wind, 10) &&
+      !!s.ship &&
+      typeof s.ship === 'object' &&
+      Object.entries(s.ship).every(
+        ([id, v]) =>
+          Object.hasOwn(byId, id) &&
+          !!v &&
+          typeof v === 'object' &&
+          Object.values(v as Record<string, any>).every(
+            (rule) =>
+              !!rule &&
+              integer(rule.limit, 99, -1) &&
+              (rule.mode === 'auto' || rule.mode === 'manual') &&
+              !!rule.split &&
+              typeof rule.split === 'object' &&
+              Object.entries(rule.split).every(([k, w]) => integer(+k, regions.length - 1) && integer(w, 100)),
+          ),
+      ) &&
+      !!s.boat &&
+      integer(s.boat.lv, 2) &&
+      Number.isFinite(s.boat.t) &&
+      list(s.boat.cargo, (c) => !!c && integer(c.g, goods.length - 1) && integer(c.to, regions.length - 1, -1), 100) &&
+      list(s.drops, (a) => pos(a) && integer(a.r, regions.length - 1) && integer(a.cash, 1e6) && number(a.age, 1e4), 1200)
+    )
+  } catch {
+    return false
+  }
+}
+// Version 1 saves (single map, six linear zones) carry over cash, upgrades and helpers.
+function up1(o: any): any {
+    if (!integer(o.cash) || !integer(o.zone, 5)) return
+    const s: any = fresh()
+    s.version = 2
+    delete s.exported
+    delete s.boat
+    s.at = number(o.at, 1e14) ? o.at : Date.now()
+    s.cash = o.cash
+    const costs = [0, 48, 130, 240, 320, 420],
+      fees = [60, 110, 140, 180]
+    if (o.zone >= 1) s.open.push('v.duck')
+    if (o.zone >= 2) s.open.push('v.berry')
+    for (let z = 3; z <= o.zone; z++) s.cash += costs[z]
+    const up = Array.isArray(o.up) ? o.up : [0, 0, 0, 0]
+    s.up = [Math.min(8, up[0] | 0), Math.min(5, up[1] | 0)]
+    const staff = Array.isArray(o.staff) ? o.staff : []
+    const map = ['v.cash', 'v.pick', 'v.stock', '']
+    staff.forEach((v: number, i: number) => {
+      if (!v) return
+      const id = map[i]
+      if (!id) {
+        s.cash += fees[i]
+        return
+      }
+      const p = stations.find((p) => p.kind === 'hire' && p.job === id)!
+      s.hired[id] = { lv: [0, 0, 0] }
+      s.hands[id] = { x: p.x, y: p.y, ph: 0, from: '', to: '', cargo: -1, qty: 0, delay: 0, task: '' }
+    })
+    if (s.hired['v.pick'] && s.hired['v.stock'] && s.hired['v.cash']) s.seen.push('auto0')
+    s.orders = integer(o.orders) ? o.orders : 0
+    s.served = integer(o.burgers) ? o.burgers : 0
+    s.washes = integer(o.washes) ? o.washes : 0
+    s.sold[0] = s.orders
+    s.firstStock = !!o.firstStock
+    s.walked = !!o.walked
+    for (const k of ['tutorial', 'mute', 'eco', 'large', 'left', 'motion'] as const) if (typeof o[k] === 'boolean') s[k] = o[k]
+    s.seen.push('migrated')
+    return s
+}
+const pad = (a: unknown, n: number) => {
+  const out = Array.isArray(a) ? a.slice(0, n) : []
+  while (out.length < n) out.push(0)
+  return out
+}
+// Version 2 → 3: one shared delivery boat replaces the per-scene ferry machines, scenes can be
+// added later (per-scene vectors grow), and station state for removed stations is dropped.
+function up2(o: any): any {
+  const s: any = { ...o, version: 3 }
+  s.exported = number(o.exported, 1e14) ? o.exported : 0
+  s.wind = 0
+  s.boat = { lv: 0, t: 36, cargo: [] }
+  s.mach = { ...(o.mach || {}) }
+  for (const id of ['v.ferry', 'h.ferry'])
+    if (s.mach[id]) {
+      s.boat.lv = Math.max(s.boat.lv, Math.min(2, ((s.mach[id].lv | 0) + 1)))
+      delete s.mach[id]
+    }
+  for (const id of Object.keys(s.mach)) if (!Object.hasOwn(machineById, id)) delete s.mach[id]
+  s.st = { ...(o.st || {}) }
+  for (const id of Object.keys(s.st)) if (!Object.hasOwn(byId, id)) delete s.st[id]
+  s.hired = { ...(o.hired || {}) }
+  s.hands = { ...(o.hands || {}) }
+  for (const id of Object.keys(s.hired)) if (!Object.hasOwn(jobById, id)) delete s.hired[id]
+  for (const id of Object.keys(s.hands)) if (!Object.hasOwn(jobById, id) || !s.hired[id]) delete s.hands[id]
+  s.spawn = pad(o.spawn, regions.length)
+  s.sold = pad(o.sold, regions.length)
+  if (Array.isArray(o.guests)) s.guests = o.guests.filter((g: any) => g && Object.hasOwn(byId, g.flow) && (g.room === '' || Object.hasOwn(byId, g.room)))
+  if (integer(o.region) && o.region >= regions.length) s.region = 0
+  return s
+}
+// Version 3 → 4: per-crate shipping choices.
+function up3(o: any): any {
+  const s: any = { ...o, version: 4 }
+  s.ship = o.ship && typeof o.ship === 'object' ? { ...o.ship } : {}
+  for (const id of Object.keys(s.ship)) if (!Object.hasOwn(byId, id)) delete s.ship[id]
+  s.hired = { ...(o.hired || {}) }
+  s.hands = { ...(o.hands || {}) }
+  for (const id of Object.keys(s.hired)) if (!Object.hasOwn(jobById, id)) delete s.hired[id]
+  for (const id of Object.keys(s.hands)) if (!Object.hasOwn(jobById, id) || !s.hired[id]) delete s.hands[id]
+  s.mach = { ...(o.mach || {}) }
+  for (const id of Object.keys(s.mach)) if (!Object.hasOwn(machineById, id)) delete s.mach[id]
+  s.st = { ...(o.st || {}) }
+  for (const id of Object.keys(s.st)) if (!Object.hasOwn(byId, id)) delete s.st[id]
+  s.spawn = pad(o.spawn, regions.length)
+  s.sold = pad(o.sold, regions.length)
+  return s
+}
+// Version 4 → 5: the economy grew ECON-fold (bigger harvests, batch piles, bulk buyers, costs ×ECON),
+// so money converts by the same factor; the harvest tool is a new upgrade; fields gain plant masks.
+function up4(o: any): any {
+  const s: any = { ...o, version: 5 }
+  const K = ECON
+  s.cash = Math.round((integer(o.cash) ? o.cash : 0) * K)
+  s.rate = number(o.rate, 1e7) ? o.rate * K : 0
+  s.autoCash = number(o.autoCash, 1e9) ? o.autoCash * K : 0
+  const up = Array.isArray(o.up) ? o.up : [0, 0]
+  s.up = [Math.min(8, up[0] | 0), Math.min(5, up[1] | 0), 0]
+  s.fx = 1
+  s.drops = Array.isArray(o.drops) ? o.drops.map((d: any) => ({ ...d, cash: Math.round((d.cash | 0) * K) })) : []
+  s.st = {}
+  for (const [id, a] of Object.entries(o.st || {}) as [string, any][]) {
+    const p = byId[id]
+    if (!p) continue
+    const b = { ...a, paid: number(a.paid, 1e9) ? a.paid * K : 0 }
+    if (p.kind === 'source' && p.sweep) {
+      b.n = Math.min(integer(a.n, 1e9) ? a.n : 0, p.cap)
+      b.m = b.n >= 40 ? 2 ** 40 - 1 : 2 ** b.n - 1
+    } else b.m = 0
+    s.st[id] = b
+  }
+  if (s.boat && Number.isFinite(s.boat.t)) s.boat = { ...s.boat, t: Math.min(s.boat.t, boatPeriod(s.boat.lv | 0)) }
+  s.seen = [...(Array.isArray(o.seen) ? o.seen : []), 'econ5']
+  return s
+}
+// Version 5 → 6: movement/camera/label options, customers' wanted item, cargo bound for a scene,
+// and shipping rules with a mode and a destination split instead of a bare per-boat limit.
+function up5(o: any): any {
+  const s: any = { ...o, version: 6 }
+  s.pace = 1
+  s.shake = true
+  s.labels = false
+  s.guests = (Array.isArray(o.guests) ? o.guests : []).map((g: any) => ({ ...g, want: integer(g.want, goods.length - 1, -1) ? g.want : -1 }))
+  const cargo = Array.isArray(o.boat?.cargo) ? o.boat.cargo : []
+  s.boat = { ...(o.boat || { lv: 0, t: 30 }), cargo: cargo.map((c: any) => (typeof c === 'number' ? { g: c, to: -1 } : c)) }
+  s.ship = {}
+  for (const [id, rules] of Object.entries(o.ship || {}) as [string, any][]) {
+    if (!Object.hasOwn(byId, id) || !rules || typeof rules !== 'object') continue
+    s.ship[id] = {}
+    for (const [g, v] of Object.entries(rules)) {
+      if (typeof v === 'number') s.ship[id][g] = { limit: v === 0 ? 0 : v, mode: 'auto', split: {} }
+      else if (v && typeof v === 'object') s.ship[id][g] = v
+    }
+  }
+  return s
+}
+// Bring any older snapshot up to the current schema, one version at a time.
+export function migrate(o: any): State | undefined {
+  try {
+    let s = o
+    if (!s || !integer(s.version, 99, 1)) return
+    if (s.version === 1) s = up1(s)
+    if (s && s.version === 2) s = up2(s)
+    if (s && s.version === 3) s = up3(s)
+    if (s && s.version === 4) s = up4(s)
+    if (s && s.version === 5) s = up5(s)
+    return s && valid(s) ? s : undefined
+  } catch {
+    return
+  }
+}
+function crc(a: Uint8Array) {
+  let r = -1
+  for (const b of a) {
+    r ^= b
+    for (let j = 0; j < 8; j++) r = (r >>> 1) ^ (r & 1 ? 0xedb88320 : 0)
+  }
+  return ((r ^ -1) >>> 0).toString(16).padStart(8, '0')
+}
+export function encode(s: State) {
+  const data = gzipSync(new TextEncoder().encode(JSON.stringify(s)))
+  return (
+    'PFM' + SCHEMA + '.' +
+    btoa(Array.from(data, (v) => String.fromCharCode(v)).join(''))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '') +
+    '.' +
+    crc(data)
+  )
+}
+export function decode(txt: string): State {
+  const code = txt.replace(/\s/g, '')
+  if (code.length > 262144 || !/^PFM[1-9]\.[\w-]+\.[a-f0-9]{8}$/.test(code)) throw Error()
+  const [head, data, check] = code.split('.')
+  const bytes = Uint8Array.from(atob(data.replace(/-/g, '+').replace(/_/g, '/')), (v) => v.charCodeAt(0))
+  if (crc(bytes) !== check || bytes.length < 18 || new DataView(bytes.buffer).getUint32(bytes.length - 4, true) > 1048576) throw Error()
+  const obj = JSON.parse(new TextDecoder().decode(gunzipSync(bytes, { out: new Uint8Array(1048576) })))
+  void head
+  if (valid(obj)) return obj
+  const s = migrate(obj)
+  if (!s) throw Error()
+  return s
+}
+export const AUTO = 5 // rolling automatic snapshots
+export class Archive {
+  db?: IDBDatabase
+  rev = 0
+  conflict = false
+  restored = '' // '' | 'previous' | 'auto' | 'backup': where the loaded save came from
+  migrated = false
+  async init() {
+    this.db = await new Promise<IDBDatabase>((ok, no) => {
+      const req = indexedDB.open('petal-ferry-v1', 1)
+      req.onupgradeneeded = () => req.result.createObjectStore('snapshots')
+      req.onerror = req.onblocked = () => no(Error())
+      req.onsuccess = () => ok(req.result)
+    })
+    return this.read()
+  }
+  private accept(a: any): State | undefined {
+    if (!a) return
+    if (valid(a.s)) return a.s
+    const m = migrate(a.s)
+    if (m) this.migrated = true
+    return m
+  }
+  // Load order: current, the save before it, the newest valid automatic snapshot, the pre-import backup.
+  async read(backup = false) {
+    if (!this.db) return
+    return new Promise<State | undefined>((ok, no) => {
+      const tr = this.db!.transaction('snapshots', 'readonly'),
+        db = tr.objectStore('snapshots')
+      const cur = db.get(backup ? 'backup' : 'current'),
+        old = db.get('previous'),
+        pre = db.get('backup'),
+        autos = Array.from({ length: AUTO }, (_, k) => db.get('auto' + k))
+      tr.oncomplete = () => {
+        const a = cur.result
+        if (!backup) {
+          this.rev = a?.rev || 0
+          this.conflict = false
+        }
+        const now = this.accept(a)
+        if (now) return ok(now)
+        if (backup) return ok(undefined)
+        const prev = this.accept(old.result)
+        if (prev) {
+          this.restored = 'previous'
+          return ok(prev)
+        }
+        const snaps = autos.map((q) => q.result).filter((x) => x && number(x.at, 1e14))
+        snaps.sort((p, q) => q.at - p.at)
+        for (const snap of snaps) {
+          const s = this.accept(snap)
+          if (s) {
+            this.restored = 'auto'
+            return ok(s)
+          }
+        }
+        const b = this.accept(pre.result)
+        if (b) this.restored = 'backup'
+        ok(b)
+      }
+      tr.onabort = no
+    })
+  }
+  // Rolling snapshot: overwrite the oldest of the AUTO slots.
+  snapshot(s: State) {
+    if (!this.db || this.conflict) return Promise.resolve()
+    const snap = structuredClone(s)
+    return new Promise<void>((ok) => {
+      const tr = this.db!.transaction('snapshots', 'readwrite'),
+        db = tr.objectStore('snapshots')
+      const meta = db.get('autoMeta')
+      meta.onsuccess = () => {
+        const k = ((meta.result?.next | 0) + AUTO) % AUTO
+        db.put({ at: Date.now(), s: snap }, 'auto' + k)
+        db.put({ next: (k + 1) % AUTO }, 'autoMeta')
+      }
+      tr.oncomplete = () => ok()
+      tr.onabort = () => ok()
+    })
+  }
+  // Timestamps of the stored snapshots, newest first (for the settings page).
+  async snapshots() {
+    if (!this.db) return [] as number[]
+    return new Promise<number[]>((ok) => {
+      const tr = this.db!.transaction('snapshots', 'readonly'),
+        db = tr.objectStore('snapshots')
+      const autos = Array.from({ length: AUTO }, (_, k) => db.get('auto' + k))
+      tr.oncomplete = () => ok(autos.map((q) => q.result?.at).filter((x) => number(x, 1e14)).sort((p, q) => q - p))
+      tr.onabort = () => ok([])
+    })
+  }
+  write(s: State, backup?: State, reset = false) {
+    if (!this.db || this.conflict) return Promise.reject(Error())
+    const snap = structuredClone(s),
+      before = backup && structuredClone(backup)
+    return new Promise<void>((ok, no) => {
+      const tr = this.db!.transaction('snapshots', 'readwrite'),
+        db = tr.objectStore('snapshots')
+      const cur = db.get('current')
+      tr.onabort = () => no(Error())
+      tr.oncomplete = () => {
+        this.rev++
+        ok()
+      }
+      cur.onsuccess = () => {
+        const old = cur.result
+        if ((old?.rev || 0) !== this.rev) {
+          this.conflict = true
+          tr.abort()
+          return
+        }
+        if (reset) db.clear()
+        else if (old && (valid(old.s) || old.s?.version === 1)) db.put(old, 'previous')
+        if (before) db.put({ s: before }, 'backup')
+        db.put({ rev: this.rev + 1, s: snap }, 'current')
+      }
+    })
+  }
+}

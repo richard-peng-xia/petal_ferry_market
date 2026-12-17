@@ -1,0 +1,1649 @@
+import { path, blocked, minX, minY, maxY } from './paths'
+import {
+  t,
+  byId as P,
+  stations,
+  regions,
+  jobs,
+  jobById,
+  machines,
+  machineById,
+  price,
+  shipTargets,
+  crateOf,
+  landOf,
+  madeIn,
+  importsOf,
+  listed,
+  boatPeriod,
+  boatCap,
+  importPremium,
+  demandWave,
+  goods,
+  boatUpCost,
+  helperWalk,
+  helperCarry,
+  helperWork,
+  jobUpCost,
+  machineUpCost,
+  prices,
+  capacity,
+  walkSpeed,
+  paceFactor,
+  cutRadius,
+  cutRate,
+  slotPos,
+  SLOTS,
+  clamp,
+  distance,
+  maxGuests,
+  rushEvery,
+  rushLength,
+  maxLevel,
+  type Point,
+  type Station,
+  type Job,
+} from './data'
+
+// Per-station runtime state. Meaning depends on the station kind:
+//  n pile / output count     p progress (work, pay, clean, ship)
+//  i slot counts (inputs or shelf slots)   w water or towel   t table/room state   paid cash on a pad
+// m: bit mask of grown plant slots in a walkable field (bit i = slot i)
+export type Sta = { n: number; p: number; i: number[]; w: number; t: number; paid: number; m: number }
+export type Guest = {
+  id: number
+  r: number
+  x: number
+  y: number
+  st: number // 0 enter 1 browse 2 to queue 3 queue 4 to room/table 5 stay 6 leave 7 to spring 8 soak
+  k: number // look
+  it: number // item carried
+  n: number // amount wanted / carried
+  w: number // wait timer
+  flow: string // till, desk or pass id
+  room: string
+  mood: number // 0 calm 1 impatient 2 happy
+  tip: number // 0 normal 1 big order 2 generous
+  sp: number // speed factor
+  want: number // item shown in the thought bubble while browsing (-1 none)
+}
+export type Hand = {
+  x: number
+  y: number
+  ph: number // 0 idle 1 to pickup 2 to dropoff 3 attending 4 tending
+  from: string
+  to: string
+  cargo: number
+  qty: number
+  delay: number
+  task: string
+}
+export type Hire = { lv: number[] }
+export type Mach = { lv: number; items: number[]; t: number }
+export type Drop = Point & { r: number; age: number; cash: number }
+const zeros = (n: number) => Array<number>(n).fill(0)
+export type Boat = { lv: number; t: number; cargo: Cargo[] }
+export type Cargo = { g: number; to: number } // item on the boat and the scene it is bound for (-1 any)
+export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<string, number> }
+export const fresh = () => ({
+  version: 6,
+  at: Date.now(),
+  cash: 0,
+  region: 0,
+  player: { x: 6, y: 11.8 },
+  bag: [] as number[],
+  open: [] as string[],
+  st: {} as Record<string, Sta>,
+  hired: {} as Record<string, Hire>,
+  hands: {} as Record<string, Hand>,
+  mach: {} as Record<string, Mach>,
+  guests: [] as Guest[],
+  spawn: zeros(regions.length),
+  guestId: 0,
+  drops: [] as Drop[],
+  up: [0, 0, 0],
+  orders: 0,
+  served: 0,
+  washes: 0,
+  checkins: 0,
+  tips: 0,
+  sold: zeros(regions.length),
+  rushNext: 200,
+  rushLeft: 0,
+  rate: 0,
+  autoCash: 0,
+  autoTime: 0,
+  firstStock: false,
+  walked: false,
+  tutorial: true,
+  mute: false,
+  music: 0.7,
+  sfx: 0.9,
+  eco: false,
+  large: false,
+  left: false,
+  motion: false,
+  seen: [] as string[],
+  exported: 0, // last manual backup (ms)
+  wind: 0, // wind phase (radians)
+  fx: 1, // effects intensity 0 low, 1 normal, 2 high
+  pace: 1, // movement speed option 0 slow 1 normal 2 fast
+  shake: true, // camera shake on big moments
+  labels: false, // names above staff
+  ship: {} as Record<string, Record<string, ShipRule>>, // crate id → item → shipping rule
+  boat: { lv: 0, t: 36, cargo: [] as Cargo[] } as Boat,
+})
+export type State = ReturnType<typeof fresh>
+export type Notify = (key: string, v?: Record<string, string | number>) => void
+export type Effect = (kind: string, pos: Point, item: number, r?: number) => void
+export const uniq = (a: number[]) => [...new Set(a)]
+export const slots = (p: Station) => (p.kind === 'make' ? uniq(p.recipe) : p.items)
+// Reach of a station: the whole bed for walkable fields, a step in front for everything else.
+export const near = (p: Point, q: Point) => distance(p, q) <= ((q as Station).sweep ? 2.3 : 1.24)
+export const front = (p: Station): Point => ({ x: p.x, y: p.y + 1.35 })
+export const queueSpot = (p: Station, k: number): Point => ({
+  x: p.x + p.q.x * 0.78 * k + (p.q.y ? 0 : 0.1),
+  y: p.y + 1.35 + p.q.y * 0.78 * k,
+})
+export const seat = (p: Station): Point => ({ x: p.x - 0.95, y: p.y - 0.45 })
+export const inside = (p: Station): Point => ({ x: p.x, y: p.y - 0.95 })
+export const padCost = (p: Station) =>
+  p.kind === 'hire' ? jobById[p.job].cost : p.kind === 'build' ? machineById[p.machine].cost : p.cost
+// Any-of groups that make a region's main chain fully automated.
+export const autoRules: string[][][] = [
+  [['v.cash', 'v.selfpay'], ['v.stock'], ['v.pick', 'v.belt1']],
+  [['h.cash', 'h.selfpay'], ['h.stock'], ['h.herb'], ['h.water', 'h.sprinkler']],
+  [['i.recep', 'i.kiosk'], ['i.house'], ['i.wash', 'i.washer'], ['i.paper']],
+  [['t.cash', 't.selfpay'], ['t.fry']],
+  [['n.cash', 'n.selfpay'], ['n.stock'], ['n.lamp', 'n.belt1']],
+  [['f.cash', 'f.selfpay'], ['f.fish', 'f.belt1'], ['f.cook']],
+  [['w.cash', 'w.selfpay'], ['w.farm', 'w.belt1'], ['w.baker']],
+  [['c.cash', 'c.selfpay'], ['c.pick', 'c.belt1', 'c.cable'], ['c.roast'], ['c.server']],
+]
+// Wind strength for the windmill village: a slow swell between 0.6× and 1.8×.
+export const windFactor = (s: State) => 0.6 + 1.2 * (0.5 + 0.5 * Math.sin(s.wind))
+export const rep = (s: State) => s.open.length + Object.keys(s.hired).length + Object.keys(s.mach).length
+// Progress made in region r toward the goal that unlocks region r + 1.
+export const statOf = (s: State, r: number) => {
+  const g = regions[Math.min(r + 1, regions.length - 1)].goal
+  return g.stat === 'sold' ? s.sold[r] : g.stat === 'checkins' ? s.checkins : s.served
+}
+export function settle(s: State) {
+  const now = Date.now(),
+    elapsed = clamp((now - s.at) / 1000, 0, 28800)
+  s.at = Math.max(s.at, now)
+  const sum = Math.floor(elapsed * s.rate * 0.6)
+  s.cash += sum
+  // The delivery boat kept its schedule: run the trips that happened while away.
+  if (s.open.includes('r1')) {
+    const m = new Market(s),
+      trips = Math.min(30, Math.floor(elapsed / boatPeriod(s.boat.lv)))
+    for (let i = 0; i < trips; i++) {
+      m.logistics(true)
+      m.boatTick(true)
+      m.logistics(false)
+    }
+  }
+  return sum
+}
+type Leg = { tx: number; ty: number; points: Point[] }
+export class Market {
+  axis = { x: 0, y: 0 }
+  vel = { x: 0, y: 0 } // smoothed movement, tiles per second
+  cutBudget = 0 // plants the tool may cut right now
+  streak = 0 // quick successive pickups
+  streakAt = -9
+  cuts = 0 // plants cut in the latest step (for the camera shake)
+  target = ''
+  hold = 0
+  interval = 0
+  pin = ''
+  clock = 0
+  warn = 0
+  dispatch = 0
+  payTick = 0
+  notice: Notify = () => {}
+  effect: Effect = () => {}
+  commit = () => {}
+  private legs = new Map<string, Leg>()
+  private solidCache = new Map<number, Station[]>()
+  private visibleCache = new Map<number, Station[]>()
+  private openKey = ''
+  constructor(public s: State) {}
+  get max() {
+    return capacity(this.s.up[0])
+  }
+  get region() {
+    return regions[this.s.region]
+  }
+  get place() {
+    return P[this.target] as Station | undefined
+  }
+  get rushing() {
+    return this.s.rushLeft > 0
+  }
+  resetInput() {
+    this.axis.x = this.axis.y = 0
+  }
+  replace(s: State) {
+    this.legs.clear()
+    this.s = s
+    this.target = this.pin = ''
+    this.hold = this.interval = 0
+    this.openKey = ''
+    this.resetInput()
+  }
+  sta(id: string): Sta {
+    const s = this.s
+    let a = s.st[id]
+    if (!a) {
+      const p = P[id]
+      a = s.st[id] = { n: 0, p: 0, i: zeros(slots(p).length), w: 1, t: 0, paid: 0, m: 0 }
+      if (p.kind === 'source') a.n = Math.min(p.cap, p.sweep ? p.cap : 12)
+      if (p.kind === 'source' && p.sweep) a.m = 2 ** Math.min(SLOTS, p.cap) - 1
+      if (p.kind === 'bath') a.n = 4
+      if (p.kind === 'laundry') a.n = 2
+    }
+    return a
+  }
+  isOpen(g: string) {
+    return !g || this.s.open.includes(g)
+  }
+  regionOpen(r: number) {
+    return r === 0 || this.s.open.includes('r' + r)
+  }
+  hired(id: string) {
+    return !!this.s.hired[id]
+  }
+  built(id: string) {
+    return !!this.s.mach[id]
+  }
+  private refresh() {
+    const key = this.s.open.join('|') + '#' + Object.keys(this.s.hired).join('|') + '#' + Object.keys(this.s.mach).join('|')
+    if (key === this.openKey) return
+    this.openKey = key
+    this.solidCache.clear()
+    this.visibleCache.clear()
+  }
+  // Stations that exist right now in a region.
+  visible(r: number) {
+    this.refresh()
+    let v = this.visibleCache.get(r)
+    if (!v) {
+      v = stations.filter((p) => p.r === r && this.exists(p))
+      this.visibleCache.set(r, v)
+    }
+    return v
+  }
+  exists(p: Station) {
+    const s = this.s
+    if (!this.isOpen(p.group)) return false
+    if (p.kind === 'plot') return !s.open.includes(p.opens)
+    if (p.kind === 'hire') return !s.hired[p.job] && this.isOpen(jobById[p.job].need)
+    if (p.kind === 'build')
+      return !s.mach[p.machine] && Object.keys(s.hired).length >= machineById[p.machine].need
+    if (p.kind === 'ferry' || p.kind === 'land') return s.open.includes('r1')
+    return true
+  }
+  solids(r: number) {
+    this.refresh()
+    let v = this.solidCache.get(r)
+    if (!v) {
+      v = this.visible(r).filter((p) => !p.flat && (p.kind !== 'deco' || this.s.open.includes(p.id)))
+      this.solidCache.set(r, v)
+    }
+    return v
+  }
+  get active() {
+    return this.visible(this.s.region)
+  }
+  get atDock() {
+    const p = this.place
+    return !!p && (p.kind === 'dock' || (p.kind === 'gate' && this.regionOpen(p.to))) && this.hold > 0.2
+  }
+  // Can this pad be paid for right now?
+  canBuy(p: Station) {
+    if (p.kind === 'gate') return !this.regionOpen(p.to) && statOf(this.s, p.r) >= regions[p.to].goal.n
+    if (p.kind === 'deco') return this.exists(p) && !this.s.open.includes(p.id)
+    return ['plot', 'hire', 'build'].includes(p.kind) && this.exists(p)
+  }
+  attendSpeed(id: string) {
+    let v = 0
+    if (this.target === id && this.hold > 0.1) v = 1
+    for (const j of jobs)
+      if (j.at === id && this.s.hired[j.id]) {
+        const h = this.s.hands[j.id]
+        if (h && h.ph === 3 && distance(h, front(P[id])) < 0.3) v += helperWork(this.s.hired[j.id].lv[2])
+      }
+    for (const m of machines)
+      if (m.at === id && this.s.mach[m.id] && ['selfpay', 'kiosk', 'washer'].includes(m.kind))
+        v += 0.55 + 0.22 * this.s.mach[m.id].lv
+    return v
+  }
+  automated(r: number) {
+    const s = this.s
+    return autoRules[r].every((any) => any.some((id) => s.hired[id] || s.mach[id]))
+  }
+  // Purchases -------------------------------------------------------------
+  purchase(p: Station) {
+    const s = this.s
+    if (p.kind === 'plot') {
+      s.open.push(p.opens)
+      this.notice('plot.done', { name: t(p.key) })
+      this.effect('unlock', p, -1, p.r)
+    } else if (p.kind === 'hire') {
+      const j = jobById[p.job]
+      s.hired[j.id] = { lv: [0, 0, 0] }
+      s.hands[j.id] = { x: p.x, y: p.y, ph: 0, from: '', to: '', cargo: -1, qty: 0, delay: 0, task: '' }
+      this.notice('msg.hired', { name: t(j.who) })
+      this.effect(Object.keys(s.hired).length === 1 ? 'firsthire' : 'hire', p, -1, p.r)
+    } else if (p.kind === 'build') {
+      s.mach[p.machine] = { lv: 0, items: [], t: 0 }
+      this.notice('msg.built', { name: t(machineById[p.machine].key) })
+      this.effect(Object.keys(s.mach).length === 1 ? 'firstmachine' : 'build', p, -1, p.r)
+    } else if (p.kind === 'deco') {
+      s.open.push(p.id)
+      this.notice('msg.deco', { name: t(p.key) })
+      this.effect('unlock', p, -1, p.r)
+    } else if (p.kind === 'gate') {
+      s.open.push('r' + p.to)
+      this.notice('msg.region', { name: t(regions[p.to].key) })
+      this.effect('region', p, p.to, p.r)
+    }
+    this.sta(p.id).paid = 0
+    this.openKey = ''
+    if (!s.seen.includes('auto' + p.r) && this.automated(p.r)) {
+      s.seen.push('auto' + p.r)
+      this.notice('msg.auto', { name: t(regions[p.r].key) })
+      this.effect('auto', p, -1, p.r)
+    }
+    this.commit()
+  }
+  // Instant purchase with cash (tap button). Standing on the pad also drains cash gradually.
+  buyPad(p: Station) {
+    const s = this.s
+    if (!this.canBuy(p)) return false
+    const st = this.sta(p.id),
+      left = padCost(p) - st.paid
+    if (left > s.cash) return false
+    s.cash -= left
+    st.paid += left
+    this.purchase(p)
+    return true
+  }
+  upgradePlayer(i: number) {
+    const s = this.s,
+      cost = prices[i][s.up[i]]
+    if (!cost || cost > s.cash) return false
+    s.cash -= cost
+    s.up[i]++
+    this.effect('unlock', s.player, i, s.region)
+    this.commit()
+    return true
+  }
+  upgradeHelper(id: string, k: number) {
+    const s = this.s,
+      h = s.hired[id]
+    if (!h || h.lv[k] >= maxLevel) return false
+    const cost = jobUpCost(jobById[id], h.lv[k])
+    if (cost > s.cash) return false
+    s.cash -= cost
+    h.lv[k]++
+    this.effect('unlock', s.hands[id], -1, jobById[id].r)
+    this.commit()
+    return true
+  }
+  upgradeMachine(id: string) {
+    const s = this.s,
+      m = s.mach[id]
+    if (!m || m.lv >= 2) return false
+    const cost = machineUpCost(machineById[id], m.lv)
+    if (cost > s.cash) return false
+    s.cash -= cost
+    m.lv++
+    this.effect('unlock', P[machineById[id].at || machineById[id].from] || s.player, -1, machineById[id].r)
+    this.commit()
+    return true
+  }
+  travel(r: number) {
+    const s = this.s
+    if (!this.regionOpen(r) || r === s.region) return false
+    // Leftovers go back onto their source piles so a stack from one region cannot clog another.
+    if (s.bag.length) {
+      for (const g of s.bag) {
+        const home = this.visible(s.region).find((q) => (q.kind === 'source' || q.kind === 'make') && q.item === g && this.sta(q.id).n < q.cap)
+        if (home) this.sta(home.id).n++
+      }
+      s.bag = []
+      this.notice('msg.putback')
+    }
+    s.region = r
+    s.player = { ...regions[r].arrive }
+    this.target = this.pin = ''
+    this.hold = 0
+    this.legs.clear()
+    this.commit()
+    return true
+  }
+  // Debug helpers
+  unlockAll() {
+    const s = this.s
+    for (let r = 1; r < regions.length; r++) if (!s.open.includes('r' + r)) s.open.push('r' + r)
+    for (const p of stations) if (p.kind === 'plot' && !s.open.includes(p.opens)) s.open.push(p.opens)
+    this.openKey = ''
+    this.commit()
+  }
+  giveMachines() {
+    const s = this.s
+    for (const m of machines) if (!s.mach[m.id]) s.mach[m.id] = { lv: 0, items: [], t: 0 }
+    this.openKey = ''
+    this.commit()
+  }
+  spawnMany(n: number) {
+    for (let i = 0; i < n; i++) this.spawnGuest(this.s.region, true)
+  }
+  // Simulation ------------------------------------------------------------
+  step(dt: number) {
+    const s = this.s,
+      q = s.player,
+      w = this.region.w
+    this.clock += dt
+    this.warn -= dt
+    this.payTick -= dt
+    // Snappy control: velocity chases the joystick quickly, and stops just as quickly.
+    const top = walkSpeed(s.up[1]) * paceFactor[s.pace] ,
+      k = Math.min(1, dt * 9)
+    this.vel.x += (this.axis.x * top - this.vel.x) * k
+    this.vel.y += (this.axis.y * top - this.vel.y) * k
+    if (Math.abs(this.vel.x) < 0.02) this.vel.x = 0
+    if (Math.abs(this.vel.y) < 0.02) this.vel.y = 0
+    if (this.axis.x || this.axis.y) s.walked = true
+    const solid = this.solids(s.region)
+    const x = clamp(q.x + dt * this.vel.x, minX, w - minX),
+      y = clamp(q.y + dt * this.vel.y, minY, maxY)
+    if (!blocked(x, q.y, solid)) q.x = x
+    else this.vel.x = 0
+    if (!blocked(q.x, y, solid)) q.y = y
+    else this.vel.y = 0
+    this.sweep(dt)
+    if (this.pin && P[this.pin] && (P[this.pin].r !== s.region || near(q, P[this.pin]))) this.pin = ''
+    let p = this.place
+    if (!p || p.r !== s.region || !this.exists(p) || distance(q, p) > 1.36) {
+      p = this.active.find((p) => near(q, p))
+      this.target = p?.id || ''
+      this.hold = 0
+      this.interval = 0.15
+    }
+    this.hold += dt
+    this.interval -= dt
+    if (p) {
+      this.pads(p, dt)
+      this.tend(p, dt)
+      if (this.interval <= 0) {
+        this.transfer(p)
+        this.interval = 0.05
+      }
+    }
+    if (this.streak && this.clock - this.streakAt > 1.2) this.streak = 0
+    for (let r = 0; r < regions.length; r++) {
+      if (!this.regionOpen(r)) continue
+      this.produce(r, dt)
+      this.machinesStep(r, dt)
+      this.guests(r, dt)
+    }
+    this.boatStep(dt)
+    s.wind = (s.wind + dt / 30) % (Math.PI * 2)
+    this.dispatch -= dt
+    for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
+    if (this.dispatch <= 0) this.dispatch = 0.2
+    for (let i = s.drops.length - 1; i >= 0; i--) {
+      const c = s.drops[i]
+      c.age += dt
+      if (c.r === s.region && c.age > 0.25 && distance(c, q) < 2.6) {
+        s.cash += c.cash
+        s.drops.splice(i, 1)
+        this.effect('cash', c, c.cash, c.r)
+      } else if (c.age > 120 && c.r !== s.region) {
+        s.cash += c.cash
+        s.drops.splice(i, 1)
+      }
+    }
+    // Rush hour: more customers and a small bonus for a short while.
+    if (s.rushLeft > 0) s.rushLeft = Math.max(0, s.rushLeft - dt)
+    else if (s.orders > 10) {
+      s.rushNext -= dt
+      if (s.rushNext <= 0) {
+        s.rushNext = rushEvery + Math.random() * 90
+        s.rushLeft = rushLength
+        this.notice('msg.rush')
+        this.effect('rush', q, -1, s.region)
+      }
+    }
+    // Rolling automatic income rate for away earnings.
+    s.autoTime += dt
+    if (s.autoTime >= 10) {
+      s.rate = +(s.rate * 0.75 + (s.autoCash / s.autoTime) * 0.25).toFixed(3)
+      s.autoCash = 0
+      s.autoTime = 0
+    }
+  }
+  // Cut every grown plant within the tool's reach, as fast as the tool allows.
+  private sweep(dt: number) {
+    const s = this.s,
+      q = s.player,
+      tool = s.up[2] || 0,
+      rad = cutRadius(tool)
+    this.cutBudget = Math.min(this.cutBudget + cutRate(tool) * dt, 8)
+    this.cuts = 0
+    if (s.bag.length >= this.max || this.cutBudget < 1) return
+    for (const p of this.active) {
+      if (!p.sweep || distance(q, p) > rad + 2.6) continue
+      const st = this.sta(p.id)
+      if (!st.m) continue
+      let want = this.demand(p.item, s.region) - s.bag.filter((g) => g === p.item).length
+      for (let i = 0; i < SLOTS && want > 0 && this.cutBudget >= 1 && s.bag.length < this.max; i++) {
+        const bit = 2 ** i
+        if (!(Math.floor(st.m / bit) % 2)) continue
+        const sp = slotPos(p, i)
+        if (distance(q, sp) > rad) continue
+        st.m -= bit
+        st.n = Math.max(0, st.n - 1)
+        s.bag.push(p.item)
+        want--
+        this.cutBudget--
+        this.cuts++
+        this.bump()
+        this.effect('cut', sp, p.item, s.region)
+      }
+    }
+    if (this.cuts >= 12) this.effect('shake', q, this.cuts, s.region)
+  }
+  // Pickup streak: quick successive pickups raise the pop pitch and pay a small bonus at milestones.
+  private bump() {
+    const s = this.s
+    this.streak++
+    this.streakAt = this.clock
+    if (this.streak === 10 || this.streak === 25 || this.streak === 50 || this.streak === 100) {
+      const bonus = this.streak * 2
+      s.cash += bonus
+      this.notice('msg.streak', { n: this.streak, c: bonus })
+      this.effect('streak', s.player, bonus, s.region)
+    }
+  }
+  private earn(n: number, p: Point, r: number, byPlayer: boolean) {
+    const s = this.s
+    if (byPlayer) {
+      const k = Math.min(10, Math.max(1, Math.round(n / 25)))
+      for (let i = 0; i < k; i++) {
+        const share = Math.floor(n / k) + (i < n % k ? 1 : 0)
+        s.drops.push({ x: p.x + 0.85 + ((i * 37) % 7) * 0.12 - 0.3, y: p.y + 0.5 + ((i * 53) % 5) * 0.12, r, age: 0, cash: share })
+      }
+    } else {
+      s.cash += n
+      s.autoCash += n
+      this.effect('cash', p, n, r)
+    }
+  }
+  private pads(p: Station, dt: number) {
+    const s = this.s
+    if (!['plot', 'hire', 'build', 'deco', 'gate'].includes(p.kind) || this.hold < 0.25 || !this.canBuy(p)) return
+    const st = this.sta(p.id),
+      cost = padCost(p)
+    const left = cost - st.paid
+    if (left <= 0) return
+    const pay = Math.min(left, s.cash, Math.ceil(Math.max(14, cost * 0.6) * dt))
+    if (pay <= 0) return
+    s.cash -= pay
+    st.paid += pay
+    if (this.payTick <= 0) {
+      this.payTick = 0.14
+      this.effect('pay', s.player, pay, p.r)
+    }
+    if (st.paid >= cost) this.purchase(p)
+  }
+  // Timed actions while standing at a station: cleaning, laundry.
+  private tend(p: Station, dt: number) {
+    const st = this.sta(p.id)
+    if ((p.kind === 'table' && st.t === 3) || (p.kind === 'room' && st.t === 2)) {
+      st.p += dt / (p.kind === 'room' ? 2.2 : 1.8)
+      if (st.p >= 1) {
+        st.p = 0
+        st.t = 0
+        this.s.washes++
+        this.effect('ready', p, -1, p.r)
+        this.notice('msg.clear')
+      }
+    }
+  }
+  // How many more of item g the stations of region r could take right now.
+  demand(g: number, r: number) {
+    let n = 0
+    for (const q of this.visible(r)) {
+      if (q.kind === 'source') {
+        if (q.water && g === 18 && this.sta(q.id).w < 0.98) n += 2
+        continue
+      }
+      n += this.need(q, g)
+    }
+    return n
+  }
+  private takeFrom(bag: number[], g: number) {
+    const i = bag.lastIndexOf(g)
+    if (i >= 0) bag.splice(i, 1)
+    return i >= 0
+  }
+  private transfer(p: Station) {
+    const s = this.s,
+      st = this.sta(p.id)
+    const take = (g: number) => {
+      if (s.bag.length >= this.max) {
+        if (this.warn <= 0) {
+          this.notice('msg.full')
+          this.warn = 8
+        }
+        return false
+      }
+      // Only grab what some station in this region can still use, so the stack never clogs.
+      if (s.bag.filter((z) => z === g).length >= this.demand(g, p.r)) return false
+      s.bag.push(g)
+      this.bump()
+      this.effect('pick', p, g, p.r)
+      return true
+    }
+    const send = (g: number) => {
+      this.takeFrom(s.bag, g)
+      this.effect('put', p, g, p.r)
+    }
+    if (p.kind === 'source' && p.sweep) {
+      // Walkable fields are harvested by sweeping through them, not by standing still.
+      if (p.water && s.bag.includes(18)) {
+        send(18)
+        st.w = Math.min(1, st.w + 0.5)
+      }
+      return
+    }
+    if (p.kind === 'source') {
+      // Pouring is always allowed so a stack of water can never get stuck.
+      if (p.water && s.bag.includes(18)) {
+        send(18)
+        st.w = Math.min(1, st.w + 0.5)
+        return
+      }
+      if (st.n > 0 && take(p.item)) st.n--
+    } else if (p.kind === 'make') {
+      const ins = slots(p)
+      const g = [...s.bag].reverse().find((g) => ins.includes(g) && st.i[ins.indexOf(g)] < p.cap)
+      if (g !== undefined) {
+        send(g)
+        st.i[ins.indexOf(g)]++
+      } else if (st.n > 0 && take(p.item)) st.n--
+    } else if (p.kind === 'shelf' || p.kind === 'ferry') {
+      const g = [...s.bag].reverse().find((g) => p.items.includes(g) && st.i[p.items.indexOf(g)] < p.cap)
+      if (g !== undefined) {
+        send(g)
+        st.i[p.items.indexOf(g)]++
+        if (p.kind === 'shelf') s.firstStock = true
+      }
+    } else if (p.kind === 'pass') {
+      if (st.n < p.cap && s.bag.includes(p.item)) {
+        send(p.item)
+        st.n++
+      }
+    } else if (p.kind === 'bath' || p.kind === 'spring') {
+      const g = p.items[0]
+      if (st.n < p.cap && s.bag.includes(g)) {
+        send(g)
+        st.n++
+      }
+    } else if (p.kind === 'room') {
+      if (!st.w && st.t !== 1 && s.bag.includes(19)) {
+        send(19)
+        st.w = 1
+      }
+    } else if (p.kind === 'laundry') {
+      if (st.n > 0 && take(19)) st.n--
+    } else if (p.kind === 'land') {
+      for (const [k, g] of p.items.entries())
+        if (st.i[k] > 0 && take(g)) {
+          st.i[k]--
+          break
+        }
+    }
+  }
+  private produce(r: number, dt: number) {
+    const s = this.s
+    for (const p of this.visible(r)) {
+      const st = this.sta(p.id)
+      if (p.kind === 'source') {
+        if (p.water) {
+          const sprinkler = machines.find((m) => m.kind === 'sprinkler' && m.to.includes(p.id) && s.mach[m.id])
+          st.w = sprinkler ? Math.min(1, st.w + dt * 0.5) : Math.max(0, st.w - dt / 75)
+        }
+        if (p.tide) {
+          // The catch arrives in bursts with the tide, whether or not the basket is empty.
+          st.p += dt
+          if (st.p >= p.tide) {
+            st.p -= p.tide
+            st.n = Math.min(p.cap, st.n + p.burst)
+            this.effect('tide', p, p.item, r)
+          }
+        } else if (p.sweep) {
+          if (st.n < p.cap) {
+            st.p += dt * (p.water && st.w < 0.2 ? 0.3 : 1)
+            while (st.p >= p.time && st.n < p.cap) {
+              st.p -= p.time
+              for (let k = 0; k < p.yield && st.n < p.cap; k++) {
+                // Regrow the lowest cut slot.
+                for (let i = 0; i < SLOTS; i++) {
+                  const bit = 2 ** i
+                  if (Math.floor(st.m / bit) % 2) continue
+                  st.m += bit
+                  st.n++
+                  break
+                }
+              }
+            }
+          } else st.p = 0
+        } else if (st.n < p.cap) {
+          st.p += dt * (p.water && st.w < 0.2 ? 0.3 : 1)
+          if (st.p >= p.time) {
+            st.p -= p.time
+            st.n = Math.min(p.cap, st.n + p.yield)
+          }
+        } else st.p = 0
+      } else if (p.kind === 'make') {
+        const boost = machines.find((m) => m.kind === 'boost' && m.at === p.id && s.mach[m.id])
+        const time = p.time / (boost ? 2 + 0.5 * s.mach[boost.id].lv : 1) / (p.wind ? windFactor(s) : 1)
+        if (st.p > 0) {
+          st.p = Math.max(0, st.p - dt)
+          if (!st.p) {
+            st.n++
+            this.effect('ready', p, p.item, r)
+          }
+        }
+        const ins = slots(p)
+        if (!st.p && st.n < p.cap && ins.every((g, k) => st.i[k] >= p.recipe.filter((z) => z === g).length)) {
+          ins.forEach((g, k) => (st.i[k] -= p.recipe.filter((z) => z === g).length))
+          st.p = time
+        }
+      } else if (p.kind === 'laundry') {
+        const v = this.attendSpeed(p.id)
+        if (v > 0 && st.n < p.cap) {
+          st.p += (dt * v) / p.time
+          if (st.p >= 1) {
+            st.p = 0
+            st.n++
+            this.effect('ready', p, 19, r)
+          }
+        }
+      }
+    }
+  }
+  // Delivery boat -----------------------------------------------------------
+  private boatStep(dt: number) {
+    const s = this.s
+    if (!s.open.includes('r1')) return
+    s.boat.t -= dt
+    if (s.boat.t <= 0) {
+      s.boat.t = boatPeriod(s.boat.lv)
+      this.boatTick()
+    }
+  }
+  // One round trip: at every open scene's pier, unload what that scene needs, then load its crate.
+  // Shipments of the last five minutes, for the logistics screen: time, from, to, item, count.
+  shipments: { t: number; from: number; to: number; g: number; n: number }[] = []
+  // Where a station's product goes and how it gets there: local takers (by belt, helper or you) and export scenes (by boat).
+  routesOf(p: Station): { local: { name: string; via: string }[]; abroad: number[] } {
+    const s = this.s,
+      g = p.kind === 'ferry' ? -1 : p.item
+    const local: { name: string; via: string }[] = []
+    if (g >= 0 && (p.kind === 'make' || p.kind === 'source')) {
+      for (const q of this.visible(p.r)) {
+        if (q.id === p.id) continue
+        const takes = q.kind === 'make' ? slots(q).includes(g) : q.kind === 'shelf' || q.kind === 'ferry' ? q.items.includes(g) : q.kind === 'pass' ? q.item === g : false
+        if (!takes) continue
+        const belt = machines.some((mc) => mc.from === p.id && mc.to.includes(q.id) && s.mach[mc.id])
+        const helper = jobs.some((j) => s.hired[j.id] && j.routes.some(([a, b]) => a === p.id && b === q.id))
+        local.push({ name: q.kind === 'ferry' ? t('s.crate') : t(q.key), via: belt ? 'ui.via.belt' : helper ? 'ui.via.staff' : 'ui.via.you' })
+      }
+    }
+    const crate = crateOf(p.r)
+    const abroad: number[] = []
+    const items = p.kind === 'ferry' ? p.items : crate && g >= 0 && crate.items.includes(g) ? [g] : []
+    for (const item of items) for (const q of shipTargets(item, p.r)) if (this.regionOpen(q.r) && this.isOpen(q.group) && !abroad.includes(q.r)) abroad.push(q.r)
+    return { local, abroad }
+  }
+  // Where an item from one scene can go: open scenes with a counter or workshop that imports it,
+  // scored by free room, the scene's import price and its current demand swell.
+  destinations(g: number, from: number) {
+    const out: { r: number; room: number; score: number }[] = []
+    for (const reg of regions) {
+      if (reg.id === from || !this.regionOpen(reg.id)) continue
+      const land = landOf(reg.id)
+      if (!land || !land.items.includes(g)) continue
+      let room = land.cap - this.sta(land.id).i[land.items.indexOf(g)]
+      for (const q of this.visible(reg.id)) if (importsOf(q).includes(g)) room += this.room(q, g)
+      room -= this.s.boat.cargo.filter((c) => c.g === g && c.to === reg.id).length
+      if (room <= 0) continue
+      out.push({ r: reg.id, room, score: room * importPremium[reg.id] * demandWave(reg.id) })
+    }
+    return out.sort((a, b) => b.score - a.score)
+  }
+  rule(crateId: string, g: number): ShipRule {
+    return this.s.ship[crateId]?.[g] ?? { limit: -1, mode: 'auto', split: {} }
+  }
+  setRule(crateId: string, g: number, patch: Partial<ShipRule>) {
+    const s = this.s,
+      next = { ...this.rule(crateId, g), ...patch }
+    const plain = next.limit === -1 && next.mode === 'auto' && !Object.values(next.split).some(Boolean)
+    if (plain) {
+      if (s.ship[crateId]) delete s.ship[crateId][g]
+      if (s.ship[crateId] && !Object.keys(s.ship[crateId]).length) delete s.ship[crateId]
+    } else (s.ship[crateId] ||= {})[g] = next
+    this.commit()
+  }
+  // Plan the next boat's load from a scene's crate: [item, count, destination scene] entries.
+  nextLoad(r: number): [number, number, number][] {
+    const crate = crateOf(r)
+    if (!crate) return []
+    const cs = this.sta(crate.id)
+    let space = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
+    const out: [number, number, number][] = []
+    for (const [k, g] of crate.items.entries()) {
+      if (!cs.i[k] || space <= 0) continue
+      const rule = this.rule(crate.id, g)
+      if (rule.limit === 0) continue
+      let max = Math.min(cs.i[k], space, rule.limit < 0 ? 99 : rule.limit)
+      let dests = this.destinations(g, r)
+      if (rule.mode === 'manual') dests = dests.filter((d) => (rule.split[d.r] || 0) > 0)
+      if (!dests.length) continue
+      if (rule.mode === 'manual') {
+        // Proportional split by the chosen shares, each capped by the room there.
+        const total = dests.reduce((a, d) => a + (rule.split[d.r] || 0), 0)
+        let left = max
+        for (const d of dests) {
+          const n = Math.min(d.room, Math.round((max * (rule.split[d.r] || 0)) / total), left)
+          if (n > 0) {
+            out.push([g, n, d.r])
+            left -= n
+            space -= n
+          }
+        }
+        max = left
+        for (const d of dests) if (max > 0 && d.room > 0) {
+          const extra = Math.min(d.room, max)
+          const row = out.find((o) => o[0] === g && o[2] === d.r)
+          if (row) row[1] += extra
+          else out.push([g, extra, d.r])
+          max -= extra
+          space -= extra
+        }
+      } else {
+        // Automatic: the load is shared in proportion to each scene's score (room × import price ×
+        // demand swell), so the best-paying scene gets the most but no scene with room is left out.
+        const total = dests.reduce((a, d) => a + d.score, 0)
+        let left = max
+        for (const d of dests) {
+          const n = Math.min(d.room, Math.round((max * d.score) / total), left)
+          if (n > 0) {
+            out.push([g, n, d.r])
+            left -= n
+            space -= n
+          }
+        }
+        // Rounding leftovers, and room freed by capped scenes, go to the best scenes with room.
+        for (const d of dests) {
+          if (left <= 0) break
+          const row = out.find((o) => o[0] === g && o[2] === d.r)
+          const extra = Math.min(d.room - (row ? row[1] : 0), left)
+          if (extra <= 0) continue
+          if (row) row[1] += extra
+          else out.push([g, extra, d.r])
+          left -= extra
+          space -= extra
+        }
+      }
+    }
+    return out
+  }
+  boatTick(quiet = false) {
+    const s = this.s,
+      b = s.boat
+    for (const reg of regions) {
+      if (!this.regionOpen(reg.id)) continue
+      const crate = crateOf(reg.id)
+      if (!crate) continue
+      let moved = 0
+      // Unload what is bound for this scene onto its landing pile.
+      const land = landOf(reg.id)
+      const arrived = new Map<number, number>()
+      if (land && land.items.length) {
+        const ls = this.sta(land.id)
+        for (let k = b.cargo.length - 1; k >= 0; k--) {
+          const c = b.cargo[k],
+            slot = land.items.indexOf(c.g)
+          if (slot < 0 || ls.i[slot] >= land.cap) continue
+          if (c.to !== reg.id && c.to !== -1) continue
+          ls.i[slot]++
+          b.cargo.splice(k, 1)
+          arrived.set(c.g, (arrived.get(c.g) || 0) + 1)
+          moved++
+        }
+      }
+      if (arrived.size) {
+        this.effect('arrive', land!, -1, reg.id)
+        if (reg.id === s.region && !quiet) this.notice('msg.arrived', { items: [...arrived].map(([g, n]) => t(goods[g]) + '×' + n).join('　') })
+      }
+      // Load the planned cargo, each unit tagged with its destination.
+      for (const [g, n, to] of this.nextLoad(reg.id)) {
+        const cs = this.sta(crate.id),
+          k = crate.items.indexOf(g)
+        let took = 0
+        for (let i = 0; i < n && cs.i[k] > 0; i++) {
+          cs.i[k]--
+          b.cargo.push({ g, to })
+          took++
+        }
+        if (took) {
+          this.shipments.push({ t: this.clock, from: reg.id, to, g, n: took })
+          moved++
+        }
+      }
+      if (moved && !quiet) this.effect('ship', crate, -1, reg.id)
+    }
+    this.shipments = this.shipments.filter((f) => this.clock - f.t < 300)
+  }
+  // Flow per minute between two scenes over the last five minutes, by item.
+  flowRates() {
+    const window = Math.max(60, Math.min(300, this.clock))
+    const out = new Map<string, { from: number; to: number; g: number; perMin: number }>()
+    for (const f of this.shipments) {
+      const key = f.from + '>' + f.to + ':' + f.g
+      const row = out.get(key) || { from: f.from, to: f.to, g: f.g, perMin: 0 }
+      row.perMin += (f.n * 60) / window
+      out.set(key, row)
+    }
+    return [...out.values()]
+  }
+  // What shipping staff and dock machines would have done between two boats while the game was closed:
+  // clerks and conveyors fill crates from output piles; dock workers and cranes empty landing piles.
+  logistics(load: boolean) {
+    const s = this.s
+    for (const reg of regions) {
+      if (!this.regionOpen(reg.id)) continue
+      const pre = reg.id,
+        crate = crateOf(pre),
+        land = landOf(pre)
+      if (load && crate) {
+        const clerk = jobs.find((j) => j.r === reg.id && j.id.endsWith('.clerk') && s.hired[j.id])
+        const belt = machines.find((mc) => mc.r === reg.id && mc.kind === 'belt' && mc.to[0] === crate.id && s.mach[mc.id])
+        if (!clerk && !belt) continue
+        let budget = clerk ? helperCarry(s.hired[clerk.id].lv[1]) * 3 : 0
+        if (belt) budget += 12
+        const cs = this.sta(crate.id)
+        for (const [k, g] of crate.items.entries()) {
+          const src = stations.find((p) => p.r === reg.id && (p.kind === 'make' || p.kind === 'source') && p.item === g)
+          if (!src || !this.exists(src)) continue
+          const ss = this.sta(src.id)
+          while (budget > 0 && ss.n > 0 && cs.i[k] < crate.cap && this.rule(crate.id, g).limit !== 0) {
+            this.takeOne(src, g)
+            cs.i[k]++
+            budget--
+          }
+        }
+      }
+      if (!load && land) {
+        const docker = jobs.find((j) => j.r === reg.id && j.id.endsWith('.dock') && s.hired[j.id])
+        const crane = machines.find((mc) => mc.r === reg.id && mc.kind === 'crane' && s.mach[mc.id])
+        if (!docker && !crane) continue
+        let budget = (docker ? helperCarry(s.hired[docker.id].lv[1]) * 3 : 0) + (crane ? 12 : 0)
+        for (const [g] of this.landing(reg.id)) {
+          while (budget > 0 && this.supply(land, g) > 0) {
+            const dest = this.visible(reg.id).find((q) => importsOf(q).includes(g) && this.room(q, g) > 0)
+            if (!dest) break
+            this.takeOne(land, g)
+            this.put(dest, g)
+            budget--
+          }
+        }
+      }
+    }
+  }
+  // Goods waiting on a scene's landing pile: [item, count] pairs.
+  landing(r: number): [number, number][] {
+    const land = landOf(r)
+    if (!land) return []
+    const ls = this.sta(land.id)
+    return land.items.map((g, k) => [g, ls.i[k]] as [number, number]).filter(([, n]) => n > 0)
+  }
+  // Free space for item g on a shelf or counter.
+  room(q: Station, g: number) {
+    const st = this.sta(q.id)
+    if (q.kind === 'pass') return q.item === g ? q.cap - st.n : 0
+    if (q.kind === 'make') {
+      const k = slots(q).indexOf(g)
+      return k < 0 ? 0 : q.cap - st.i[k]
+    }
+    const k = q.items.indexOf(g)
+    return k < 0 ? 0 : q.cap - st.i[k]
+  }
+  private put(q: Station, g: number) {
+    const st = this.sta(q.id)
+    if (q.kind === 'pass') st.n++
+    else if (q.kind === 'make') st.i[slots(q).indexOf(g)]++
+    else {
+      st.i[q.items.indexOf(g)]++
+      if (q.kind === 'shelf') this.s.firstStock = true
+    }
+  }
+  // Imported goods a shelf or counter has run out of: [item, scene that makes it].
+  missing(q: Station): [number, number][] {
+    const out: [number, number][] = []
+    if (q.kind !== 'shelf' && q.kind !== 'pass' && q.kind !== 'make') return out
+    const st = this.sta(q.id)
+    for (const g of importsOf(q)) {
+      const empty = q.kind === 'pass' ? st.n === 0 : q.kind === 'make' ? st.i[slots(q).indexOf(g)] === 0 : st.i[q.items.indexOf(g)] === 0
+      const from = regions.find((r) => madeIn(r.id).includes(g) && this.regionOpen(r.id))
+      if (empty && from) out.push([g, from.id])
+    }
+    return out
+  }
+  upgradeBoat() {
+    const s = this.s,
+      cost = boatUpCost[s.boat.lv]
+    if (!cost || cost > s.cash) return false
+    s.cash -= cost
+    s.boat.lv++
+    this.effect('unlock', s.player, -1, s.region)
+    this.commit()
+    return true
+  }
+  // Debug: pretend the game was closed for n hours.
+  offline(hours: number) {
+    this.s.at -= hours * 3600e3
+    return settle(this.s)
+  }
+  private machinesStep(r: number, dt: number) {
+    const s = this.s
+    for (const m of machines) {
+      if (m.r !== r || !s.mach[m.id]) continue
+      if (m.kind === 'crane') {
+        // Moves one arrival from the landing pile to a counter that needs it, every so often.
+        const mc = s.mach[m.id],
+          land = P[m.at]
+        mc.t -= dt
+        if (mc.t > 0) continue
+        mc.t = 1.4 - 0.3 * mc.lv
+        for (const [g] of this.landing(r)) {
+          const dest = this.visible(r).find((q) => importsOf(q).includes(g) && this.room(q, g) > 0)
+          if (!dest) continue
+          this.takeOne(land, g)
+          this.put(dest, g)
+          this.effect('hput', dest, g, r)
+          break
+        }
+        continue
+      }
+      if (m.kind !== 'belt' && m.kind !== 'rail' && m.kind !== 'cable') continue
+      const mc = s.mach[m.id],
+        from = P[m.from],
+        src = this.sta(from.id)
+      let len = 0
+      for (let k = 1; k < m.path.length; k++) len += distance(m.path[k - 1], m.path[k])
+      const speed = (m.kind === 'cable' ? 1.6 + 0.5 * mc.lv : 2.2 + 0.8 * mc.lv) / Math.max(1, len),
+        gap = (m.kind === 'cable' ? 1.2 : 0.45) / Math.max(1, len)
+      const item = m.kind === 'rail' ? 19 : from.item
+      // A conveyor into a crate yields to the player standing at its source with room on the stack:
+      // the player transfers before machines run, so without this the belt would take every output.
+      const yields = this.target === from.id && s.bag.length < this.max && m.to.some((id) => P[id]?.kind === 'ferry')
+      // Pull a new item onto the track.
+      mc.t -= dt
+      const last = mc.items[mc.items.length - 1]
+      if (mc.t <= 0 && src.n > 0 && !yields && mc.items.length < 20 && (last === undefined || last > gap)) {
+        this.takeOne(from, item)
+        mc.items.push(0)
+        mc.t = 0.12
+      }
+      // Advance. The lead item blocks when the destination is full.
+      for (let k = 0; k < mc.items.length; k++) {
+        const limit = k === 0 ? 1 : mc.items[k - 1] - gap
+        mc.items[k] = Math.min(limit, mc.items[k] + dt * speed)
+      }
+      if (mc.items.length && mc.items[0] >= 1) {
+        let ok = false
+        for (const id of m.to) {
+          const dest = P[id],
+            ds = this.sta(id)
+          if (dest.kind === 'make') {
+            const k = slots(dest).indexOf(item)
+            if (k >= 0 && ds.i[k] < dest.cap) {
+              ds.i[k]++
+              ok = true
+            }
+          } else if (dest.kind === 'room' && !ds.w && ds.t !== 1 && this.exists(dest)) {
+            ds.w = 1
+            ok = true
+          } else if (dest.kind === 'shelf' || dest.kind === 'ferry') {
+            const k = dest.items.indexOf(item)
+            if (k >= 0 && ds.i[k] < dest.cap) {
+              ds.i[k]++
+              ok = true
+            }
+          }
+          if (ok) break
+        }
+        if (ok) mc.items.shift()
+      }
+    }
+  }
+  // Customers ---------------------------------------------------------------
+  private flows(r: number) {
+    const out: Station[] = []
+    for (const p of this.visible(r)) {
+      if (p.kind === 'till' || p.kind === 'desk') out.push(p)
+      if (p.kind === 'pass') out.push(p)
+    }
+    return out
+  }
+  spawnGuest(r: number, force = false) {
+    const s = this.s,
+      flows = this.flows(r)
+    if (!flows.length) return false
+    const mine = s.guests.filter((g) => g.r === r)
+    const cap = Math.min(maxGuests, 10 + 2 * rep(s))
+    if (!force && mine.length >= cap) return false
+    const waiting = mine.filter((g) => g.st <= 3).length
+    if (!force && waiting >= 16) return false
+    const flow = flows[Math.floor(Math.random() * flows.length)]
+    const id = ++s.guestId,
+      roll = Math.random()
+    const tip = id % 11 === 0 ? 1 : id % 17 === 0 ? 2 : 0
+    const g: Guest = {
+      id,
+      r,
+      x: regions[r].entry.x,
+      y: regions[r].entry.y + (Math.random() - 0.5) * 0.6,
+      st: 0,
+      k: 5 + (id % 8),
+      it: -1,
+      n: tip === 1 ? 16 : roll < 0.5 ? 2 + (id % 2) : roll < 0.85 ? 4 + (id % 3) : 8 + (id % 5),
+      w: 0,
+      flow: flow.id,
+      room: '',
+      mood: 0,
+      tip,
+      sp: 0.85 + ((id * 7919) % 100) / 300,
+      want: -1,
+    }
+    if (flow.kind === 'till') {
+      const shelf = P[flow.use]
+      if (shelf && shelf.items.length) g.want = shelf.items[id % shelf.items.length]
+    } else if (flow.kind === 'pass') g.want = flow.item
+    s.guests.push(g)
+    return true
+  }
+  private guests(r: number, dt: number) {
+    const s = this.s
+    s.spawn[r] -= dt
+    if (s.spawn[r] <= 0) {
+      const every = clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)
+      s.spawn[r] = every * (0.7 + Math.random() * 0.6)
+      if (s.firstStock || r > 0 || s.orders) this.spawnGuest(r)
+    }
+    // Queue order per flow: lower id is earlier.
+    const lines = new Map<string, Guest[]>()
+    for (const g of s.guests)
+      if (g.r === r && (g.st === 2 || g.st === 3)) {
+        const l = lines.get(g.flow) || []
+        l.push(g)
+        lines.set(g.flow, l)
+      }
+    for (const l of lines.values()) l.sort((a, b) => a.id - b.id)
+    const speed = 2.7 * (this.rushing ? 1.15 : 1)
+    for (let i = s.guests.length - 1; i >= 0; i--) {
+      const g = s.guests[i]
+      if (g.r !== r) continue
+      const flow = P[g.flow]
+      if (!flow || !this.exists(flow)) {
+        s.guests.splice(i, 1)
+        continue
+      }
+      const line = lines.get(g.flow) || [],
+        k = line.indexOf(g)
+      if (g.st === 0) {
+        if (flow.kind === 'till') {
+          const shelf = P[flow.use]
+          const spot = { x: shelf.x + ((g.id % 3) - 1) * 0.6, y: shelf.y + 1.3 + (g.id % 2) * 0.25 }
+          if (this.move(g, spot, speed * g.sp, dt, 'g' + g.id, r)) {
+            g.st = 1
+            g.w = 0
+          }
+        } else g.st = 2
+      } else if (g.st === 1) {
+        const shelf = P[flow.use],
+          ss = this.sta(shelf.id)
+        const have = shelf.items.map((it, j) => j).filter((j) => ss.i[j] > 0)
+        if (have.length) {
+          const wanted = have.find((j) => shelf.items[j] === g.want)
+          const j = wanted !== undefined ? wanted : have[(g.id + Math.floor(g.w * 3)) % have.length]
+          const local = madeIn(r).includes(shelf.items[j])
+          const n = Math.min(local ? g.n : Math.max(1, Math.round(g.n * demandWave(r))), ss.i[j])
+          ss.i[j] -= n
+          g.it = shelf.items[j]
+          g.n = n
+          g.st = 2
+          g.w = 0
+          g.mood = 0
+        } else {
+          g.w += dt
+          if (g.w > 12) g.mood = 1
+          if (g.w > 26) this.leave(g, true)
+        }
+      } else if (g.st === 2 || g.st === 3) {
+        const spot = queueSpot(flow, Math.max(0, k))
+        const there = this.move(g, spot, speed * g.sp, dt, 'g' + g.id, r)
+        if (there && g.st === 2) {
+          g.st = 3
+          g.w = 0
+        }
+        if (g.st === 3) {
+          g.w += dt
+          if (g.w > 14 && k > 0) g.mood = 1
+          if (k === 0 && there) this.serve(g, flow, r, dt)
+          if (g.w > (flow.kind === 'desk' ? 95 : 70)) this.leave(g, true)
+        }
+      } else if (g.st === 4) {
+        const dest = P[g.room]
+        const spot = flow.kind === 'desk' ? inside(dest) : seat(dest)
+        if (this.move(g, spot, speed * g.sp, dt, 'g' + g.id, r)) {
+          g.st = 5
+          g.w = 0
+          if (dest.kind === 'table') this.sta(dest.id).t = 2
+        }
+      } else if (g.st === 5) {
+        const dest = P[g.room],
+          ds = this.sta(dest.id)
+        g.w += dt
+        if (g.w >= dest.time) {
+          ds.t = dest.kind === 'table' ? 3 : 2
+          ds.p = 0
+          if (dest.kind === 'room') {
+            ds.w = 0
+            if (!this.hired('i.house') && r === s.region) this.notice('msg.room')
+            const spring = P['i.spring']
+            if (this.exists(spring) && this.sta(spring.id).n > 0 && g.id % 2 === 0) {
+              g.st = 7
+              continue
+            }
+            if (g.id % 3 !== 1 || g.tip) {
+              const tip = 6 + (g.id % 5) * 3 + (g.tip === 2 ? 20 : 0)
+              s.tips += tip
+              s.drops.push({ x: dest.x + 0.9, y: dest.y + 0.6, r, age: 0, cash: tip })
+              this.effect('tip', dest, tip, r)
+            }
+          } else if (!this.hired(dest.r === 7 ? 'c.clean' : 't.clean') && r === s.region) this.notice('msg.plate')
+          this.leave(g, false)
+        }
+      } else if (g.st === 7) {
+        const spring = P['i.spring']
+        if (this.move(g, inside(spring), speed * g.sp, dt, 'g' + g.id, r)) {
+          const ss = this.sta(spring.id)
+          if (ss.n > 0) {
+            ss.n--
+            g.st = 8
+            g.w = 0
+          } else this.leave(g, false)
+        }
+      } else if (g.st === 8) {
+        g.w += dt
+        if (g.w >= 6) {
+          const spring = P['i.spring']
+          this.earn(spring.cost + (g.tip === 2 ? 20 : 0), spring, r, false)
+          s.orders++
+          this.leave(g, false)
+        }
+      } else if (g.st === 6) {
+        if (this.move(g, regions[r].exit, speed * g.sp, dt, 'g' + g.id, r)) {
+          s.guests.splice(i, 1)
+          this.legs.delete('g' + g.id)
+        }
+      }
+    }
+  }
+  private leave(g: Guest, sad: boolean) {
+    g.st = 6
+    g.w = 0
+    g.mood = sad ? 1 : 2
+    if (sad) this.effect('sad', g, -1, g.r)
+  }
+  private serve(g: Guest, flow: Station, r: number, dt: number) {
+    const s = this.s,
+      fs = this.sta(flow.id)
+    const v = this.attendSpeed(flow.id)
+    const byPlayer = v === 1 && this.target === flow.id
+    const bonus = this.rushing ? 1.25 : 1
+    if (flow.kind === 'till') {
+      if (v <= 0) return
+      fs.p += (dt * v) / 0.6
+      if (fs.p < 1) return
+      fs.p = 0
+      const foreign = !stations.some((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item === g.it)
+      let n = Math.round(price[g.it] * g.n * (foreign ? importPremium[r] : 1) * bonus)
+      if (g.tip === 2) {
+        n += 15
+        s.tips += 15
+        this.notice('msg.gold', { n: 15 })
+        this.effect('gold', flow, 15, r)
+      }
+      s.orders++
+      s.sold[r] += g.n
+      this.earn(n, flow, r, byPlayer)
+      g.mood = 2
+      g.st = 6
+      g.w = 0
+    } else if (flow.kind === 'desk') {
+      const room = this.visible(r).find((p) => p.kind === 'room' && this.sta(p.id).t === 0 && this.sta(p.id).w === 1)
+      const bath = this.sta('i.bath')
+      if (!room || bath.n <= 0) {
+        if (g.w > 3) g.mood = 1
+        if (bath.n <= 0 && this.warn <= 0 && r === s.region) {
+          this.notice('msg.paper')
+          this.warn = 10
+        }
+        return
+      }
+      if (v <= 0) return
+      fs.p += (dt * v) / flow.time
+      if (fs.p < 1) return
+      fs.p = 0
+      bath.n--
+      const rs = this.sta(room.id)
+      rs.t = 1
+      rs.n = g.id
+      g.room = room.id
+      s.checkins++
+      s.orders++
+      this.earn(Math.round(room.cost * bonus), flow, r, byPlayer)
+      g.st = 4
+      g.mood = 2
+      g.w = 0
+    } else if (flow.kind === 'pass') {
+      const table = this.visible(r).find((p) => p.kind === 'table' && this.sta(p.id).t === 0)
+      if (!table || fs.n <= 0) {
+        if (g.w > 6) g.mood = 1
+        return
+      }
+      if (v <= 0) return
+      fs.p += (dt * v) / 0.6
+      if (fs.p < 1) return
+      fs.p = 0
+      fs.n--
+      const ts = this.sta(table.id)
+      ts.t = 1
+      ts.n = g.id
+      g.room = table.id
+      g.it = flow.item
+      g.n = 1
+      s.served++
+      s.orders++
+      s.sold[r]++
+      this.earn(Math.round(price[flow.item] * bonus), flow, r, byPlayer)
+      g.st = 4
+      g.mood = 2
+      g.w = 0
+    }
+  }
+  // Movement with cached legs. Off-screen regions move in straight lines.
+  private move(o: Point, target: Point, speed: number, dt: number, key: string, r: number) {
+    const len = dt * speed
+    let goal = target
+    if (r === this.s.region) {
+      let leg = this.legs.get(key)
+      if (!leg || leg.tx !== target.x || leg.ty !== target.y) {
+        leg = { tx: target.x, ty: target.y, points: path(o, target, this.solids(r), regions[r].w) }
+        this.legs.set(key, leg)
+      }
+      goal = leg.points[0]
+      const d = distance(goal, o)
+      if (d > len) {
+        o.x += ((goal.x - o.x) * len) / d
+        o.y += ((goal.y - o.y) * len) / d
+        return false
+      }
+      o.x = goal.x
+      o.y = goal.y
+      if (leg.points.length > 1) {
+        leg.points.shift()
+        return false
+      }
+      return true
+    }
+    const d = distance(goal, o)
+    if (d > len) {
+      o.x += ((goal.x - o.x) * len) / d
+      o.y += ((goal.y - o.y) * len) / d
+      return false
+    }
+    o.x = goal.x
+    o.y = goal.y
+    return true
+  }
+  // Helpers -----------------------------------------------------------------
+  private need(to: Station, cargo: number) {
+    const st = this.sta(to.id)
+    if (to.kind === 'make') {
+      const k = slots(to).indexOf(cargo)
+      return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+    }
+    if (to.kind === 'shelf' || to.kind === 'ferry') {
+      const k = to.items.indexOf(cargo)
+      return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+    }
+    if (to.kind === 'room') return cargo === 19 && !st.w && st.t !== 1 ? 1 : 0
+    if (to.kind === 'bath' || to.kind === 'spring') return cargo === to.items[0] ? Math.max(0, to.cap - st.n) : 0
+    if (to.kind === 'pass') return cargo === to.item ? Math.max(0, to.cap - st.n) : 0
+    if (to.kind === 'source') return to.water && cargo === 18 && st.w < 0.55 ? 2 : 0
+    return 0
+  }
+  private supply(from: Station, g = -1) {
+    const st = this.sta(from.id)
+    if (from.kind === 'land') {
+      const k = from.items.indexOf(g)
+      return k < 0 ? 0 : st.i[k]
+    }
+    return from.kind === 'source' || from.kind === 'make' || from.kind === 'laundry' ? st.n : 0
+  }
+  private cargoOf(from: Station) {
+    return from.kind === 'laundry' ? 19 : from.item
+  }
+  // Every item a helper could pick up here (landing piles hold several kinds).
+  private cargos(from: Station) {
+    if (from.kind === 'land') return from.items.filter((g) => this.supply(from, g) > 0)
+    return [this.cargoOf(from)]
+  }
+  takeOne(from: Station, g: number) {
+    const st = this.sta(from.id)
+    if (from.kind === 'land') st.i[from.items.indexOf(g)]--
+    else if (from.kind === 'source' && from.sweep) {
+      // Clear the highest grown slot so the field empties from the back.
+      for (let i = SLOTS - 1; i >= 0; i--) {
+        const bit = 2 ** i
+        if (Math.floor(st.m / bit) % 2) {
+          st.m -= bit
+          break
+        }
+      }
+      st.n = Math.max(0, st.n - 1)
+    } else st.n--
+  }
+  private assign(j: Job, h: Hand) {
+    const s = this.s
+    if (j.targets.length) {
+      const targets = this.visible(j.r).filter(
+        (p) => j.targets.includes(p.kind) && ((p.kind === 'table' && this.sta(p.id).t === 3) || (p.kind === 'room' && this.sta(p.id).t === 2)),
+      )
+      if (targets.length) {
+        targets.sort((a, b) => distance(a, h) - distance(b, h))
+        h.task = targets[0].id
+        h.to = targets[0].id
+        h.ph = 4
+        return
+      }
+    }
+    let best: { score: number; from: Station; to: Station; g: number } | undefined
+    for (const [a, b] of j.routes) {
+      const from = P[a],
+        to = P[b]
+      if (!this.exists(from) || !this.exists(to)) continue
+      for (const g of this.cargos(from)) {
+      const have = this.supply(from, g),
+        want = this.need(to, g)
+      if (!have || !want) continue
+      let score = Math.min(have, want)
+      if (to.kind === 'shelf' && this.sta(to.id).i[to.items.indexOf(g)] === 0) score += 10
+      // Feed higher-tier recipes: a brewed tea is worth more than the dried herb sold raw.
+      if (to.kind === 'make' && price[to.item] > price[g] * 1.5) score += 8
+      if (to.kind === 'room' || to.kind === 'bath') score += 15
+      if (to.kind === 'source') score += 10
+      if (to.kind === 'ferry') score += this.sta(to.id).i[to.items.indexOf(g)] === 0 ? 4 : -2
+      if (to.kind === 'make' && this.sta(to.id).i[slots(to).indexOf(g)] >= 4) score -= 5
+      if (from.kind === 'make' && this.sta(from.id).n >= from.cap - 1) score += 6
+      if (from.kind === 'land') score += 12
+      if (!best || score > best.score) best = { score, from, to, g }
+      }
+    }
+    if (best) {
+      h.cargo = best.g
+      h.from = best.from.id
+      h.to = best.to.id
+      h.ph = 1
+      return
+    }
+    if (j.at) {
+      h.to = j.at
+      h.ph = 3
+      // A server only leaves the counter when burgers are waiting on the bench.
+    }
+  }
+  private helper(j: Job, dt: number) {
+    const s = this.s,
+      h = s.hands[j.id],
+      lv = s.hired[j.id].lv
+    if (!h) return
+    const work = helperWork(lv[2]),
+      cap = helperCarry(lv[1]),
+      walk = helperWalk(lv[0])
+    if (h.ph === 3) {
+      // Attending: leave when a carry task is available or targets appeared.
+      if (this.dispatch <= 0 && (j.routes.length || j.targets.length)) {
+        const keep = h.to
+        this.assign(j, h)
+        if (h.ph === 3) h.to = keep
+        else this.legs.delete('h' + j.id)
+      }
+      if (h.ph === 3) {
+        this.move(h, front(P[h.to]), walk, dt, 'h' + j.id, j.r)
+        return
+      }
+    }
+    if (h.ph === 4) {
+      const p = P[h.task],
+        st = this.sta(p.id)
+      const dirty = (p.kind === 'table' && st.t === 3) || (p.kind === 'room' && st.t === 2)
+      if (!dirty) {
+        h.ph = 0
+        return
+      }
+      if (this.move(h, front(p), walk, dt, 'h' + j.id, j.r)) {
+        st.p += (dt * work) / (p.kind === 'room' ? 2.6 : 2.2)
+        if (st.p >= 1) {
+          st.p = 0
+          st.t = 0
+          s.washes++
+          this.effect('ready', p, -1, p.r)
+          h.ph = 0
+        }
+      }
+      return
+    }
+    if (!h.ph) {
+      if (this.dispatch <= 0) this.assign(j, h)
+      if (!h.ph) {
+        this.move(h, j.home, walk, dt, 'h' + j.id, j.r)
+        return
+      }
+    }
+    const p = P[h.ph === 1 ? h.from : h.to]
+    if (!p || !this.exists(p)) {
+      h.ph = h.qty ? 2 : 0
+      if (!h.ph) h.qty = 0
+      return
+    }
+    if (!this.move(h, front(p), walk, dt, 'h' + j.id, j.r)) return
+    h.delay -= dt
+    if (h.delay > 0) return
+    const st = this.sta(p.id)
+    if (h.ph === 1) {
+      const to = P[h.to]
+      const limit = Math.min(cap, this.need(to, h.cargo) || 0)
+      if (this.supply(p, h.cargo) > 0 && h.qty < limit) {
+        this.takeOne(p, h.cargo)
+        h.qty++
+        h.delay = 0.16 / work
+        this.effect('hpick', p, h.cargo, p.r)
+      } else h.ph = h.qty ? 2 : 0
+    } else {
+      if (!h.qty) {
+        h.ph = 0
+        return
+      }
+      const g = h.cargo
+      let ok = false
+      if (p.kind === 'make') {
+        const k = slots(p).indexOf(g)
+        if (k >= 0 && st.i[k] < p.cap) {
+          st.i[k]++
+          ok = true
+        }
+      } else if (p.kind === 'shelf' || p.kind === 'ferry') {
+        const k = p.items.indexOf(g)
+        if (k >= 0 && st.i[k] < p.cap) {
+          st.i[k]++
+          ok = true
+          if (p.kind === 'shelf') s.firstStock = true
+        }
+      } else if (p.kind === 'room') {
+        if (!st.w && st.t !== 1) {
+          st.w = 1
+          ok = true
+        }
+      } else if (p.kind === 'bath' || p.kind === 'spring' || p.kind === 'pass') {
+        if (st.n < p.cap) {
+          st.n++
+          ok = true
+        }
+      } else if (p.kind === 'source' && p.water) {
+        st.w = Math.min(1, st.w + 0.5)
+        ok = true
+      }
+      if (ok) {
+        h.qty--
+        h.delay = 0.16 / work
+        this.effect('hput', p, g, p.r)
+        if (!h.qty) h.ph = 0
+      } else {
+        // Destination full: find another taker for the same cargo, else wait.
+        const alt = jobById[j.id].routes
+          .map(([, b]) => P[b])
+          .find((q) => q.id !== p.id && this.exists(q) && this.need(q, g) > 0)
+        if (alt) h.to = alt.id
+        else if (j.at) {
+          // Counter full: go back to serving and bring the stack along for later.
+          h.ph = 3
+          h.to = j.at
+          this.legs.delete('h' + j.id)
+        } else h.delay = 0.8
+      }
+    }
+  }
+}

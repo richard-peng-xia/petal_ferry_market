@@ -1,0 +1,1942 @@
+// All illustration lives here. Anchors are centered at the foot of each prop.
+// This is the single asset layer: replace a painter with drawImage() of real
+// art to reskin without touching the simulation or the renderer.
+import { t, type Station, regions, X, Y, HEIGHT, jobs, type JobType } from './data'
+const ink = '#633e34',
+  white = '#fff9e5',
+  green = '#266751',
+  dark = '#244e45',
+  wood = '#c87c45',
+  honey = '#f3bb6b',
+  red = '#e9603b',
+  gold = '#ffbe32'
+type C = CanvasRenderingContext2D
+let c: C
+export function canvas(w: number, h: number, fn: () => void, res = 1) {
+  const prev = c,
+    a = document.createElement('canvas')
+  a.width = Math.ceil(w * res)
+  a.height = Math.ceil(h * res)
+  c = a.getContext('2d')!
+  c.scale(res, res)
+  c.lineJoin = 'round'
+  c.lineCap = 'round'
+  fn()
+  c = prev
+  return a
+}
+function paint(f: string, s = '', w = 2) {
+  if (f) {
+    c.fillStyle = f
+    c.fill()
+  }
+  if (s) {
+    c.strokeStyle = s
+    c.lineWidth = w
+    c.stroke()
+  }
+}
+function e(x: number, y: number, rx: number, ry: number, f: string, s = '', w = 2, a = 0) {
+  c.beginPath()
+  c.ellipse(x, y, rx, ry, a, 0, Math.PI * 2)
+  paint(f, s, w)
+}
+function b(x: number, y: number, w: number, h: number, r: number | number[], f: string, s = '', l = 2) {
+  c.beginPath()
+  c.roundRect(x, y, w, h, r)
+  paint(f, s, l)
+}
+function line(s: string, w: number, ...a: number[]) {
+  c.beginPath()
+  c.moveTo(a[0], a[1])
+  for (let j = 2; j < a.length; j += 2) c.lineTo(a[j], a[j + 1])
+  paint('', s, w)
+}
+function poly(f: string, s: string, w: number, ...a: number[]) {
+  c.beginPath()
+  c.moveTo(a[0], a[1])
+  for (let j = 2; j < a.length; j += 2) c.lineTo(a[j], a[j + 1])
+  c.closePath()
+  paint(f, s, w)
+}
+function at(x: number, y: number, k: number, fn: () => void, r = 0) {
+  c.save()
+  c.translate(x, y)
+  c.rotate(r)
+  c.scale(k, k)
+  fn()
+  c.restore()
+}
+function label(v: string, x: number, y: number, size = 17, col = ink, weight = 800) {
+  c.fillStyle = col
+  c.font = weight + ' ' + size + 'px "PingFang SC", "Noto Sans CJK SC", sans-serif'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.fillText(v, x, y)
+}
+function petal(x: number, y: number, r: number, col = white, n = 7) {
+  for (let j = 0; j < n; j++) {
+    const a = (j * 2 * Math.PI) / n
+    e(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6, r * 0.5, r * 0.31, col, '', 0, a)
+  }
+  e(x, y, r * 0.43, r * 0.43, '#e89928')
+  e(x - 0.4, y - 1, r * 0.36, r * 0.34, '#ffcf3e')
+}
+function leaf(x: number, y: number, a: number, k = 1, col = '#41864b') {
+  e(x, y, 9 * k, 4.4 * k, col, '', 0, a)
+}
+function daisy(x: number, y: number, r: number, col = white) {
+  line('#367b48', 2, x, y, x + 2, y + r * 1.9)
+  leaf(x + 6, y + r, 0.65 * -1, r / 11)
+  leaf(x - 3, y + r * 1.42, 0.55, r / 12, '#71a63c')
+  petal(x, y, r, col)
+}
+export function iconFile(n: number) {
+  return canvas(n, n, () => {
+    c.scale(n / 180, n / 180)
+    b(0, 0, 180, 180, 0, '#1c7866')
+    e(90, 92, 75, 74, '#38977e')
+    leaf(65, 121, 0.58, 3.4, '#acdb69')
+    leaf(117, 115, -0.55, 3.5, '#92ce5b')
+    petal(90, 72, 49)
+    poly('#d47439', ink, 4, 19, 115, 101, 123, 161, 115, 136, 146, 44, 146)
+    line(honey, 8, 24, 116, 90, 122, 156, 116)
+    line('#9bf0ce', 5, 25, 154, 75, 154)
+    line('#9bf0ce', 5, 92, 154, 143, 154)
+  })
+}
+function coin(x = 0, y = 0, n = 1) {
+  at(x, y, n, () => {
+    e(0, 2, 13, 13, '#ce7025', '#935126', 1.8)
+    e(0, 0, 13, 13, gold, '#9c5421', 1.7)
+    e(0, 0, 9.7, 9.7, '#ffcc42', '#ffe795', 2)
+    b(-3.5, -3.5, 7, 7, 1, '#dc8224', '#ba6720', 1.2)
+    line('#fff8bd', 2, -9, -5, -6, -8)
+  })
+}
+function basket(x = 0, y = 0, z = 1) {
+  at(x, y, z, () => {
+    e(0, 0, 11, 12, '', ink, 4.8)
+    e(0, 0, 11, 12, '', honey, 2)
+    poly('#da9141', ink, 2, -15, -2, 15, -2, 11, 12, -11, 12)
+    for (let j = -1; j <= 1; j++) line('#ac612b', 1.5, j * 7, 1, j * 6, 10)
+    line('#f4ba62', 2, -11, 5, 11, 5)
+    b(-16, -4, 32, 5, 2, honey, ink, 1.5)
+  })
+}
+function duck(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 3, 16, 10, '#fff3d4', '#af804b', 1.7)
+    e(8, -6, 9, 10, '#fffdf0', '#af804b', 1.6)
+    e(16, -3, 6, 2.8, '#ed9328')
+    e(10, -8, 1.9, 2.3, ink)
+    e(8, -4, 2, 1.2, '#fcac76')
+    e(-5, 3, 9, 5, '#ffdda0')
+  })
+}
+function bun(x: number, y: number, burger = false) {
+  if (burger) {
+    b(x - 15, y + 3, 30, 9, 5, honey, ink, 2)
+    b(x - 16, y, 32, 6, 3, '#7dc047', ink, 1.6)
+    b(x - 16, y - 5, 32, 8, 4, '#99492b', ink, 1.5)
+    poly('#ffdb3b', '', 0, x - 13, y - 4, x + 4, y + 2, x + 12, y - 5)
+  }
+  const v = y - (burger ? 8 : 0)
+  b(x - 15, v - 9, 30, burger ? 14 : 21, [12, 12, 5, 5], '#f3a347', ink, 2)
+  for (const [a, d] of [
+    [-7, -2],
+    [0, -5],
+    [6, -1],
+  ])
+    e(x + a, v + d, 2, 1, '#fff3a8', '', 0, -0.3)
+}
+function root(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 0, 13, 12, '#ffdda2', '#955d38')
+    for (let i = 0; i < 6; i++) e(7 * Math.cos(i * 1.047), 7 * Math.sin(i * 1.047), 2, 2.3, '#b77448')
+    e(0, 0, 2, 2, ink)
+  })
+}
+function berry(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 2, 10, 12, '#e9443b', '#923529', 1.6)
+    leaf(-4, -8, -0.43, 0.75)
+    leaf(4, -8, 0.43, 0.75)
+    for (let j = 0; j < 5; j++) e((j % 3) * 5 - 4, j < 3 ? 1 : 6, 1, 1.5, '#ffdb74')
+  })
+}
+function sprig(x: number, y: number, col = '#4f9d5a', k = 1) {
+  at(x, y, k, () => {
+    line('#3c7a45', 2, 0, 10, 0, -10)
+    for (let j = 0; j < 3; j++) {
+      leaf(-6, -8 + j * 7, -0.9, 0.7, col)
+      leaf(6, -5 + j * 7, 0.9, 0.7, col)
+    }
+  })
+}
+function mum(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    for (let j = 0; j < 12; j++) {
+      const a = (j * Math.PI) / 6
+      e(Math.cos(a) * 8, Math.sin(a) * 8, 6, 2.6, j % 2 ? '#ffd24a' : '#ffe27d', '', 0, a)
+    }
+    e(0, 0, 4.5, 4.5, '#e49a1f')
+  })
+}
+function osm(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    leaf(-3, 4, -0.6, 1.1, '#3f7f4b')
+    leaf(5, 5, 0.5, 1.0, '#5f9b4c')
+    for (const [a, d] of [
+      [-5, -4],
+      [3, -7],
+      [6, 0],
+      [-1, 1],
+      [-7, 3],
+    ])
+      petal(a, d, 3.6, '#ffc24d', 4)
+  })
+}
+function towel(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    b(-14, -6, 28, 13, 5, '#d8f1ff', '#6f98b4', 1.8)
+    b(-14, -1, 28, 3, 1, '#9fd0ee')
+    line('#f0fbff', 2, -10, -3, 10, -3)
+  })
+}
+function paperRoll(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    b(-10, -6, 20, 14, 4, '#fdfbf5', '#a88f7a', 1.6)
+    e(-10, 1, 4, 7, '#fdfbf5', '#a88f7a', 1.6)
+    e(-10, 1, 1.6, 3.2, '#c9b7a3')
+    line('#e4d8c9', 1.5, -4, 8, 8, 8)
+  })
+}
+function bucket(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    poly('#8aa9b8', ink, 1.8, -11, -7, 11, -7, 8, 11, -8, 11)
+    e(0, -7, 11, 4, '#5fb9e0', ink, 1.6)
+    c.beginPath()
+    c.arc(0, -8, 11, Math.PI, 0)
+    paint('', ink, 2)
+  })
+}
+function lantern(x: number, y: number, k = 1, col = '#ff6b4a') {
+  at(x, y, k, () => {
+    b(-4, -19, 8, 5, 1, gold, ink, 1.3)
+    e(0, 0, 13, 15, col, '#b0392b', 1.8)
+    for (const d of [-7, 0, 7]) line('#ffb088', 1.4, d, -13, d, 13)
+    b(-4, 14, 8, 4, 1, gold, ink, 1.3)
+    line(gold, 2, 0, 18, 0, 25)
+    petal(0, 0, 5, '#ffe3a8', 5)
+  })
+}
+function item(i: number) {
+  switch (i) {
+    case 0:
+      daisy(-1, -6, 10)
+      break
+    case 1:
+      e(0, 1, 10, 13, white, '#b47845')
+      e(-3, -5, 3, 4, '#fff')
+      break
+    case 2:
+      berry(0, 0)
+      break
+    case 3:
+      root(0, 0)
+      break
+    case 4:
+      b(-12, -10, 24, 24, 7, '#fff3d6', ink)
+      b(-9, -13, 18, 5, 2, honey, ink)
+      label('✳', 0, 3, 13, '#cb8445')
+      break
+    case 5:
+      poly('#ffc987', ink, 1.5, -14, -6, 14, -6, 4, 16, -4, 16)
+      for (const x of [-8, 8, 0]) daisy(x, x ? -6 : -12, 6.5)
+      line(red, 4, -6, 6, 5, 6)
+      break
+    case 6:
+      b(-16, -2, 32, 13, 4, '#8ab8a1', ink)
+      for (const x of [-8, 7]) e(x, -4, 6, 8, white, '#a87449', 1.5)
+      line(green, 3, -14, 3, 14, 3)
+      break
+    case 7:
+      b(-11, -10, 22, 24, 6, '#d64238', ink)
+      b(-13, -13, 26, 7, 3, red, ink)
+      b(-10, -2, 20, 10, 2, white)
+      berry(0, 2, 0.4)
+      break
+    case 8:
+      e(0, 5, 16, 10, white, ink)
+      root(-5, 0, 0.69)
+      root(6, -3, 0.72)
+      break
+    case 9:
+      bun(0, 0)
+      break
+    case 10:
+      e(0, 1, 15, 10, '#9d4829', ink)
+      for (let x = -8; x <= 8; x += 7) line('#693120', 2, x - 3, 5, x + 2, -4)
+      break
+    case 11:
+      bun(0, 0, true)
+      break
+    case 12:
+      sprig(0, 0, '#5fb56a', 1.1)
+      break
+    case 13:
+      mum(0, -2, 1)
+      line('#3c7a45', 2, 0, 6, 1, 14)
+      break
+    case 14:
+      osm(0, 0, 1.1)
+      break
+    case 15:
+      line('#b48c4e', 3, -8, 10, 0, -4, 8, 10)
+      sprig(-5, -2, '#9bb563', 0.7)
+      sprig(5, -2, '#8fa85a', 0.7)
+      b(-7, 4, 14, 5, 2, red, ink, 1.3)
+      break
+    case 16:
+      b(-11, -6, 22, 18, [4, 4, 8, 8], '#fff1c8', ink, 1.8)
+      e(0, -6, 11, 3.5, '#c8e39a', ink, 1.6)
+      c.beginPath()
+      c.arc(13, 2, 5, -1.3, 1.3)
+      paint('', ink, 2.2)
+      sprig(0, -3, '#73b05f', 0.45)
+      break
+    case 17:
+      b(-11, -5, 22, 18, 5, '#f4b95e', ink, 1.8)
+      b(-9, -11, 18, 7, 2, '#c9733c', ink, 1.6)
+      e(0, 4, 6, 6, '#fff0c9')
+      osm(0, 3, 0.5)
+      break
+    case 18:
+      bucket(0, 0, 1)
+      break
+    case 19:
+      towel(0, 0, 1)
+      break
+    case 20:
+      paperRoll(0, 0, 1)
+      break
+    case 21:
+      for (let j = 0; j < 7; j++) {
+        const a = (j * Math.PI) / 3
+        poly('#ffcc4d', '#c48a1f', 1.5, ...[0, 1, 2, 3, 4, 5].flatMap((k) => [(j ? Math.cos(a) * 11 : 0) + Math.cos(k * 1.047) * 5.6, (j ? Math.sin(a) * 11 : 0) + Math.sin(k * 1.047) * 5.6]))
+      }
+      e(2, 4, 4, 2.5, '#f0a21f')
+      break
+    case 22:
+      b(-10, -5, 20, 18, 5, '#ffb53c', ink, 1.8)
+      b(-9, -12, 18, 8, 2, '#8a5a30', ink, 1.6)
+      b(-7, 0, 14, 7, 2, '#fff2c0')
+      e(0, 3, 2.3, 2.3, '#e89928')
+      break
+    case 23:
+      for (const [d, col] of [
+        [-5, '#ff7f8f'],
+        [0, '#ffd166'],
+        [5, '#7fd6ff'],
+      ] as [number, string][])
+        b(-11 + d, -12 + d, 20, 22, 2, col, ink, 1.4)
+      break
+    case 24:
+      b(-6, -6, 12, 20, 3, '#fff5d8', ink, 1.6)
+      line('#8a6b3f', 1.5, 0, -6, 0, -11)
+      e(0, -13, 4, 6, '#ffb52e', '#e3761c', 1.2)
+      e(0, -12, 1.6, 3, '#fff2a6')
+      break
+    case 25:
+      lantern(0, -2, 0.9)
+      break
+    case 26:
+      e(0, 2, 11, 9, '#ffb347', '#b46f24', 1.6)
+      e(-3, -1, 3, 2, '#ffe0a8')
+      line('#b46f24', 2, 0, -6, 0, 12)
+      break
+    case 27:
+      line('#c47b20', 2.5, 0, 14, 0, 0)
+      poly('#ffb13b', '#b06a1c', 2, -12, -6, -3, -13, 6, -4, 13, -10, 10, 3, -2, 1, -10, 6)
+      e(5, -6, 2, 2, '#fff2b7')
+      break
+    case 28:
+      fish(0, 0, 1, '#7fb6d8')
+      break
+    case 29:
+      line('#8a5a3a', 2.5, 0, 14, 0, -4)
+      fish(0, -6, 1, '#d9823a')
+      for (const x of [-6, 0, 6]) line('#7a3a1a', 1.5, x, -10, x + 2, -2)
+      break
+    case 30:
+      line('#c9a23a', 2, 0, 14, 0, -6)
+      for (let j = 0; j < 4; j++) e(j % 2 ? -4 : 4, -4 - j * 4, 3.5, 2.5, '#f0c75a', '#b8891f', 1)
+      e(0, -15, 3.5, 2.5, '#f0c75a', '#b8891f', 1)
+      break
+    case 31:
+      e(0, 2, 14, 9, '#e8a85a', ink, 1.8)
+      e(-3, -1, 8, 4, '#f6cf8c')
+      for (const x of [-6, 0, 6]) line('#b4722c', 1.4, x - 2, -2, x + 2, 2)
+      break
+    case 32:
+      leaf(-4, 2, -0.4, 1.3, '#5fa858')
+      leaf(4, -2, 0.6, 1.3, '#7cc46a')
+      break
+    case 33:
+      b(-10, -8, 20, 20, 4, '#3f7a4f', ink, 1.6)
+      b(-10, -13, 20, 6, 2, '#2f5a3a', ink, 1.4)
+      e(0, 2, 5, 5, '#dff0c8')
+      leaf(0, 2, 0.5, 0.5, '#5fa858')
+      break
+    case 34:
+      for (const d of [-5, 5]) poly('#c7935a', ink, 1.4, d - 7, 9, d - 2, -8, d + 4, -8, d + 2, 9)
+      break
+    case 35:
+      e(0, 2, 13, 9, '#f2bc70', ink, 1.8)
+      e(0, 0, 6, 3.5, '#c43a5a')
+      e(-4, -2, 2, 1.5, '#ffdede')
+      break
+    case 36:
+      b(-9, -6, 18, 14, 4, '#fff4dc', ink, 1.6)
+      e(0, -6, 9, 3, '#e3a22e')
+      c.beginPath()
+      c.arc(12, 0, 5, -1.3, 1.3)
+      paint('', ink, 2.5)
+      break
+    case 37:
+      // Jam toast: a golden slice with a spread of strawberry jam.
+      b(-11, -10, 22, 20, 5, '#e8b56a', ink, 1.8)
+      b(-8, -6, 16, 13, 4, '#f6dfa8')
+      e(0, 0, 7, 5, '#c43a5a')
+      e(-2, -2, 2, 1.4, '#ffdede')
+      break
+  }
+}
+const j2 = (x: number) => (x < 0 ? '#7fb6d8' : x > 20 ? '#9fc8e0' : '#6fa8cf')
+function fish(x: number, y: number, k = 1, col = '#7fb6d8') {
+  at(x, y, k, () => {
+    e(0, 0, 13, 7, col, ink, 1.6)
+    poly(col, ink, 1.6, 9, 0, 17, -6, 17, 6)
+    e(-5, -1, 1.8, 1.8, ink)
+    line('#ffffff88', 1.5, -3, -3, 4, -3)
+  })
+}
+// Windmill blades, drawn by the scene so they can turn with the wind.
+export function windmillBlades() {
+  return canvas(
+    200,
+    200,
+    () => {
+      c.translate(100, 100)
+      for (let j = 0; j < 4; j++)
+        at(0, 0, 1, () => {
+          b(-4, -92, 8, 92, 3, '#8d5a3a', ink, 2)
+          b(2, -88, 24, 70, 4, '#fff1d0', ink, 2)
+          for (let k = 0; k < 4; k++) line('#c9a26a', 1.5, 4, -84 + k * 17, 24, -84 + k * 17)
+        }, (j * Math.PI) / 2)
+      e(0, 0, 11, 11, wood, ink, 2.5)
+      e(0, 0, 4, 4, honey)
+    },
+    1.5,
+  )
+}
+// Cable car pieces: a tower, a stretch of wire and a gondola.
+export function cableTower() {
+  return canvas(
+    60,
+    180,
+    () => {
+      c.translate(30, 176)
+      for (const a of [-14, 14]) line('#6a4a3a', 5, a, 0, a * 0.5, -170)
+      for (let j = 0; j < 5; j++) line('#8a6a4a', 3, -14 + j * 1.4, -20 - j * 32, 14 - j * 1.4, -20 - j * 32)
+      b(-20, -176, 40, 10, 3, '#8a6a4a', ink, 2)
+    },
+    1.5,
+  )
+}
+export function cableWire() {
+  return canvas(60, 8, () => {
+    line('#4a3a2a', 3, 0, 4, 60, 4)
+    line('#a89a8a', 1, 0, 3, 60, 3)
+  })
+}
+export function gondola() {
+  return canvas(
+    56,
+    64,
+    () => {
+      c.translate(28, 6)
+      line('#4a3a2a', 3, 0, 0, 0, 14)
+      e(0, 0, 5, 5, '#8a6a4a', ink, 2)
+      b(-22, 14, 44, 38, 8, '#e35a4a', ink, 2.5)
+      b(-18, 20, 36, 14, 3, '#fff1d0', ink, 1.5)
+      b(-22, 42, 44, 10, 4, '#b84030', ink, 2)
+    },
+    1.5,
+  )
+}
+// Dock crane that unloads arrivals by itself.
+export function craneSprite() {
+  return canvas(
+    160,
+    170,
+    () => {
+      c.translate(40, 160)
+      b(-26, -14, 52, 14, 4, '#4a4d49', ink, 2.5)
+      b(-9, -120, 18, 108, 3, '#e3b23a', ink, 2.5)
+      for (let j = 0; j < 6; j++) line('#b8891f', 2, -8, -112 + j * 18, 8, -100 + j * 18)
+      line('#e3b23a', 9, 0, -118, 100, -138)
+      line('#b8891f', 2, 0, -108, 96, -130)
+      line('#4a3a2a', 2.5, 92, -136, 92, -70)
+      poly('#4a4d49', ink, 2, 80, -70, 104, -70, 100, -56, 84, -56)
+      e(0, -118, 8, 8, '#4a4d49', ink, 2)
+    },
+    1.5,
+  )
+}
+export function sailboat(k = 1) {
+  return canvas(
+    120,
+    110,
+    () => {
+      c.translate(60, 100)
+      at(0, 0, k, () => {
+        poly('#b86339', ink, 3, -50, -8, 46, -8, 36, 10, -40, 10)
+        line('#5a3a2a', 3, 2, -8, 2, -82)
+        poly('#fff6e0', ink, 2.5, 5, -78, 42, -14, 5, -14)
+        poly('#ffd27a', ink, 2.5, -1, -70, -34, -14, -1, -14)
+        e(0, 12, 50, 7, '#ffffff33')
+      })
+    },
+    1.5,
+  )
+}
+export function glyph(name: string, size = 40) {
+  return canvas(
+    size,
+    size,
+    () => {
+      c.translate(size / 2, size / 2)
+      c.scale(size / 40, size / 40)
+      switch (name) {
+        case 'money':
+          coin(0, -1, 1.2)
+          break
+        case 'bag':
+          basket(0, 0, 1.04)
+          petal(8, -5, 5)
+          break
+        case 'close':
+          line(dark, 3.5, -8, -8, 8, 8)
+          line(dark, 3.5, 8, -8, -8, 8)
+          break
+        case 'settings':
+          for (let j = 0; j < 8; j++) at(0, 0, 1, () => b(-3.5, -15, 7, 8, 2, dark), (j * Math.PI) / 4)
+          e(0, 0, 12, 12, dark)
+          e(0, 0, 6, 6, white)
+          break
+        case 'mute':
+        case 'speaker':
+          poly(dark, '', 0, -15, -5, -9, -5, -1, -12, -1, 12, -9, 5, -15, 5)
+          if (name === 'mute') {
+            line(red, 3, 5, -5, 15, 5)
+            line(red, 3, 5, 5, 15, -5)
+          } else
+            for (let i = 0; i < 2; i++) {
+              c.beginPath()
+              c.arc(-2, 0, 9 + i * 6, -0.78, 0.78)
+              paint('', dark, 3)
+            }
+          break
+        case 'map':
+          poly('#bddd87', dark, 2, -15, -9, -6, -13, 5, -9, 15, -13, 15, 10, 5, 14, -6, 10, -15, 14)
+          line('#fff2c0', 2, -6, -11, -6, 9)
+          line(white, 2, 5, -6, 5, 12)
+          e(4, -6, 7, 7, red, ink, 1.5)
+          poly(red, '', 0, -2, -3, 4, 5, 10, -3)
+          e(4, -6, 3, 3, white)
+          break
+        case 'team':
+          at(-6, 4, 0.61, () => head(1))
+          at(6, -1, 0.66, () => head(0))
+          break
+        case 'upgrade':
+          for (const i of [-5, 5]) {
+            poly(i < 0 ? '#ffdb5e' : '#f3932b', '#934821', 2, -14, i + 2, 0, i - 8, 14, i + 2, 14, i + 9, 0, i, -14, i + 9)
+          }
+          break
+        case 'star':
+          petal(0, 0, 14, '#ffd865')
+          break
+        case 'boat':
+          at(0, 2, 0.17, () => boat(0, 0, 1))
+          break
+        case 'gear':
+          for (let j = 0; j < 8; j++) at(0, 0, 1, () => b(-3.5, -15, 7, 8, 2, '#7a5a3a'), (j * Math.PI) / 4)
+          e(0, 0, 12, 12, '#7a5a3a')
+          e(0, 0, 6, 6, honey)
+          break
+        case 'music':
+          line(dark, 3.5, -2, 10, -2, -12, 12, -15, 12, 7)
+          e(-7, 10, 6, 5, dark)
+          e(7, 7, 6, 5, dark)
+          break
+        case 'crowd':
+          at(-7, 4, 0.5, () => head(2))
+          at(7, 4, 0.5, () => head(5))
+          at(0, -2, 0.56, () => head(1))
+          break
+        case 'lock':
+          b(-10, -2, 20, 16, 4, '#7a5a3a', ink, 1.5)
+          c.beginPath()
+          c.arc(0, -4, 7, Math.PI, 0)
+          paint('', ink, 3.5)
+          e(0, 6, 2.5, 2.5, honey)
+          break
+        case 'check':
+          line('#2f8a5b', 4.5, -12, 0, -3, 9, 13, -9)
+          break
+        default:
+          if (name.startsWith('i')) item(+name.slice(1))
+          else petal(0, 0, 14)
+      }
+    },
+    2,
+  )
+}
+function rng(seed: number) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+}
+type Tree = [string, string, string, string]
+const greens: Tree = ['#387a48', '#64a949', '#91c84b', '#b6db61']
+const pinks: Tree = ['#b95e5d', '#e68572', '#ffa18b', '#ffc4aa']
+function tree(x: number, y: number, z = 1, co: Tree = greens, blossom = false) {
+  at(x, y, z, () => {
+    e(4, 3, 41, 11, '#39694040')
+    b(-7, -46, 15, 47, 6, '#ab7344', ink)
+    line('#764831', 3, 0, -12, 13, -32)
+    for (const [a, d, r] of [
+      [-21, -41, 25],
+      [17, -37, 27],
+      [0, -64, 31],
+      [-20, -60, 19],
+      [26, -56, 19],
+      [0, -44, 21],
+    ]) {
+      e(a, d + 3, r, r * 0.9, co[0])
+      e(a, d - 1, r, r * 0.86, co[1])
+      e(a - 2, d - 7, r * 0.93, r * 0.7, co[2])
+      e(a - 7, d - 12, r * 0.55, r * 0.37, co[3])
+    }
+    for (let a = -30; a <= 31; a += 16) {
+      leaf(a, -45 + Math.sin(a) * 16, -0.45, 0.6, co[3])
+      if (blossom) petal(a, -49 + Math.cos(a) * 18, 4, '#ffead9')
+    }
+  })
+}
+function pine(x: number, y: number, z = 1, co: Tree = ['#2c6a4a', '#3e8a5c', '#57a56c', '#8cc98b']) {
+  at(x, y, z, () => {
+    e(2, 3, 30, 9, '#2a4f3a40')
+    b(-5, -30, 10, 32, 3, '#7b4f33', ink)
+    for (let j = 0; j < 4; j++) {
+      const w = 44 - j * 9,
+        yy = -24 - j * 20
+      poly(co[j % 3], '#245b44', 2, -w, yy, 0, yy - 34, w, yy)
+    }
+    e(-8, -70, 6, 3, co[3])
+  })
+}
+function fence(x: number, y: number, n: number, col = '#efbe77', post = '#ffdb94') {
+  for (const i of [0, 14]) b(x, y - i, n * 27, 8, 2, col, '#9b683e', 1.5)
+  for (let i = 0; i <= n; i++) b(x + i * 27 - 5, y - 22, 11, 37, 4, post, '#a16d40', 1.6)
+}
+function cottage(x: number, y: number, k = 1, roof = '#cd5436', wall = '#fff1c0') {
+  at(x, y, k, () => {
+    e(0, 0, 87, 15, '#56763844')
+    b(-62, -72, 124, 72, 3, wall, '#935c40', 3)
+    for (const a of [-54, 48]) b(a, -60, 6, 61, 1, wood)
+    b(-37, -43, 30, 43, 4, '#a8643f', ink)
+    b(-34, -40, 24, 40, 4, '#cb8051')
+    e(-14, -20, 2.8, 2.8, '#ffdc67')
+    b(10, -42, 27, 25, 4, '#5d9890', wood, 4)
+    line('#ffdf98', 3, 24, -41, 24, -18)
+    line('#ffdf98', 3, 12, -30, 35, -30)
+    b(28, -116, 18, 48, 2, wood, ink)
+    b(25, -119, 24, 8, 2, honey, ink)
+    poly(roof, '#843e2f', 3, -79, -55, -48, -105, 48, -105, 79, -55)
+    for (let j = 0; j < 4; j++)
+      b(-50 - j * 8, -104 + j * 13, 100 + j * 16, 14, 6, j % 2 ? roof : '#f38a52', '#b95336', 2)
+    for (const a of [-55, -42, 44, 55]) daisy(a, -14, 7)
+  })
+}
+function townhouse(x: number, y: number, k = 1, wall = '#f0c9a0', roof = '#8b4a3b') {
+  at(x, y, k, () => {
+    e(0, 0, 80, 14, '#4a3a2a44')
+    b(-60, -120, 120, 120, 3, wall, '#7a4a35', 3)
+    for (let j = 0; j < 2; j++)
+      for (const a of [-40, -8, 24]) {
+        b(a, -108 + j * 46, 18, 26, 3, '#6a9fb0', '#5a3d2e', 2.5)
+        line('#dff6ff', 2, a + 9, -106 + j * 46, a + 9, -84 + j * 46)
+      }
+    b(-14, -42, 28, 42, [8, 8, 0, 0], '#6d3f2c', ink)
+    b(-64, -126, 128, 10, 3, roof, '#5f3327', 2.5)
+    for (let j = 0; j < 8; j++) b(-64 + j * 16, -134, 16, 10, 2, j % 2 ? roof : '#a65a46', '#5f3327', 1.5)
+    b(-64, -70, 128, 8, 2, '#d9a87c', '#7a4a35', 2)
+    for (const a of [-50, 32]) {
+      b(a, -96, 20, 8, 3, '#7d9b5a', ink, 1.5)
+      daisy(a + 5, -102, 5, '#ff9b7a')
+      daisy(a + 15, -103, 5)
+    }
+  })
+}
+function lilypad(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 3, 19, 11, '#348c79')
+    e(0, 0, 19, 11, '#74bf66')
+    poly('#55bfb1', '', 0, 1, 1, 20, -6, 19, 5)
+    leaf(-7, -3, -0.23, 0.7, '#a3d97a')
+  })
+}
+export function boat(x: number, y: number, k = 1, title = false) {
+  at(x, y, k, () => {
+    e(0, 10, 97, 14, '#267c7277')
+    line('#eefff2', 2, -115, 14, -67, 14)
+    line('#eefff2', 2, 49, 20, 111, 20)
+    poly('#b86339', ink, 3, -98, -13, -34, -21, 83, -13, 103, -16, 74, 10, -69, 10)
+    line('#fbc26b', 5, -94, -12, -66, -6, 68, -6, 99, -14)
+    for (const a of [-42, 43]) b(a, -67, 5, 58, 1, '#965137', ink)
+    b(-55, -62, 110, 45, 7, '#ffe6a1', ink, 3)
+    if (title) label(t('app.title'), 0, -39, 22, green)
+    else for (let i = -1; i < 2; i++) petal(i * 28, -40, 10)
+    poly('#31816b', ink, 3, -67, -57, -49, -79, 43, -79, 65, -57)
+    for (let j = -3; j < 4; j++) b(j * 17 - 9, -61, 18, 9, 4, j % 2 ? '#55a68a' : '#489984', '#245e50')
+    for (const j of [-1, 1]) {
+      e(j * 59, -41, 8, 12, '#fa6942', ink)
+      line(gold, 2, j * 59, -30, j * 59, -24)
+    }
+  })
+}
+// The ferry seen from the side during a voyage, with room for the player on deck.
+export function ferryBoat(title = false) {
+  return canvas(300, 150, () => boat(150, 112, 1.25, title), 2)
+}
+function rock(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(2, 4, 22, 7, '#55684044')
+    poly('#9aa49a', '#5e6a5c', 2, -20, 4, -14, -10, -2, -14, 12, -11, 20, 0, 14, 7, -12, 8)
+    line('#d6dcd3', 2, -10, -4, -2, -8)
+  })
+}
+function bunting(x: number, y: number, n: number, cols = ['#ff7a6b', '#ffd166', '#7ec8ff', '#9be28a']) {
+  c.beginPath()
+  c.moveTo(x, y)
+  c.quadraticCurveTo(x + n * 17, y + 26, x + n * 34, y)
+  paint('', '#8a5a3a', 2.5)
+  for (let j = 0; j < n * 2; j++) {
+    const tt = (j + 0.5) / (n * 2),
+      px = x + tt * n * 34,
+      py = y + 2 * (1 - tt) * tt * 26
+    poly(cols[j % 4], '#5a3a2a', 1.2, px - 7, py, px + 7, py, px, py + 15)
+  }
+}
+export type Palette = {
+  water: string
+  wave: string
+  foam: string
+  edge: string
+  soil: string
+  grass: [string, string, string]
+  tuft: [string, string]
+  sand: [string, string, string]
+  trees: Tree
+  blossom: Tree
+  sky: string
+}
+export const palettes: Palette[] = [
+  {
+    water: '#65c9b9',
+    wave: '#49b3a81f',
+    foam: '#dbfff546',
+    edge: '#bcf4ce',
+    soil: '#d6a361',
+    grass: ['#92bc58', '#b7d968', '#c6e57c'],
+    tuft: ['#9cc95a55', '#ecf79f88'],
+    sand: ['#b6cc66', '#f4cd83', '#ffe3a6'],
+    trees: greens,
+    blossom: pinks,
+    sky: '#65c9b9',
+  },
+  {
+    water: '#7fd0c4',
+    wave: '#5bb8a81f',
+    foam: '#e2fff446',
+    edge: '#d8f0b0',
+    soil: '#c49a5a',
+    grass: ['#a8c25a', '#c9d96a', '#dde98a'],
+    tuft: ['#9db85055', '#f4f6a888'],
+    sand: ['#b9b56a', '#e9d39a', '#f7e8b8'],
+    trees: ['#5f8f3e', '#86b04a', '#aacb55', '#cfe27a'],
+    blossom: ['#b59a3a', '#e3c24e', '#f3d86a', '#fff0a8'],
+    sky: '#7fd0c4',
+  },
+  {
+    water: '#6fb7e4',
+    wave: '#4f9fd41f',
+    foam: '#e6f7ff56',
+    edge: '#d9ecd2',
+    soil: '#c7a27a',
+    grass: ['#8fc27e', '#aed69a', '#c6e6b4'],
+    tuft: ['#8ab87a55', '#e8f8dc88'],
+    sand: ['#b4a98c', '#e8d7b6', '#f6ead2'],
+    trees: ['#2f6f58', '#48916c', '#6aae7e', '#a5d49a'],
+    blossom: ['#b97a90', '#e59bb0', '#ffb9cb', '#ffd9e3'],
+    sky: '#6fb7e4',
+  },
+  {
+    water: '#5fb0b8',
+    wave: '#3f98a01f',
+    foam: '#dff8fb46',
+    edge: '#e9d6b4',
+    soil: '#b98558',
+    grass: ['#c9b58a', '#d8c69c', '#e3d3ad'],
+    tuft: ['#b5a37a66', '#f3e8c888'],
+    sand: ['#a79782', '#d8c2a0', '#ead9bc'],
+    trees: ['#4e8a4a', '#78b05a', '#a0c95f', '#c9df7c'],
+    blossom: ['#c0613f', '#e88a55', '#ffad73', '#ffd1a3'],
+    sky: '#5fb0b8',
+  },
+  {
+    water: '#1f2f5a',
+    wave: '#3a4f8a33',
+    foam: '#7f8fd04a',
+    edge: '#3c4a62',
+    soil: '#4a3b4a',
+    grass: ['#3e5a52', '#4a6c5e', '#577a66'],
+    tuft: ['#5c8a7055', '#8fb89a55'],
+    sand: ['#4c5060', '#6b6a74', '#7d7a86'],
+    trees: ['#1f3d3a', '#2c5a4e', '#3b7260', '#5a9a7a'],
+    blossom: ['#5a2f4a', '#8a4a6a', '#b06a8a', '#d08aa8'],
+    sky: '#1f2f5a',
+  },
+  {
+    // Fishing pier: deep sea, pale sand, driftwood greens.
+    water: '#3f8fc9',
+    wave: '#2f78b21f',
+    foam: '#e8f6ff66',
+    edge: '#f2e3b8',
+    soil: '#d9b57a',
+    grass: ['#d8c98a', '#e6d9a0', '#efe4b6'],
+    tuft: ['#c9b56a55', '#fff0c088'],
+    sand: ['#c0ad7f', '#eedcb0', '#f7ebcb'],
+    trees: ['#3f8f6a', '#5fae7a', '#88c58a', '#b7dba0'],
+    blossom: ['#8aa0b8', '#a9bcd2', '#c7d6e6', '#e3edf5'],
+    sky: '#3f8fc9',
+  },
+  {
+    // Windmill village: wheat gold under a bright sky.
+    water: '#6cc3d8',
+    wave: '#4fb0c81f',
+    foam: '#eafaff46',
+    edge: '#cfe49c',
+    soil: '#c99a5c',
+    grass: ['#d9b94a', '#e7c95c', '#f0d873'],
+    tuft: ['#c9a84055', '#fff0a088'],
+    sand: ['#b9a860', '#efd58e', '#f8e6b0'],
+    trees: ['#4f8a3a', '#75ad48', '#9fc95a', '#c8df7e'],
+    blossom: ['#b9a84a', '#d9c45e', '#ecd87c', '#f8ebb0'],
+    sky: '#6cc3d8',
+  },
+  {
+    // Tea terraces: misty greens and lavender haze.
+    water: '#7fb8c9',
+    wave: '#5fa0b41f',
+    foam: '#e8f8ff46',
+    edge: '#cfe8c8',
+    soil: '#9f8a62',
+    grass: ['#6fa86a', '#8fc07a', '#a9d48e'],
+    tuft: ['#6a9a5a55', '#dff5d088'],
+    sand: ['#a79c80', '#d9cbaa', '#ebe0c6'],
+    trees: ['#2f6f4a', '#4a9160', '#6fb07a', '#a0cf98'],
+    blossom: ['#8a7a9a', '#aa98b8', '#c8bad4', '#e4dcea'],
+    sky: '#7fb8c9',
+  },
+]
+// One canvas for the whole region. The renderer slices it into chunks.
+export function terrain(r: number) {
+  const reg = regions[r],
+    pal = palettes[r],
+    W = reg.w * X,
+    H = HEIGHT * Y,
+    M = 300
+  return canvas(W + 2 * M, H + 2 * M, () => {
+    c.translate(M, M)
+    const random = rng(8715 + r * 977)
+    b(-M, -M, W + 2 * M, H + 2 * M, 0, pal.water)
+    for (let i = 0; i < Math.floor(W / 1.3); i++) {
+      const x = random() * (W + 2 * M) - M,
+        y = random() * (H + 2 * M) - M
+      b(x, y, random() * 38 + 6, 2 + random() * 5, 3, i % 2 ? pal.wave : pal.foam)
+    }
+    if (r === 4) for (let i = 0; i < 140; i++) e(random() * (W + 2 * M) - M, random() * (H + 2 * M) - M, 1.4, 1.4, '#ffffff' + (i % 3 ? '66' : 'cc'))
+    const pads = Math.max(4, (W / 420) | 0)
+    for (let i = 0; i < pads; i++) {
+      const a = random() * W,
+        j = i % 2 ? 690 + random() * 60 : 10 + random() * 50
+      if (r === 4) continue
+      lilypad(a, j)
+      lilypad(a + 34, j + 14, 0.7)
+      petal(a - 5, j - 7, 9, r === 2 ? '#ffd6e0' : '#ffc6cd')
+    }
+    const left = 58,
+      right = W - 58
+    b(left, 66, right - left, 607, 108, pal.edge, pal.edge, 4)
+    b(left + 2, 68, right - left - 4, 599, 104, '#a9744a')
+    b(left + 2, 65, right - left - 4, 590, 104, pal.soil)
+    b(left + 2, 57, right - left - 4, 584, 104, pal.grass[0])
+    b(left + 4, 51, right - left - 8, 579, 104, pal.grass[1])
+    b(left + 12, 58, right - left - 24, 563, 100, pal.grass[2])
+    if (r === 7)
+      for (let k = 0; k < 6; k++) {
+        b(left + 30 + k * 8, 100 + k * 82, right - left - 60 - k * 16, 44, 18, k % 2 ? '#86b872' : '#6fa86a')
+        line('#9a8a6a', 3, left + 30 + k * 8, 144 + k * 82, right - 30 - k * 8, 144 + k * 82)
+        for (let x = left + 60; x < right - 60; x += 46) e(x + (k % 2) * 23, 122 + k * 82, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
+      }
+    if (r === 6)
+      for (let y = 96; y < 560; y += 30) {
+        line(y % 60 ? '#c9a63a66' : '#f4de8a66', 8, left + 24, y, right - 24, y)
+        for (let x = left + 40 + (y % 60 ? 15 : 0); x < right - 40; x += 30) line('#b8891f', 1.5, x, y - 9, x, y + 4)
+      }
+    if (r === 5) {
+      b(left + 12, 58, right - left - 24, 563, 100, '#f0e2bd')
+      for (let i = 0; i < W * 1.2; i++) {
+        const x = left + 20 + random() * (right - left - 40),
+          y = 70 + random() * 540
+        e(x, y, 4 + random() * 5, 2.5 + random() * 2, i % 3 ? '#e2cfa0' : '#fff4d8', '#cbb688', 0.6)
+      }
+      for (let x = left + 40; x < right - 60; x += 420) {
+        for (let j = 0; j < 6; j++) b(x + j * 14, 120, 13, 46, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+        e(x + 42, 146, 8, 5, '#ffffff66')
+      }
+    }
+    if (r === 1)
+      for (let k = 0; k < 4; k++) {
+        b(left + 40 + k * 10, 120 + k * 120, right - left - 80 - k * 20, 50, 20, k % 2 ? '#bfd27a' : '#a9c364')
+        line('#8da05a', 2, left + 40 + k * 10, 170 + k * 120, right - 40 - k * 10, 170 + k * 120)
+      }
+    if (r === 3) {
+      b(left + 12, 58, right - left - 24, 563, 100, '#d6c6a6')
+      for (let i = 0; i < W * 1.4; i++) {
+        const x = left + 20 + random() * (right - left - 40),
+          y = 70 + random() * 540
+        e(x, y, 6 + random() * 5, 3.5 + random() * 2.5, i % 3 ? '#c9b48e' : '#e5d6b8', '#b9a384', 0.8)
+      }
+    }
+    for (let i = 0; i < W * 1.6; i++) {
+      const x = random() * (right - left - 60) + left + 30,
+        y = 86 + random() * 523
+      if ((r === 3 || r === 5) && y > 150 && y < 560) continue
+      if (i % 5) e(x, y, random() * 6 + 2, random() * 2 + 1, i % 3 ? pal.tuft[0] : pal.tuft[1])
+      else {
+        line(pal.grass[0], 1.8, x - 3, y - 2, x, y + 2, x + 2, y - 4)
+        if (i % 20 === 0 && r !== 4) petal(x + 6, y - 2, 4, i % 40 ? white : '#ffae6d')
+        if (i % 20 === 0 && r === 4) e(x + 6, y - 2, 2.5, 2.5, '#ffe9a0')
+      }
+    }
+    // Packed sand paths edged in small cobbles.
+    const route = (x: number, y: number, w: number, h: number) => {
+      b(x - 4, y - 4, w + 8, h + 8, Math.min(w, h) * 0.45, pal.sand[0])
+      b(x, y, w, h, Math.min(w, h) * 0.45, pal.sand[1])
+      b(x + 3, y + 3, w - 6, h - 6, Math.min(w, h) * 0.43, pal.sand[2])
+    }
+    const far = right - 60
+    route(154, 401, far - 170, 112)
+    route(181, 191, far - 215, 85)
+    for (let a = 313; a < far - 100; a += 480) route(a, 200, 98, 293)
+    route(far - 170, 200, 98, 293)
+    route(120, 520, far - 120, 60)
+    for (let i = 0; i < W / 4; i++) {
+      const x = 154 + random() * (far - 190),
+        y = 418 + random() * 77
+      e(x, y, random() * 6 + 1, random() * 2 + 0.8, i % 3 ? '#e5b36c70' : '#fff4cc92')
+    }
+    // Pier at the bottom with the title boat (village) or a plain one.
+    const pierX = r === 0 ? 445 : 300
+    for (let j = 0; j < 14; j++) b(pierX + j * 12, 571, 12, 111, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+    for (const a of [pierX + 2, pierX + 158])
+      for (const y of [582, 666]) {
+        b(a - 6, y - 11, 12, 23, 2, wood, ink)
+        e(a, y - 11, 7, 4, honey, ink)
+      }
+    // Tree line along the top.
+    const n = Math.floor((W - 120) / 51)
+    for (let j = 0; j < n; j++) {
+      const x = 88 + j * 51
+      if (r === 2 || r === 7) pine(x, 84 + random() * 28, 0.8 + random() * 0.5, j % 5 === 2 ? pal.blossom : pal.trees)
+      else if (r === 5) {
+        if (j % 3 === 0) tree(x, 90 + random() * 20, 0.7 + random() * 0.4, pal.trees)
+        else if (j % 3 === 1) rock(x, 110 + random() * 20, 0.9 + random() * 0.7)
+      }
+      else if (r === 3) {
+        if (j % 4 === 0) townhouse(x + 60, 150, 0.78, j % 8 ? '#f0c9a0' : '#e6d4b4', j % 8 ? '#8b4a3b' : '#5f6f8b')
+        if (j % 4 === 2) tree(x, 90 + random() * 20, 0.8, pal.trees)
+      } else tree(x, 80 + random() * 33, 0.75 + random() * 0.65, j % 7 === 1 ? pal.blossom : pal.trees, j % 7 === 1 && r === 0)
+    }
+    for (let x = 163; x < far - 100; x += 480) fence(x, 109, 5)
+    for (let j = 0; j < 4; j++) {
+      const x = 360 + j * 480
+      if (x > far - 100) break
+      if (r === 3) continue
+      if (j === 3) cottage(x, 205, 1.02, r === 2 ? '#7a8fb0' : r === 4 ? '#5b3a6b' : '#cd5436', r === 4 ? '#d8c6a8' : '#fff1c0')
+      else {
+        fence(x - 182, 122, 13)
+        tree(x - 212, 123, 0.89, pal.trees)
+      }
+    }
+    for (let j = 0; j < 7; j++) {
+      tree(102 + random() * 20, 160 + j * 64, 0.85 + random() * 0.32, j % 4 === 2 ? pal.blossom : pal.trees)
+      tree(right - 60, 160 + j * 60, 0.83, pal.trees)
+    }
+    for (let x = 164; x < far; x += 486) fence(x, 590, 3)
+    for (let i = 0; i < W / 30; i++) {
+      const x = 143 + random() * (far - 200),
+        k = 0.7 + random() * 0.5
+      if (Math.abs(x - pierX - 80) < 200) continue
+      if (i % 3 === 0) tree(x, 575 + random() * 40, k, i % 6 ? pal.trees : pal.blossom)
+      else if (r === 1 && i % 3 === 1) rock(x, 600 + random() * 30, 0.8 + random() * 0.6)
+      else if (r !== 4) daisy(x, 540 + random() * 63, 5 + random() * 4, i % 3 ? white : '#ffac65')
+    }
+    if (r === 3) for (let x = 200; x < far - 120; x += 240) bunting(x, 150, 6)
+    if (r === 5) {
+      // Lighthouse at the far end and sailboats out on the water.
+      b(far - 40, 60, 36, 130, [10, 10, 4, 4], '#fff4dc', ink, 3)
+      for (let j = 0; j < 3; j++) b(far - 40, 70 + j * 36, 36, 14, 0, '#e35a4a')
+      b(far - 48, 48, 52, 18, 6, '#4a4d49', ink, 2.5)
+      e(far - 22, 56, 10, 7, '#ffe27a', ink, 2)
+      for (const [x, y, k] of [
+        [W * 0.25, -150, 0.9],
+        [W * 0.55, -210, 0.7],
+        [W * 0.8, -120, 1],
+      ])
+        at(x, y, k, () => {
+          poly('#b86339', ink, 3, -50, -8, 46, -8, 36, 10, -40, 10)
+          line('#5a3a2a', 3, 2, -8, 2, -82)
+          poly('#fff6e0', ink, 2.5, 5, -78, 42, -14, 5, -14)
+          poly('#ffd27a', ink, 2.5, -1, -70, -34, -14, -1, -14)
+        })
+    }
+    if (r === 6) {
+      for (let x = 230; x < far - 120; x += 310) {
+        e(x, 130, 34, 26, '#e3c25a', '#b8891f', 2)
+        e(x - 8, 118, 20, 14, '#f0d873')
+        for (let j = 0; j < 4; j++) line('#b8891f', 1.5, x - 24 + j * 14, 150, x - 18 + j * 14, 112)
+      }
+      for (let x = 150; x < far - 120; x += 240) bunting(x, 160, 5, ['#fff1d0', '#ffd166', '#e35a4a', '#9be28a'])
+    }
+    if (r === 7) {
+      for (let x = 100; x < far; x += 170) e(x + (x % 3) * 20, 120 + (x % 5) * 30, 90, 22, '#ffffff33')
+      for (let x = 330; x < far - 100; x += 500) {
+        b(x - 30, 90, 60, 50, 6, '#8a5a3a', ink, 2.5)
+        poly('#4a3a2a', ink, 2.5, x - 44, 92, x, 64, x + 44, 92)
+        b(x - 36, 134, 72, 8, 3, '#6a4a3a', ink, 2)
+      }
+    }
+    if (r === 4) {
+      for (let x = 150; x < far - 120; x += 210) bunting(x, 160, 5, ['#ff8a6b', '#ffd166', '#ff7fa8', '#9be28a'])
+      for (let x = 190; x < far; x += 105) {
+        e(x, 125, 60, 42, '#ffb34722')
+        lantern(x, 125, 1.1, x % 2 ? '#ff6b4a' : '#ffa33a')
+      }
+    }
+    if (r === 2) {
+      for (let x = 120; x < far; x += 90) {
+        b(x, 560, 70, 12, 3, '#c98a56', '#8a5a36', 1.5)
+        line('#e8b07a', 2, x + 6, 566, x + 64, 566)
+      }
+      for (let x = 160; x < far; x += 270) {
+        line('#8a5a36', 3, x, 560, x, 520)
+        lantern(x, 505, 0.7, '#ffb347')
+      }
+    }
+    // The dock at the far right, the river bank beyond and a hint of what is next.
+    if (r < 4) {
+      fence(far - 36, 340, 2)
+      fence(far - 36, 525, 2)
+      for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
+    }
+  })
+}
+function counter(top: string, base: string) {
+  e(2, -8, 80, 15, '#71582b38')
+  for (const x of [-59, 52]) b(x, -32, 10, 26, 2, wood, ink)
+  b(-62, -58, 124, 42, 5, base, ink, 3)
+  for (let i = -2; i <= 2; i++) line('#663a282c', 2, i * 20, -39, i * 20, -19)
+  b(-66, -27, 132, 8, 2, '#c07d41', ink)
+  b(-70, -56, 140, 15, 4, wood, ink, 2.5)
+  b(-70, -66, 140, 19, 5, top, ink, 2.5)
+  line('#fff4b9', 2, -66, -51, 66, -51)
+}
+function canopy(col: string) {
+  for (const a of [-60, 56]) b(a, -122, 6, 79, 1, honey, ink)
+  poly(white, ink, 3, -73, -94, -59, -123, 59, -123, 73, -94)
+  for (let j = 0; j < 9; j++) {
+    const x = -72 + j * 16,
+      f = j % 2 ? white : col
+    if (j % 2 === 0) poly(f, '', 0, x, -94, x * 0.81, -122, (x + 16) * 0.81, -122, x + 16, -94)
+    b(x, -97, 16, 14, 6, f, ink, 1.4)
+  }
+  line(ink, 2, -72, -97, 72, -97)
+}
+function bedFrame(fill: string) {
+  b(-72, -77, 144, 58, 14, fill, '#935237', 3)
+  b(-75, -37, 150, 19, 4, '#bb6c35', ink, 2)
+  for (const a of [-72, -37, 0, 37, 72]) b(a - 6, -44, 12, 30, 3, '#eead62', '#855235')
+  b(-78, -43, 156, 9, 3, '#ffd487', '#92532c')
+}
+function sign(text: string, price: string, iconFn: () => void, size = 18) {
+  e(0, -38, 100, 32, '#92aa4c65')
+  for (const a of [-1, 1]) {
+    b(79 * a - 5, -50, 10, 40, 3, wood, ink)
+    b(58 * a - 4, -71, 9, 30, 2, honey, ink)
+    line(ink, 3, 79 * a, -44, 68 * a, -42, 59 * a, -62)
+    daisy(82 * a, -41, 8)
+  }
+  b(-6, -103, 12, 92, 2, wood, ink)
+  b(-64, -95, 128, 65, 10, wood, ink, 3)
+  b(-63, -99, 126, 63, 9, '#ffe6af', ink, 2.5)
+  b(-60, -72, 120, 32, 6, '#ffefc9')
+  label(text, 0, -84, size)
+  coin(-20, -56, 0.73)
+  label(price, 13, -55, 18, ink)
+  at(-48, -99, 1, iconFn)
+}
+// Decorations drawn once they are bought.
+export function decoration(look: string) {
+  switch (look) {
+    case 'pots':
+      for (const [a, d, k] of [
+        [-44, -10, 1.1],
+        [0, -4, 1.3],
+        [44, -12, 1],
+      ]) {
+        at(a, d, k, () => {
+          poly('#d27a4a', ink, 2, -18, -18, 18, -18, 13, 8, -13, 8)
+          b(-20, -24, 40, 8, 3, '#e8955e', ink, 2)
+          daisy(-6, -38, 9, '#ff9b7a')
+          daisy(8, -42, 9)
+          sprig(0, -30, '#5fa86a', 0.8)
+        })
+      }
+      break
+    case 'bench':
+      e(0, -2, 60, 10, '#5a3a2a33')
+      for (const a of [-44, 40]) b(a, -40, 8, 40, 2, '#8d5a3a', ink)
+      b(-56, -46, 112, 12, 4, '#d8945a', ink, 2.5)
+      b(-56, -74, 112, 12, 4, '#d8945a', ink, 2.5)
+      b(-56, -62, 112, 10, 4, '#c9834e', ink, 2)
+      for (const a of [-50, 44]) b(a, -74, 6, 34, 2, '#8d5a3a', ink)
+      break
+    case 'lantern':
+      b(-5, -120, 10, 120, 3, '#6a4a3a', ink, 2)
+      b(-16, -128, 32, 10, 4, '#8a5a3a', ink, 2)
+      for (const a of [-26, 26]) {
+        line('#6a4a3a', 4, a * 0.6, -118, a, -108)
+        lantern(a, -90, 0.9, a < 0 ? '#ff6b4a' : '#ffa33a')
+      }
+      e(0, -2, 22, 7, '#5a3a2a33')
+      break
+    case 'birdbath':
+      b(-10, -50, 20, 50, 3, '#a9b4b0', '#5e6a5c', 2)
+      e(0, -56, 46, 14, '#c6d2cf', '#5e6a5c', 2.5)
+      e(0, -58, 36, 9, '#7fcde8', '#5e6a5c', 1.5)
+      e(-14, -64, 6, 5, '#f2f2f2', ink, 1.3)
+      e(-9, -70, 4, 4, '#f2f2f2', ink, 1.3)
+      poly('#f5a623', '', 0, -5, -70, 0, -69, -5, -67)
+      e(14, -62, 6, 5, '#ffd4a0', ink, 1.3)
+      e(0, -2, 22, 7, '#5a3a2a33')
+      break
+    case 'flags':
+      for (const a of [-80, 80]) b(a - 4, -120, 8, 120, 2, '#8a5a3a', ink, 2)
+      bunting(-80, -112, 5)
+      break
+    case 'fountain':
+      e(0, -8, 64, 22, '#9fb0b8', '#5e6a5c', 3)
+      e(0, -12, 54, 16, '#7fcde8', '#5e6a5c', 1.5)
+      b(-9, -70, 18, 60, 4, '#b7c3c6', '#5e6a5c', 2)
+      e(0, -72, 26, 8, '#c6d2cf', '#5e6a5c', 2)
+      for (const a of [-20, 0, 20]) line('#e5f8ff', 3, 0, -84, a, -60)
+      for (const a of [-40, 40]) petal(a, -20, 6, '#ffc6cd')
+      break
+    case 'lanterntree':
+      b(-8, -110, 16, 110, 4, '#7b4f33', ink, 2)
+      for (const [a, d, col] of [
+        [-50, -100, '#ff6b4a'],
+        [50, -96, '#ffa33a'],
+        [-30, -140, '#ff7fa8'],
+        [32, -142, '#ffd166'],
+        [0, -172, '#ff6b4a'],
+      ] as [number, number, string][]) {
+        line('#7b4f33', 3, 0, d + 30, a, d + 12)
+        e(a, d, 30, 22, col + '33')
+        lantern(a, d, 1, col)
+      }
+      e(0, -2, 26, 8, '#1a1a2a55')
+      break
+  }
+}
+// Rendered at 218x190, anchored at the station's foot.
+export function station(p: Station, state = 0) {
+  return canvas(
+    218,
+    190,
+    () => {
+      c.translate(109, 171)
+      const k = p.kind,
+        id = p.id
+      if (k !== 'hire' && k !== 'build' && k !== 'plot' && k !== 'deco') e(0, -20, 81, 18, '#71492728')
+      if (k === 'plot') {
+        sign(t(p.key), String(p.cost), () => (p.opens === 'v.duck' ? duck(8, -11, 1.06) : petal(0, 0, 12)), [...t(p.key)].length > 5 ? 15 : 18)
+        return
+      }
+      if (k === 'hire' || k === 'build' || (k === 'deco' && !state)) {
+        // Flat pads: a wooden sign with a price, standing on a painted circle.
+        e(0, -6, 62, 24, k === 'hire' ? '#ffd87a66' : k === 'build' ? '#9fd8ff66' : '#ffc6cd66', k === 'hire' ? '#e9a93a' : k === 'build' ? '#4f9fd4' : '#e37ca0', 3)
+        b(-5, -78, 10, 70, 2, wood, ink)
+        b(-52, -102, 104, 44, 9, k === 'hire' ? '#ffe9b0' : k === 'build' ? '#dbeeff' : '#ffe4ec', ink, 2.5)
+        label(t(k === 'hire' ? 'ui.hirepad' : k === 'build' ? 'ui.buildpad' : p.key), 0, -84, 17, ink)
+        if (k === 'hire') at(-38, -98, 0.62, () => head(3))
+        else if (k === 'build') at(-38, -94, 0.9, () => glyphGear())
+        else petal(-38, -96, 9, '#ffb3c6')
+        return
+      }
+      if (k === 'deco') {
+        decoration(p.deco)
+        return
+      }
+      if (k === 'gate' || k === 'dock') {
+        // A small pier. Broken planks before the region is open.
+        e(0, -10, 96, 26, '#3f7a7a44')
+        for (let j = 0; j < 8; j++) {
+          const broken = !state && k === 'gate' && j > 2 && j % 2
+          b(-96 + j * 24, -46 + (broken ? 6 : 0), 22, 36, 2, broken ? '#9b6c45' : j % 2 ? '#d99a55' : '#c98a4a', '#8a5a36', 1.5)
+        }
+        for (const a of [-92, 92]) {
+          b(a - 5, -60, 10, 40, 2, '#8d5a3a', ink)
+          e(a, -62, 7, 4, honey, ink)
+        }
+        if (state || k === 'dock') {
+          at(60, -58, 0.45, () => boat(0, 0, 1))
+          lantern(-92, -84, 0.7, '#ffa33a')
+        } else {
+          b(-40, -120, 80, 44, 8, '#ffe6af', ink, 2.5)
+          b(-4, -78, 8, 36, 2, wood, ink)
+          label(t('ui.gate'), 0, -106, 15)
+          coin(-18, -88, 0.6)
+          label(String(p.cost), 12, -88, 15)
+        }
+        return
+      }
+      if (k === 'source' && p.sweep) {
+        bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : id.startsWith('w') ? '#a67a3a' : id.startsWith('c') ? '#7a6a4a' : '#926139')
+        const r = rng(56)
+        for (let j = 0; j < 40; j++) {
+          const x = -66 + r() * 132,
+            y = -40 - r() * 52
+          leaf(x, y, r() * 2, 1.3, j % 2 ? '#4f9a4f' : '#7bb95a')
+        }
+        if (id === 'h.osm') {
+          b(-6, -140, 12, 70, 3, '#7b4f33', ink)
+          for (const [a, d, rr] of [
+            [-28, -150, 30],
+            [28, -146, 30],
+            [0, -172, 34],
+          ]) {
+            e(a, d, rr, rr * 0.8, '#5f9b4c', '', 0)
+            e(a - 4, d - 6, rr * 0.8, rr * 0.55, '#8bc06a')
+          }
+        }
+        return
+      }
+      if (k === 'source' && (id === 'v.bed' || id === 'v.bush' || id === 'h.mint' || id === 'h.mum' || id === 'h.osm')) {
+        bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : '#926139')
+        const r = rng(56)
+        for (let j = 0; j < 31; j++) {
+          const x = -66 + r() * 132,
+            y = -46 - r() * 41
+          leaf(x, y, r() * 2, 1.55, j % 2 ? '#438b46' : '#72ad3d')
+        }
+        for (let j = 0; j < 18; j++) {
+          const x = -60 + (j % 6) * 24 + r() * 9,
+            y = -93 + Math.floor(j / 6) * 20 + r() * 7
+          if (id === 'v.bed') daisy(x, y, 10 + r() * 4, j % 4 ? white : '#ff9468')
+          else if (id === 'v.bush') berry(x, y, 0.88)
+          else if (id === 'h.mint') sprig(x, y + 4, j % 2 ? '#5fb56a' : '#7cc77a', 0.9)
+          else if (id === 'h.mum') mum(x, y, 0.8)
+          else osm(x, y, 0.85)
+        }
+        if (id === 'h.osm') {
+          b(-6, -140, 12, 70, 3, '#7b4f33', ink)
+          for (const [a, d, rr] of [
+            [-28, -150, 30],
+            [28, -146, 30],
+            [0, -172, 34],
+          ]) {
+            e(a, d, rr, rr * 0.8, '#5f9b4c', '', 0)
+            e(a - 4, d - 6, rr * 0.8, rr * 0.55, '#8bc06a')
+          }
+          for (let j = 0; j < 12; j++) osm(-40 + (j % 4) * 27, -175 + Math.floor(j / 4) * 18, 0.6)
+        }
+      } else if (id === 'v.nest') {
+        bedFrame('#926139')
+        b(-60, -92, 120, 42, 4, '#ecae5a', ink)
+        b(-39, -85, 78, 34, 11, ink)
+        poly(red, ink, 2, -73, -89, -49, -115, 49, -115, 73, -89)
+        duck(-22, -63, 1.3)
+        duck(25, -58, 0.84)
+        for (let x = -32; x < 33; x += 16) e(x, -43, 6, 8, white, '#976543', 1.5)
+      } else if (id === 't.pond') {
+        bedFrame('#60b6b4')
+        lilypad(-38, -60)
+        lilypad(19, -71)
+        petal(20, -82, 16, '#ffa3ba')
+        root(47, -47)
+        root(-11, -50)
+      } else if (id === 'f.net') {
+        b(-70, -34, 140, 20, 4, '#c9a26a', ink, 2)
+        b(-60, -84, 120, 54, 8, '#d8b27a', ink, 2.5)
+        for (let j = 0; j < 4; j++) line('#a9824a', 2, -56, -78 + j * 13, 56, -78 + j * 13)
+        for (let j = 0; j < 6; j++) line('#a9824a', 2, -50 + j * 20, -82, -50 + j * 20, -34)
+        for (const [x, y] of [
+          [-32, -92],
+          [4, -98],
+          [36, -90],
+        ])
+          fish(x, y, 0.95, j2(x))
+        for (let j = 0; j < 5; j++) line('#6f8fa8', 1.5, -70 + j * 10, -120, -20 + j * 14, -84)
+        bucket(58, -42, 0.9)
+      } else if (id === 'w.wheat') {
+        bedFrame('#a67a3a')
+        const r = rng(91)
+        for (let j = 0; j < 24; j++) {
+          const x = -62 + (j % 8) * 18 + r() * 6,
+            y = -46 - Math.floor(j / 8) * 16 - r() * 6
+          at(x, y, 0.95, () => item(30))
+        }
+      } else if (id === 'c.tea1' || id === 'c.tea2') {
+        bedFrame(id === 'c.tea2' ? '#6a5a44' : '#7a6a4a')
+        for (let row = 0; row < 2; row++)
+          for (let j = 0; j < 4; j++) {
+            const x = -54 + j * 36 + (row ? 18 : 0),
+              y = -58 - row * 22
+            e(x, y, 19, 11, '#4f9a4a', '#2f6a3a', 1.5)
+            e(x - 3, y - 4, 12, 6, '#7cc46a')
+          }
+        if (id === 'c.tea2') {
+          for (let j = 0; j < 7; j++) b(-72 + j * 21, -104, 19, 14, 3, j % 2 ? '#a89a88' : '#8f8070', '#5e5a50', 1.5)
+          for (let j = 0; j < 4; j++) {
+            e(-48 + j * 32, -118, 17, 10, '#4f9a4a', '#2f6a3a', 1.5)
+            e(-51 + j * 32, -122, 11, 6, '#7cc46a')
+          }
+        }
+      } else if (id === 'v.hive') {
+        bedFrame('#8c6a44')
+        for (const a of [-36, 30]) {
+          b(a - 24, -96, 48, 44, 5, '#ffd27a', ink, 2.5)
+          for (let j = 0; j < 3; j++) line('#c98a2f', 2.5, a - 20, -88 + j * 12, a + 20, -88 + j * 12)
+          poly('#d97a3a', ink, 2, a - 30, -96, a, -114, a + 30, -96)
+          e(a, -70, 4, 3, ink)
+        }
+        for (let j = 0; j < 6; j++) {
+          e(-70 + j * 28, -120 - (j % 2) * 12, 5, 3.5, gold, ink, 1.2)
+          e(-70 + j * 28 - 2, -124 - (j % 2) * 12, 3, 2, '#ffffffaa')
+        }
+      } else if (id === 't.mill') {
+        counter(honey, '#edc27a')
+        b(-39, -111, 78, 53, 4, '#ffe0a3', ink)
+        for (let j = 0; j < 4; j++) at(0, -89, 1, () => b(-6, -35, 12, 34, 3, white, ink), (j * Math.PI) / 2 + 0.64)
+        e(0, -89, 8, 8, wood, ink)
+        at(41, -64, 1.34, () => item(4))
+      } else if (id === 'h.well') {
+        e(0, -26, 48, 20, '#8f9a8c', '#5e6a5c', 3)
+        b(-40, -70, 80, 44, 8, '#b4bdb6', '#5e6a5c', 2.5)
+        e(0, -70, 40, 12, '#2f6a8a', '#5e6a5c', 2)
+        for (const a of [-44, 44]) b(a - 4, -124, 8, 60, 2, '#8d5a3a', ink)
+        poly('#c9733c', ink, 2.5, -62, -118, 0, -148, 62, -118)
+        b(-54, -120, 108, 8, 3, '#a65a46', ink, 1.5)
+        line('#4a3a2a', 2, 0, -118, 0, -90)
+        bucket(0, -84, 0.8)
+      } else if (id === 'i.paper' || id === 'n.cpaper' || id === 'n.candle' || id === 'n.sugar') {
+        counter(honey, '#e6d4b4')
+        for (let j = 0; j < 2; j++) b(-56, -112 + j * 26, 112, 8, 2, '#c98a4a', ink, 1.5)
+        for (let j = 0; j < 6; j++)
+          at(-45 + (j % 3) * 45, -118 + Math.floor(j / 3) * 26, 0.8, () => item(id === 'i.paper' ? 20 : id === 'n.cpaper' ? 23 : id === 'n.candle' ? 24 : 26))
+      } else if (k === 'make') {
+        counter('#fbd488', id === 'v.wrap' ? '#eb8c75' : '#e4a254')
+        if (id === 'v.wrap') {
+          b(-33, -72, 72, 22, 4, '#fff4d6', '#ab6443', 2)
+          for (let j = -1; j <= 1; j++) daisy(-45 + j * 11, -100 + Math.abs(j) * 12, 11)
+          b(-61, -78, 32, 22, 6, '#57b7a3', ink)
+          at(2, -75, 1.18, () => item(5), 0.9)
+          b(38, -82, 16, 24, 4, red, ink)
+          b(35, -85, 22, 6, 2, honey, ink)
+          b(35, -63, 22, 5, 2, honey, ink)
+          for (const j of [-1, 1]) e(j * 11, -30, 11, 7, '#ffd3af', '#ad4535', 2, j * 0.35)
+          e(0, -30, 6, 6, red, ink)
+        } else if (id === 'v.pack') {
+          for (let a = -1; a <= 1; a++) at(a * 35, -68, 1, () => item(6))
+        } else if (id === 't.oven') {
+          b(-50, -114, 100, 65, 14, '#da7346', ink, 3)
+          b(-35, -98, 70, 39, 12, ink)
+          bun(0, -77)
+        } else if (id === 't.build') {
+          bun(-33, -66)
+          at(27, -75, 1.4, () => item(11))
+        } else if (id === 'h.rack') {
+          for (const a of [-54, 54]) b(a - 4, -130, 8, 72, 2, '#8d5a3a', ink)
+          for (let j = 0; j < 3; j++) {
+            line('#8d5a3a', 3, -54, -124 + j * 22, 54, -124 + j * 22)
+            for (let x = -40; x <= 40; x += 20) sprig(x, -112 + j * 22, j ? '#9bb563' : '#5fb56a', 0.7)
+          }
+        } else if (id === 'h.pot') {
+          b(-30, -100, 60, 40, 12, '#8a5a4a', ink, 3)
+          e(0, -100, 30, 8, '#a56a58', ink)
+          c.beginPath()
+          c.arc(34, -82, 12, -1.3, 1.3)
+          paint('', ink, 4)
+          b(-6, -112, 12, 12, 3, '#c98a4a', ink, 1.5)
+          for (let j = 0; j < 3; j++) e(-10 + j * 10, -118 - j * 8, 5, 3, '#ffffff88')
+          at(-48, -70, 1, () => item(16))
+        } else if (id === 'h.stove') {
+          b(-52, -84, 104, 30, 9, '#6a4a3a', ink, 3)
+          b(-30, -108, 60, 30, 10, '#d08a3a', ink, 3)
+          e(0, -108, 30, 8, '#f0b35c', ink)
+          for (let j = 0; j < 4; j++) e(-20 + j * 13, -70, 5, 7, j % 2 ? '#ff7a2a' : '#ffc04a')
+          at(44, -72, 1, () => item(17))
+        } else if (id === 'f.grill') {
+          b(-52, -84, 104, 30, 9, '#4a4d49', ink, 3)
+          for (let a = -2; a <= 2; a++) line('#878274', 3, a * 17 - 6, -60, a * 17 + 4, -77)
+          for (let j = 0; j < 4; j++) e(-24 + j * 16, -92, 5, 7, j % 2 ? '#ff7a2a' : '#ffc04a')
+          for (const x of [-26, 14]) fish(x, -104, 1.05, '#d9823a')
+          at(48, -70, 1, () => item(29))
+        } else if (id === 'f.dry') {
+          for (const a of [-54, 54]) b(a - 4, -130, 8, 72, 2, '#8d5a3a', ink)
+          for (let j = 0; j < 2; j++) {
+            line('#8d5a3a', 3, -54, -124 + j * 26, 54, -124 + j * 26)
+            for (let x = -40; x <= 40; x += 20) at(x, -108 + j * 26, 0.8, () => item(34))
+          }
+        } else if (id === 'w.mill') {
+          poly('#efe0c4', ink, 3, -46, -58, -30, -158, 30, -158, 46, -58)
+          for (let j = 0; j < 4; j++) line('#c9b08a', 2, -40 + j * 3, -78 - j * 22, 40 - j * 3, -78 - j * 22)
+          poly('#b84a3a', ink, 2.5, -36, -158, 0, -178, 36, -158)
+          b(-12, -92, 24, 34, 9, '#7a4a3a', ink, 2)
+          e(0, -120, 9, 9, '#cfe4f0', ink, 2)
+          e(0, -150, 12, 12, wood, ink, 2.5)
+          at(44, -66, 1.1, () => item(4))
+        } else if (id === 'w.oven') {
+          b(-50, -114, 100, 65, 14, '#c8864a', ink, 3)
+          b(-35, -98, 70, 39, 12, ink)
+          at(0, -78, 1.2, () => item(31))
+          for (let j = 0; j < 3; j++) e(-14 + j * 14, -68, 4, 6, j % 2 ? '#ff7a2a' : '#ffc04a')
+        } else if (id === 'w.churn') {
+          b(-50, -110, 100, 50, 6, '#fff3dc', ink, 2.5)
+          for (let j = 0; j < 2; j++) at(-30 + j * 28, -86, 1, () => item(35))
+          at(30, -88, 1, () => item(7))
+        } else if (id === 'c.roast') {
+          b(-52, -84, 104, 30, 9, '#6a4a3a', ink, 3)
+          e(0, -96, 34, 13, '#3f3f3f', ink, 3)
+          e(0, -100, 30, 8, '#575757')
+          for (let j = 0; j < 4; j++) leaf(-18 + j * 12, -104 - (j % 2) * 4, j * 0.8, 0.9, '#5fa858')
+          for (let j = 0; j < 3; j++) e(-10 + j * 10, -124 - j * 8, 5, 3, '#ffffff88')
+          at(46, -70, 1, () => item(33))
+        } else if (id === 'c.blend') {
+          b(-50, -110, 100, 50, 6, '#f6ecd6', ink, 2.5)
+          at(-28, -86, 1, () => item(36))
+          at(4, -88, 1, () => item(22))
+          at(32, -86, 1, () => item(33))
+        } else if (id === 'v.jar') {
+          for (let a = -1; a <= 1; a++) at(a * 35, -70, 1, () => item(22))
+          e(0, -100, 30, 10, '#ffd27a', ink, 2)
+        } else if (id === 'n.lamp') {
+          for (const a of [-50, 50]) b(a - 4, -128, 8, 70, 2, '#8d5a3a', ink)
+          line('#8d5a3a', 3, -50, -124, 50, -124)
+          for (const [a, col] of [
+            [-30, '#ff6b4a'],
+            [0, '#ffa33a'],
+            [30, '#ff7fa8'],
+          ] as [number, string][])
+            lantern(a, -104, 0.85, col)
+          at(0, -66, 0.9, () => item(23))
+        } else if (id === 'n.tang') {
+          b(-50, -110, 100, 50, 6, '#f6ecd6', ink, 2.5)
+          for (let j = 0; j < 3; j++) at(-30 + j * 30, -88, 0.8, () => item(27))
+          e(0, -60, 20, 8, '#ffb347', ink, 2)
+        } else {
+          b(-52, -84, 104, 30, 9, '#4a4d49', ink, 3)
+          for (let a = -2; a <= 2; a++) line('#878274', 3, a * 17 - 6, -60, a * 17 + 4, -77)
+          if (id === 't.griddle') for (const x of [-24, 18]) at(x, -74, 1.15, () => item(10))
+          else {
+            b(-30, -98, 60, 36, 12, id === 'v.pot' ? red : '#6f8587', ink, 3)
+            e(0, -96, 31, 8, id === 'v.pot' ? '#ab3128' : gold, ink)
+            if (id === 'v.pot') berry(3, -100)
+            else root(4, -98)
+          }
+        }
+      } else if (k === 'shelf') {
+        counter('#ffd78a', p.r === 1 ? '#c9a06a' : p.r === 4 ? '#6a4a7a' : p.r === 5 ? '#4f86a8' : p.r === 6 ? '#c9a04a' : '#79bda0')
+        canopy(['#32967d', '#a0722f', '#5f8fb0', '#c0613f', '#d64c8a', '#3f8fc9', '#d9a23a', '#4a9160'][p.r] || '#32967d')
+        for (let j = -1; j < 2; j++) {
+          b(j * 40 - 19, -73, 38, 23, 4, '#ad6c3a', ink)
+          b(j * 40 - 18, -64, 36, 10, 1, '#e1a25c', '#885236')
+        }
+        petal(0, -33, 12)
+      } else if (k === 'till' || k === 'pass' || k === 'desk') {
+        counter('#f5c576', k === 'pass' ? '#efa659' : k === 'desk' ? '#8fb3c9' : '#f58e52')
+        if (k === 'desk') {
+          b(-60, -126, 120, 44, 8, '#f3e7d2', ink, 2.5)
+          label(t('s.desk'), 0, -104, 18, '#4a6a8a')
+          e(43, -64, 11, 10, gold, ink)
+          b(30, -61, 26, 5, 1, wood, ink)
+          e(43, -76, 3, 3, honey, ink)
+          b(-50, -84, 30, 22, 3, '#8a5a3a', ink)
+          for (let j = 0; j < 3; j++) b(-46 + j * 9, -80, 5, 7, 1, gold)
+        } else canopy(id === 'c.house' ? '#4a9160' : '#ec6b42')
+        if (k === 'till') {
+          b(-27, -84, 54, 28, 6, '#518c80', ink)
+          b(-30, -66, 60, 13, 3, '#76b4a3', ink)
+          b(-17, -89, 34, 16, 3, dark, ink)
+          label(t('ui.coin'), 0, -81, 13, '#fff0a0')
+          for (const a of [-12, 0, 12]) b(a - 3, -70, 6, 5, 1, white)
+        } else if (k === 'pass') at(0, -69, 1.2, () => item(p.item))
+        if (k !== 'desk') {
+          e(43, -64, 11, 10, gold, ink)
+          b(30, -61, 26, 5, 1, wood, ink)
+          e(43, -76, 3, 3, honey, ink)
+        }
+        coin(0, -31, 0.84)
+      } else if (k === 'ferry') {
+        b(-60, -64, 120, 46, 6, '#c98a4a', ink, 2.5)
+        for (let j = 0; j < 3; j++) line('#8a5a36', 2, -56, -58 + j * 14, 56, -58 + j * 14)
+        b(-64, -70, 128, 10, 3, '#d99a55', ink, 2)
+        label(t('s.crate'), 0, -40, 15, white)
+        at(50, -80, 0.3, () => boat(0, 0, 1))
+      } else if (k === 'land') {
+        // Landing platform: planks, two bollards, a painted arrival mark.
+        b(-70, -44, 140, 28, 4, '#d99a55', ink, 2.5)
+        for (let j = 0; j < 7; j++) line('#ae6d3e', 1.5, -62 + j * 20, -44, -62 + j * 20, -16)
+        for (const a of [-62, 62]) {
+          b(a - 5, -62, 10, 24, 3, wood, ink)
+          e(a, -64, 7, 4, honey, ink)
+        }
+        b(-40, -36, 80, 14, 3, '#ffe6a8', '#8a5a36', 1.5)
+        label(t('s.land'), 0, -29, 13, '#503d2e')
+        poly('#4f86a8', ink, 2, -18, -86, 18, -86, 0, -68)
+      } else if (k === 'table') {
+        for (const a of [-1, 1]) b(58 * a - 14, -79, 28, 50, 7, honey, ink)
+        b(-10, -45, 20, 32, 3, wood, ink)
+        e(0, -47, 56, 27, wood, ink)
+        e(0, -54, 56, 26, '#ffe6b0', ink, 2.4)
+        for (let j = -2; j < 3; j++) line('#de885c', 2, j * 13, -74, j * 13, -34)
+        e(0, -55, 23, 13, white, ink)
+      } else if (k === 'room') {
+        // state: 0 clean 1 occupied 2 dirty (bits 4 = no towel)
+        b(-72, -120, 144, 100, 6, '#f6e9d2', '#7a5a3a', 3)
+        poly('#7a8fb0', '#4a5a7a', 3, -84, -118, 0, -152, 84, -118)
+        b(-72, -120, 144, 8, 2, '#8fa3c0', '#4a5a7a', 1.5)
+        b(-60, -100, 46, 40, 5, '#8ccfe8', '#5a3d2e', 2.5)
+        line('#e5f8ff', 2, -37, -98, -37, -62)
+        line('#e5f8ff', 2, -58, -80, -16, -80)
+        b(12, -72, 50, 52, [6, 6, 0, 0], '#8a5a3a', ink, 2)
+        b(16, -68, 42, 44, [6, 6, 0, 0], '#b57a4a')
+        e(37, -50, 3, 3, gold)
+        b(-62, -56, 50, 32, 4, state === 2 ? '#d9b9a6' : '#f0b7b7', ink, 2)
+        b(-60, -62, 46, 12, 3, state === 2 ? '#bfa08c' : white, ink, 1.5)
+        if (state === 2) {
+          for (const [a, d] of [
+            [-50, -40],
+            [-30, -36],
+            [-40, -46],
+          ])
+            e(a, d, 6, 3, '#a08070', ink, 1)
+        }
+        if (state === 1) at(-38, -78, 0.5, () => head(6))
+        for (const a of [-64, 60]) b(a - 3, -20, 6, 10, 1, '#8a5a3a', ink)
+        daisy(70, -18, 6)
+      } else if (k === 'bath') {
+        b(-62, -116, 124, 96, 6, '#dfeef3', '#5a7a8a', 3)
+        poly('#6f9ab0', '#4a5a7a', 3, -74, -114, 0, -140, 74, -114)
+        b(-20, -76, 40, 56, [6, 6, 0, 0], '#7f8f9a', ink, 2)
+        b(-16, -72, 32, 48, [6, 6, 0, 0], '#9fb3bf')
+        for (const a of [-46, 34]) {
+          b(a, -104, 12, 20, 3, '#ffffff', '#5a7a8a', 1.5)
+          e(a + 6, -94, 4, 4, '#c9dde6')
+        }
+        e(0, -92, 20, 8, '#f6fbff', '#5a7a8a', 2)
+        label('WC', 0, -92, 12, '#4a6a8a')
+        paperRoll(-44, -34, 0.7)
+      } else if (k === 'laundry') {
+        counter('#cfe6ef', '#a9cfe0')
+        b(-30, -124, 60, 60, 8, '#eef6f9', ink, 2.5)
+        e(0, -96, 20, 20, '#6fb7e4', ink, 2.5)
+        e(0, -96, 14, 14, '#aee0f7')
+        e(-6, -100, 4, 3, '#ffffffaa')
+        b(-26, -120, 52, 10, 3, '#c9dde6', ink, 1.5)
+        e(18, -115, 3, 3, red)
+        for (let j = 0; j < 3; j++) towel(-52, -70 + j * 8, 0.6)
+      } else if (k === 'spring') {
+        e(0, -40, 92, 36, '#5a8a9a', '#4a6a7a', 3)
+        e(0, -44, 80, 28, '#9fdcee', '#6fb7c9', 2)
+        e(-20, -52, 30, 10, '#ffffff55')
+        for (let j = 0; j < 4; j++) e(-50 + j * 34, -66 - (j % 2) * 10, 12, 8, '#ffffff66')
+        for (const [a, d] of [
+          [-88, -30],
+          [86, -34],
+          [-70, -70],
+          [70, -72],
+        ])
+          rock(a, d, 0.8)
+        towel(76, -96, 0.8)
+      } else {
+        // Fallback: a plain bench.
+        counter('#fbd488', '#e4a254')
+      }
+    },
+    1.4,
+  )
+}
+function glyphGear() {
+  for (let j = 0; j < 8; j++) at(0, 0, 1, () => b(-3.5, -15, 7, 8, 2, '#5a7a9a'), (j * Math.PI) / 4)
+  e(0, 0, 12, 12, '#5a7a9a')
+  e(0, 0, 6, 6, white)
+}
+function head(k: number) {
+  const hair = ['#492f2c', '#824834', '#503938', '#bb6c35', '#353c3a', '#6a4a3a', '#2d2d3a', '#9a5a3a', '#d8b06a'][k % 9]
+  e(0, -1, 21, 21, hair, ink, 2.5)
+  e(0, 3, 18, 16, '#ffdaac', ink, 1.6)
+  e(-9, -10, 12, 8, hair, '', 0, -0.47)
+  e(8, -10, 12, 7, hair, '', 0, 0.41)
+  for (const j of [-1, 1]) {
+    e(7 * j, 3, 2.4, 3.4, '#392824')
+    e(7 * j - 0.5, 2, 0.75, 0.9, white)
+    e(j * 12, 8, 3.8, 2, '#fa9981')
+  }
+  c.beginPath()
+  c.arc(0, 7, 3, 0.15, 3)
+  paint('', ink, 1.7)
+}
+const shirts = [
+  '#ef6a37', '#4daea0', '#e59442', '#77a570', '#649bc5', '#f29f8e', '#c8a1cc', '#f8be48', '#68b2ad',
+  '#d96a8a', '#8aa9d8', '#b0c850', '#ff9b5a', '#7a6fcf', '#5fc8a8', '#e8b04a', '#c86a5a', '#6a8fd8',
+  '#9bd08a', '#f0a0c0', '#5aa0b8', '#d8905a', '#8a7ac8', '#f06a6a', '#6ab8d8', '#d8c05a', '#a85a8a', '#58b89a',
+]
+// Customers wear casual pastels; none of these are uniform colours.
+const casual = ['#f2a7a0', '#f7c88e', '#f6e39a', '#bfe0a8', '#a9dbd8', '#b9c8ee', '#d9b9e6', '#f0b8cf', '#c9d7a5', '#e8c9b0', '#a9cfe6', '#f1d2a0']
+// Uniforms by job type: apron/vest colour, hat colour.
+const uniform: Record<JobType, { apron: string; hat: string; trim: string }> = {
+  farm: { apron: '#4f9d5a', hat: '#e7c66b', trim: '#2f6a3a' },
+  kitchen: { apron: '#fff6ec', hat: '#ffffff', trim: '#b8b0a4' },
+  inn: { apron: '#4a7fd8', hat: '#4a7fd8', trim: '#2b4f9a' },
+  ship: { apron: '#ff8c42', hat: '#ff8c42', trim: '#b85a1a' },
+  shop: { apron: '#ffd23f', hat: '#ffd23f', trim: '#b8921a' },
+  craft: { apron: '#9b6fd0', hat: '#9b6fd0', trim: '#6a3fa0' },
+}
+const lookType = (k: number): JobType => jobs.find((j) => j.look === k)?.type || 'shop'
+// k: 0 player, 1..n helpers (by job look), guests pick casual looks.
+export function person(k: number, frame = 0, guest = false) {
+  return canvas(
+    104,
+    120,
+    () => {
+      c.translate(52, 110)
+      const f = guest ? casual[k % casual.length] : shirts[k % shirts.length]
+      const u = !guest && k > 0 ? uniform[lookType(k)] : null
+      e(0, 0, 22, 6, '#58301f38')
+      for (const j of [-1, 1]) {
+        b(j * 8 - 5, -13 + j * frame * 3, 10, 12, 4, ink)
+        b(j * 8 - 5, -13 + j * frame * 3, 10, 6, 2, '#74482e')
+      }
+      c.translate(0, -Math.abs(frame) * 2)
+      if (k === 0) {
+        e(-17, -38, 10, 15, ink)
+        e(17, -38, 10, 15, ink)
+      }
+      for (const j of [-1, 1]) e(j * 15, -21 - j * frame * 3, 6, 8, '#ffcc94', ink)
+      b(-14, -35, 28, 27, 9, u ? '#e8e0d2' : f, ink, 2.5)
+      if (u) {
+        // Apron with a strap and a pocket, in the job colour.
+        b(-11, -31, 22, 23, 4, u.apron, u.trim, 1.8)
+        line(u.trim, 2, -8, -31, -4, -37)
+        line(u.trim, 2, 8, -31, 4, -37)
+        b(-6, -22, 12, 7, 2, u.trim + '66')
+      }
+      if (guest && k % 3 === 0) b(-12, -24, 24, 6, 2, '#ffffff66')
+      at(0, -45, 1, () => head(k))
+      if (k === 0) {
+        e(0, -60, 30, 8, honey, ink, 2.4)
+        b(-19, -78, 38, 18, 9, '#ffcf70', ink, 2.4)
+        b(-19, -67, 38, 7, 3, '#d95335')
+        e(0, -79, 14, 3, '#ffe5a2')
+        leaf(22, -73, -0.55, 1)
+        petal(18, -65, 9)
+      } else if (!guest && u) {
+        const type = lookType(k)
+        if (type === 'kitchen') {
+          // Chef hat.
+          b(-14, -78, 28, 20, 5, u.hat, '#b8b0a4', 2)
+          e(-10, -80, 9, 8, u.hat, '#b8b0a4', 2)
+          e(0, -83, 10, 9, u.hat, '#b8b0a4', 2)
+          e(10, -80, 9, 8, u.hat, '#b8b0a4', 2)
+        } else if (type === 'farm') {
+          e(0, -60, 30, 8, u.hat, ink, 2.4)
+          b(-16, -76, 32, 16, 8, u.hat, ink, 2.4)
+          b(-16, -66, 32, 5, 2, u.apron)
+        } else if (type === 'inn') {
+          // Headscarf.
+          b(-20, -70, 40, 12, 6, u.hat, ink)
+          poly(u.hat, ink, 2, 18, -66, 26, -58, 14, -58)
+        } else if (type === 'ship') {
+          // Cap with a short peak.
+          b(-18, -74, 36, 16, 7, u.hat, ink)
+          b(-6, -62, 28, 6, 3, u.hat, ink, 1.6)
+        } else {
+          b(-20, -70, 40, 12, 6, u.hat, ink)
+          e(0, -68, 6, 4, u.trim)
+        }
+      } else if (k % 4 === 1) {
+        e(0, -60, 28, 7, '#f6d9a0', ink, 2)
+        b(-16, -76, 32, 16, 8, '#f6d9a0', ink, 2)
+        b(-16, -66, 32, 5, 2, red)
+      } else if (k % 4 === 2) {
+        e(-15, -63, 8, 8, '#613c33', ink)
+        petal(-13, -63, 5, '#ff9f73')
+      } else if (k % 4 === 3) {
+        b(-18, -70, 36, 10, 5, '#5a8ad0', ink)
+        poly('#5a8ad0', ink, 2, -18, -64, 0, -58, 18, -64)
+      }
+      if (!k) basket(-21, -23, 0.71)
+    },
+    1.6,
+  )
+}
+export function makeSprite(key: string) {
+  return canvas(
+    88,
+    88,
+    () => {
+      c.translate(44, 44)
+      if (key === 'coin') coin()
+      else if (key === 'bag') {
+        b(-13, -8, 26, 26, 4, '#f3d9a8', ink, 2)
+        line(ink, 2.5, -7, -8, -7, -18, 7, -18, 7, -8)
+        petal(0, 4, 6, '#ff9fb0')
+      } else if (key.startsWith('job-')) {
+        const type = key.slice(4)
+        e(0, 0, 20, 20, '#fff6d9', ink, 2.4)
+        if (type === 'farm') {
+          line('#8a5a3a', 4, -2, 12, 4, 2)
+          c.beginPath()
+          c.arc(-4, -4, 10, -0.2, 2.5)
+          paint('', '#d8dde0', 4.5)
+          c.beginPath()
+          c.arc(-4, -4, 10, -0.2, 2.5)
+          paint('', ink, 1.6)
+        } else if (type === 'kitchen') {
+          e(-3, 1, 10, 9, '#4a4d49', ink, 1.8)
+          e(-3, -1, 7, 5, '#8a8d88')
+          line('#8a5a3a', 4, 7, -2, 15, -8)
+        } else if (type === 'inn') {
+          line('#8a5a3a', 3.5, -6, -10, 4, 6)
+          poly('#e7c66b', ink, 1.8, 0, 2, 10, 10, 4, 14, -4, 10)
+        } else if (type === 'ship') {
+          b(-11, -7, 22, 18, 3, '#c98a4a', ink, 2)
+          line('#8a5a36', 1.8, -11, -1, 11, -1)
+          line('#8a5a36', 1.8, 0, -7, 0, 11)
+        } else if (type === 'shop') {
+          coin(0, 0, 0.9)
+        } else {
+          lantern(0, -2, 0.7, '#ff7fa8')
+        }
+      } else if (key === 'plant0') {
+        line('#4f9a4f', 2.5, 0, 30, 0, 4)
+        leaf(-6, 18, -0.6, 0.8, '#5fae5a')
+        daisy(0, 0, 11, white)
+      } else if (key === 'plant2') {
+        e(0, 12, 18, 14, '#3f8a46', '#2f6a3a', 1.5)
+        berry(-6, 8, 0.8)
+        berry(7, 12, 0.8)
+        berry(1, 18, 0.7)
+      } else if (key === 'plant12') {
+        line('#4f9a4f', 2.5, 0, 30, 0, 6)
+        sprig(0, 4, '#5fb56a', 1.1)
+      } else if (key === 'plant13') {
+        line('#4f9a4f', 2.5, 0, 30, 0, 6)
+        mum(0, 2, 1)
+      } else if (key === 'plant14') {
+        line('#6a8a3a', 2.5, 0, 30, 0, 6)
+        osm(0, 2, 1.05)
+      } else if (key === 'plant30') {
+        at(0, 12, 1.5, () => item(30))
+      } else if (key === 'plant32') {
+        e(0, 12, 19, 13, '#4f9a4a', '#2f6a3a', 1.5)
+        e(-4, 6, 12, 7, '#7cc46a')
+        leaf(6, 2, 0.6, 0.9, '#9bd88a')
+      } else if (key === 'stub') {
+        line('#6a8a3a', 3, -4, 18, -2, 8)
+        line('#6a8a3a', 3, 4, 18, 3, 10)
+        e(0, 20, 9, 4, '#5a4a3a66')
+      } else if (key === 'dust') {
+        e(0, 0, 14, 10, '#f3e4c088')
+        e(-8, 2, 7, 6, '#f8ecd088')
+        e(9, -2, 6, 5, '#f8ecd088')
+      } else if (key === 'piece') {
+        leaf(0, 0, 0.7, 1.2, '#6fb95a')
+      } else if (key === 'tool0') {
+        line('#8a5a3a', 6, -2, 30, 6, 4)
+        c.beginPath()
+        c.arc(-6, -6, 18, -0.3, 2.6)
+        paint('', '#d8dde0', 6)
+        c.beginPath()
+        c.arc(-6, -6, 18, -0.3, 2.6)
+        paint('', ink, 2)
+      } else if (key === 'tool1') {
+        line('#8a5a3a', 6, 4, 36, -6, -20)
+        c.beginPath()
+        c.arc(-2, -22, 26, 0.1, 2.3)
+        paint('', '#d8dde0', 7)
+        c.beginPath()
+        c.arc(-2, -22, 26, 0.1, 2.3)
+        paint('', ink, 2)
+      } else if (key === 'tool2') {
+        b(-24, -2, 48, 26, 6, '#e35a4a', ink, 2.5)
+        b(-20, 24, 40, 6, 2, '#4a4d49', ink, 1.5)
+        line('#8a5a3a', 5, 10, -2, 22, -34)
+        for (const a of [-16, 16]) e(a, 26, 7, 7, '#4a4d49', ink, 2)
+      } else if (key === 'tool3') {
+        b(-30, -10, 60, 34, 8, '#e3b23a', ink, 2.5)
+        b(-34, 24, 68, 10, 3, '#4a4d49', ink, 1.5)
+        for (let j = 0; j < 5; j++) line('#b8891f', 2, -28 + j * 14, 28, -22 + j * 14, 34)
+        b(-10, -24, 20, 16, 4, '#cfe4f0', ink, 2)
+        for (const a of [-22, 22]) e(a, 32, 8, 8, '#4a4d49', ink, 2)
+      } else if (key === 'petal') petal(0, 0, 7)
+      else if (key === 'pink') petal(0, 0, 7, '#ffb3c6', 5)
+      else if (key === 'spark') {
+        poly('#fffbd2', '', 0, 0, -10, 3, -3, 9, 0, 3, 2, 0, 10, -3, 2, -10, 0, -3, -3)
+      } else if (key === 'fly') {
+        e(0, 0, 4, 4, '#fff39a')
+        e(0, 0, 11, 11, '#fff39a44')
+      } else if (key === 'bird') {
+        line('#3a3a3a', 3, -12, -2, -5, -8, 0, -2, 5, -8, 12, -2)
+      } else if (key === 'ripple') {
+        e(0, 0, 22, 9, '', '#ffffff66', 2.5)
+      } else if (key === 'steam') {
+        e(0, 0, 14, 10, '#ffffff77')
+      } else if (key === 'point') {
+        poly('#ffb32b', white, 3, -13, -7, 13, -7, 0, 9)
+      } else if (key === 'arrow') {
+        poly('#ff9a2b', white, 3, -16, -8, 6, -8, 6, -18, 20, 0, 6, 18, 6, 8, -16, 8)
+      } else if (key === 'dirty') {
+        e(0, 0, 20, 11, white, ink)
+        for (let i = -1; i <= 1; i++) e(i * 7, i * 3, 3, 2, wood)
+        line(ink, 3, -11, 8, 6, -5)
+      } else if (key === 'mess') {
+        e(0, 2, 18, 10, '#d9b9a6', ink, 1.6)
+        for (const [a, d] of [
+          [-8, -2],
+          [6, 0],
+          [0, -8],
+        ])
+          e(a, d, 5, 3, '#a08070', ink, 1)
+      } else if (key === 'heart') {
+        c.beginPath()
+        c.moveTo(0, 12)
+        c.bezierCurveTo(-18, -2, -10, -16, 0, -6)
+        c.bezierCurveTo(10, -16, 18, -2, 0, 12)
+        paint('#ff6b8a', '#b03a55', 2)
+      } else if (key === 'dots') {
+        for (const a of [-10, 0, 10]) e(a, 0, 3.5, 3.5, '#7a6a5a')
+      } else if (key === 'bang') {
+        b(-3, -14, 6, 16, 3, '#e8503a')
+        e(0, 8, 3.5, 3.5, '#e8503a')
+      } else if (key === 'ask') {
+        label('?', 0, 0, 30, '#7a6a5a', 900)
+      } else if (key === 'bubble') {
+        e(0, -4, 22, 17, white, ink, 2)
+        poly(white, ink, 2, -6, 8, 0, 18, 6, 8)
+        b(-14, 1, 28, 10, 4, white)
+      } else if (key === 'ring' || key === 'glow') {
+        e(0, 0, 40, 21, key === 'ring' ? '#fff7d038' : '#ffffac88', key === 'ring' ? '#fff5c6' : '#fffef8', 3.2)
+        if (key === 'glow') e(0, 0, 35, 17, '', '#e39824', 2)
+      } else if (key === 'pad') {
+        e(0, 0, 40, 21, '#ffd87a55', '#e9a93a', 3)
+      } else if (key === 'badge') {
+        e(0, 0, 20, 20, '#2f8a5b', white, 3)
+        line(white, 4, -9, 0, -3, 7, 10, -7)
+      } else if (key === 'crowd') {
+        at(-8, 6, 0.5, () => head(2))
+        at(8, 6, 0.5, () => head(5))
+        at(0, -2, 0.56, () => head(1))
+      } else if (key === 'drip') {
+        e(0, 2, 6, 8, '#5fb9e0', '#2f6a8a', 1.5)
+      } else item(Number(key))
+    },
+    1.45,
+  )
+}
+// A belt segment tile (horizontal) and a rail post.
+export function beltTile(vertical: boolean) {
+  return canvas(
+    60,
+    44,
+    () => {
+      c.translate(30, 22)
+      if (vertical) c.rotate(Math.PI / 2)
+      b(-30, -11, 60, 22, 4, '#4a4d49', ink, 2)
+      for (let j = -24; j <= 24; j += 12) b(j - 2, -8, 4, 16, 1, '#8a8d88')
+      line('#b9bcb6', 1.5, -28, -9, 28, -9)
+    },
+    1.6,
+  )
+}
+export function railTile() {
+  return canvas(
+    60,
+    44,
+    () => {
+      c.translate(30, 22)
+      line('#5a4a3a', 3, -30, -8, 30, -8)
+      line('#8a7a6a', 1.5, -30, -5, 30, -5)
+    },
+    1.6,
+  )
+}
+export function tag(text: string, highlight = false, progress = -1) {
+  const w = Math.max(50, [...text].reduce((z, v) => z + (v.charCodeAt(0) > 255 ? 18 : 11), 0) + 24)
+  return canvas(
+    w + 6,
+    44,
+    () => {
+      b(3, 6, w, 31, 15, '#67340942')
+      b(3, 2, w, 31, 15, highlight ? '#215b48' : '#fff6d9', highlight ? '#fff4bd' : '#825338', 2)
+      label(text, w / 2 + 3, 17, 17, highlight ? '#fff6ce' : '#503d2e')
+      if (progress >= 0) {
+        b(5, 32, w - 4, 9, 4, ink)
+        b(7, 34, Math.max(1, (w - 8) * progress), 5, 2, '#fbd249')
+      }
+    },
+    1.6,
+  )
+}
+export function banner(text: string) {
+  const w = Math.max(120, [...text].reduce((z, v) => z + (v.charCodeAt(0) > 255 ? 30 : 17), 0) + 70)
+  return canvas(
+    w + 20,
+    90,
+    () => {
+      b(10, 20, w, 58, 24, '#215b48ee', '#fff4bd', 4)
+      label(text, w / 2 + 10, 49, 28, '#fff6ce')
+      petal(26, 49, 11, '#ffd865')
+      petal(w - 6, 49, 11, '#ffd865')
+    },
+    1.6,
+  )
+}
+export { lantern as lanternSprite }

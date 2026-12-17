@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-Hans"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>%app.title%</title>
+<meta name="theme-color" content="#236650">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="%app.title%">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
+<link rel="icon" href="./icon-192.png">
+<style>html,body{background:#bfe9ce;margin:0}#load{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;color:#225a48}</style>
+</head><body>
+<div id="shell">
+<main id="play">
+<div id="world"></div><div id="stick"><b></b></div>
+<div id="hud">
+<div id="stats"><button id="cash"></button><button id="bag"></button></div>
+<button id="hint"></button>
+<div id="options"><button id="map"></button><button id="sound"></button><button id="settings"></button></div>
+<div id="actions"><button id="team"></button><button id="upgrade"></button></div>
+<div id="message" role="status"></div><div id="rush" hidden></div><div id="fps"></div><button id="update" hidden>%web.update%</button><button id="buy"></button>
+</div></main>
+<div id="rotate"></div>
+<div id="shade" hidden><section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading"><header><strong id="heading"></strong><button id="close" aria-label="%act.close%"></button></header><div id="content"></div></section></div>
+<div id="load">%web.load%</div></div>
+<script type="module" src="./src/main.ts"></script>
+</body></html>

@@ -1,0 +1,863 @@
+import Phaser from 'phaser'
+import { path } from './paths'
+import {
+  type Point,
+  type Station,
+  t,
+  byId as P,
+  clamp,
+  distance,
+  regions,
+  machines,
+  jobs,
+  jobById,
+  machineById,
+  helperCarry,
+  price,
+  goods,
+  X,
+  Y,
+  HEIGHT,
+} from './data'
+import { Market, slots, front, queueSpot, padCost, statOf, windFactor, type Guest } from './game'
+import { boatPeriod, slotPos, SLOTS, fmt } from './data'
+import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite } from './art'
+import { guide } from './guide'
+type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
+type Voyage = { from: number; to: number; t: number; done: boolean }
+const CHUNK = 960
+export class Island extends Phaser.Scene {
+  routeKey = ''
+  trail: Point[] = []
+  pool: Phaser.GameObjects.Image[] = []
+  lastPlayer: Point | null = null
+  blend = 1
+  next = 0
+  lastRegion = -1
+  chunkCount = 0
+  seconds = 0
+  fx: Fx[] = []
+  banners: { text: string; start: number }[] = []
+  zoom = 1
+  cx = 566
+  cy = 389
+  first = true
+  ready = false
+  voyage: Voyage | null = null
+  blade = 0
+  dt = 0
+  masks = new Map<string, number>() // last seen plant masks, to spot regrowth
+  grown = new Map<string, number>() // slot key → time it popped back up
+  shakeT = 0
+  shakeAmp = 0
+  focus: { x: number; y: number; until: number; id: string } | null = null
+  squash = 0
+  swing = 0
+  dustAt = 0
+  onMid: (to: number) => void = () => {}
+  born = new Map<string, number>()
+  lastVisible: Station[] | null = null
+  drawn = 0
+  constructor(
+    public market: Market,
+    public run: (dt: number, fps: number) => boolean,
+  ) {
+    super('island')
+  }
+  create() {
+    this.ready = true
+    this.cameras.main.setBackgroundColor(palettes[this.market.s.region].sky)
+  }
+  atPoint(x: number, y: number) {
+    const p = this.cameras.main.getWorldPoint(x, y)
+    return { x: p.x / X, y: p.y / Y }
+  }
+  // Screen position (canvas pixels) of a world point; used by the tests to tap stations.
+  screenOf(p: { x: number; y: number }) {
+    const cam = this.cameras.main
+    return { x: (p.x * X - cam.scrollX) * cam.zoom, y: (p.y * Y - cam.scrollY) * cam.zoom }
+  }
+  private image(key: string, x: number, y: number, w: number, h: number, depth: number, make?: () => HTMLCanvasElement) {
+    if (!this.textures.exists(key)) this.textures.addCanvas(key, make ? make() : makeSprite(key))
+    let obj = this.pool[this.next]
+    if (!obj) {
+      obj = this.add.image(x, y, key)
+      this.pool.push(obj)
+    }
+    this.next++
+    if (obj.texture.key !== key) obj.setTexture(key)
+    obj.setVisible(true).setOrigin(0.5, 0.5).setPosition(x, y).setDisplaySize(w, h).setDepth(depth).setAlpha(1).setFlipX(false).setRotation(0)
+    return obj
+  }
+  private icon(key: string, x: number, y: number, z = 1, depth = 900) {
+    return this.image(key, x, y, 88 * z, 88 * z, depth)
+  }
+  private text(l: string, x: number, y: number, glow = false, bar = -1, depth = 800) {
+    const n = Math.round(bar * 12),
+      key = 'label' + l + '_' + Number(glow) + '_' + n
+    const q = this.image(key, x, y, 1, 1, depth, () => tag(l, glow, n / 12))
+    q.setDisplaySize(q.frame.width / 1.6, 44)
+    return q
+  }
+  private actor(k: number, x: number, y: number, walking: boolean, scale = 1, guest = false, phase = 0) {
+    const frame = walking && !this.market.s.motion ? Math.round(Math.sin(this.seconds * 14 + phase)) : 0
+    const key = (guest ? 'guest' : 'person') + k + ':' + frame
+    return this.image(key, x, y - 50 * scale, 104 * scale, 120 * scale, y, () => person(k, frame, guest))
+  }
+  // A stack of items carried on someone's back.
+  private stack(items: number[], x: number, y: number, side: number, scale = 1, depth = 0) {
+    const n = items.length
+    if (!n) return
+    const shown = Math.min(n, 40),
+      step = n > 24 ? 4.5 : n > 12 ? 6 : 8
+    const m = this.market,
+      lean = m.vel ? -m.vel.x * 0.9 : 0
+    for (let i = 0; i < shown; i++) {
+      const sway = this.market.s.motion ? 0 : Math.sin(this.seconds * 6 + i * 0.5) * Math.min(4, i * 0.3) + lean * i * 0.12
+      this.icon('' + items[i], x + side * 20 * scale + sway, y - (42 + step * i) * scale, 0.78 * scale, depth + y + 1 + i * 0.01)
+    }
+    if (n > shown) this.text('×' + n, x + side * 20 * scale, y - (54 + step * shown) * scale, false, -1, depth + y + 2)
+  }
+  private pile(item: number, n: number, x: number, y: number, scale = 0.7, depth = 0, max = 8) {
+    const shown = Math.min(n, max)
+    for (let i = 0; i < shown; i++) this.icon('' + item, x, y - 7 * i, scale, depth + i * 0.01)
+    if (n > max) this.text('×' + n, x, y - 7 * shown - 24, false, -1, depth + 1)
+  }
+  // Pan to a helper (or any point) for a moment and highlight it.
+  focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
+    this.focus = { x: p.x, y: p.y, until: this.seconds + seconds, id }
+  }
+  sail(to: number) {
+    if (this.voyage) return
+    this.voyage = { from: this.market.s.region, to, t: 0, done: false }
+    this.banners = []
+  }
+  private stationState(p: Station) {
+    const m = this.market,
+      s = m.s
+    if (p.kind === 'room') return m.sta(p.id).t
+    if (p.kind === 'gate') return m.regionOpen(p.to) ? 1 : 0
+    if (p.kind === 'deco') return s.open.includes(p.id) ? 1 : 0
+    return 0
+  }
+  private pad(p: Station, focus: string, half: number) {
+    const x = p.x * X,
+      y = p.y * Y,
+      m = this.market,
+      s = m.s,
+      f = p.id === focus,
+      st = m.sta(p.id)
+    const pulse = s.motion ? 0 : Math.sin(this.seconds * 5)
+    const active = m.target === p.id
+    const flat = p.kind === 'hire' || p.kind === 'build' || p.kind === 'gate' || p.kind === 'plot' || (p.kind === 'deco' && !s.open.includes(p.id))
+    if (flat) {
+      const ring = this.image(active ? 'glow' : 'pad', x, y + 3, 110 + (f ? 6 * pulse : 0), 70, 1)
+      if (!m.canBuy(p) && p.kind === 'gate') ring.setAlpha(0.5)
+    } else if (p.kind !== 'deco')
+      this.image(f || active ? 'glow' : 'ring', x, y + 3, 104 + (f ? 6 * pulse : 0), 68, 1)
+    const state = this.stationState(p)
+    let bounce = 1
+    const born = this.born.get(p.id)
+    if (born !== undefined) {
+      const age = this.seconds - born
+      if (age < 0.7 && !s.motion) bounce = 1 + Math.sin(age * 9) * 0.22 * (1 - age / 0.7)
+      else this.born.delete(p.id)
+    }
+    this.image('pad' + p.id + ':' + state, x, y - 76 * bounce, 218 * bounce, 190 * bounce, p.sweep ? y - 150 : y - 18, () => station(p, state))
+    let l = t(p.key),
+      bar = -1,
+      dy = 122,
+      hide = false
+    // Walkable fields sit under their plants and the player; everything else sorts by its foot.
+    const depth = p.sweep ? y - 150 : y
+    if (p.kind === 'source') {
+      l += '  ' + st.n
+      dy = p.id === 'h.osm' ? 196 : 135
+      if (st.n && !p.sweep) this.pile(p.item, st.n, x + 70, y - 34, 0.56, depth + 0.5, 6)
+      if (p.sweep) this.field(p, st.m || 0)
+      if (p.tide) {
+        const left = Math.max(0, p.tide - st.p)
+        bar = st.p / p.tide
+        l = t(p.key) + '  ' + st.n + ' · ' + (st.p < 3 ? t('ui.tideNow') : t('ui.tide', { n: Math.ceil(left) }))
+      }
+      if (p.water) {
+        const dry = st.w < 0.25
+        if (dry) l = t('ui.dry') + ' · ' + t(p.key) + '  ' + st.n
+        bar = st.w
+        const sprinkler = machines.find((q) => q.kind === 'sprinkler' && q.to.includes(p.id) && s.mach[q.id])
+        if (sprinkler && !s.motion) for (let j = 0; j < 3; j++) this.icon('drip', x - 40 + j * 40, y - 100 - ((this.seconds * 60 + j * 23) % 50), 0.4, 820).setAlpha(0.7)
+      }
+    } else if (p.kind === 'make') {
+      l += '  ' + st.n
+      dy = p.id === 'h.rack' || p.id === 'n.lamp' || p.id === 'h.stove' ? 150 : 130
+      if (st.p > 0) {
+        const boost = machines.find((q) => q.kind === 'boost' && q.at === p.id && s.mach[q.id])
+        bar = 1 - st.p / (p.time / (boost ? 2 + 0.5 * s.mach[boost.id].lv : 1))
+      }
+      // Sign: where this product goes and how; shown when the player is close, to keep the view tidy.
+      if (distance(s.player, p) < 3.4) {
+        const rt = m.routesOf(p)
+        const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
+        if (rt.abroad.length) parts.push(rt.abroad.slice(0, 2).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
+        if (parts.length) this.text(t('ui.sendto', { places: parts.slice(0, 2).join('  ') }), x, y - dy - 34, false, -1, 802)
+      }
+      if (p.wind) {
+        const wf = windFactor(s)
+        l = t(p.key) + '  ' + st.n + ' · ' + t('ui.wind', { n: wf.toFixed(1) })
+        this.blade += (this.dt * wf * 1.6) / 1
+        this.image('blades', x, y - 150, 150, 150, depth + 0.6, () => windmillBlades()).setRotation(this.blade)
+      }
+      const ins = slots(p)
+      ins.forEach((g, k) => {
+        if (st.i[k]) this.pile(g, st.i[k], x - 74 + k * 20, y - 32 - k * 4, 0.5, depth + 0.4, 6)
+      })
+      if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
+      if (p.id === 't.griddle' && st.p > 0 && !s.motion) {
+        const flip = Math.max(0, 1 - Math.abs(st.p - p.time / 2) * 3)
+        this.icon('10', x + 18, y - 75 - flip * 33, 1.14, y - 11).setRotation(flip * Math.PI)
+      }
+      if ((p.id === 'h.pot' || p.id === 'h.stove' || p.id === 'v.pot') && st.p > 0 && !s.motion)
+        for (let j = 0; j < 2; j++) this.icon('steam', x - 10 + j * 22, y - 118 - ((this.seconds * 30 + j * 17) % 34), 0.5, 820).setAlpha(0.5)
+    } else if (p.kind === 'shelf' || p.kind === 'ferry') {
+      const total = st.i.reduce((a, b) => a + b, 0)
+      l += '  ' + total
+      dy = p.kind === 'shelf' ? 148 : 92
+      const n = p.items.length,
+        gap = n > 6 ? 24 : n > 4 ? 28 : 32
+      p.items.forEach((g, j) => {
+        if (st.i[j]) this.pile(g, st.i[j], x + (j - (n - 1) / 2) * gap, y - (p.kind === 'shelf' ? 70 : 58), n > 6 ? 0.5 : 0.6, depth + 0.5, 4)
+      })
+      if (p.kind === 'shelf' && m.automated(p.r) && p.id === (m.visible(p.r).find((q) => q.kind === 'shelf') || p).id) {
+        this.icon('badge', x - 92, y - 150 + pulse * 2, 0.6, 801)
+        this.text(t('ui.auto'), x - 92, y - 118, true, -1, 801)
+      }
+      if (p.kind === 'ferry') {
+        const period = boatPeriod(s.boat.lv),
+          left = Math.max(0, s.boat.t)
+        bar = 1 - left / period
+        l = t(p.key) + '  ' + total + ' · ' + (left > period - 2.5 ? t('ui.boatdock') : t('ui.nextboat', { n: Math.ceil(left) }))
+      }
+      const lack = p.kind === 'shelf' ? m.missing(p) : []
+      if (lack.length) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
+      if (p.kind === 'ferry' && distance(s.player, p) < 4.5) {
+        const abroad = m.routesOf(p).abroad
+        if (abroad.length) this.text(t('ui.sendto', { places: abroad.slice(0, 3).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）' }), x, y - dy - 34, false, -1, 802)
+      }
+    } else if (p.kind === 'land') {
+      const total = st.i.reduce((a, b) => a + b, 0)
+      l = t(p.key) + '  ' + total
+      dy = 96
+      const n = p.items.length
+      p.items.forEach((g, j) => {
+        if (st.i[j]) this.pile(g, st.i[j], x + (j - (n - 1) / 2) * 30, y - 52, 0.6, depth + 0.5, 4)
+      })
+      const crane = machines.find((q) => q.kind === 'crane' && q.at === p.id && s.mach[q.id])
+      if (crane) {
+        const swing = s.motion ? 0 : Math.sin(this.seconds * 1.5) * 0.08
+        this.image('crane', x + 84, y - 70, 107, 113, depth + 0.6, () => craneSprite()).setRotation(swing)
+      }
+      if (total && !s.motion) this.icon('point', x, y - 120 + pulse * 3, 0.7, 801)
+    } else if (p.kind === 'till' || p.kind === 'desk') {
+      dy = 148
+      if (st.p) bar = st.p
+      const line = s.guests.filter((g) => g.flow === p.id && (g.st === 2 || g.st === 3)).length
+      if (line >= 3) {
+        this.icon('crowd', x + 86, y - 150 + pulse * 2, 0.7, 801)
+        this.text(t('ui.queue', { n: line }), x + 86, y - 116, false, -1, 801)
+      }
+      if (p.kind === 'desk') dy = 160
+    } else if (p.kind === 'pass') {
+      l += '  ' + st.n
+      dy = 148
+      if (st.p) bar = st.p
+      if (st.n) this.pile(p.item, st.n, x - 60, y - 62, 0.72, depth + 0.5)
+      const lack = m.missing(p)
+      if (lack.length) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
+      const line = s.guests.filter((g) => g.flow === p.id && (g.st === 2 || g.st === 3)).length
+      if (line >= 3) {
+        this.icon('crowd', x + 86, y - 150 + pulse * 2, 0.7, 801)
+        this.text(t('ui.queue', { n: line }), x + 86, y - 116, false, -1, 801)
+      }
+    } else if (p.kind === 'bath') {
+      l += '  ' + st.n
+      dy = 158
+      if (st.n) this.pile(20, st.n, x + 60, y - 36, 0.55, depth + 0.5, 8)
+      else {
+        this.icon('bang', x, y - 150 + pulse * 3, 0.9, 801)
+        l = t('msg.paper')
+      }
+    } else if (p.kind === 'laundry' || p.kind === 'spring') {
+      l += '  ' + st.n
+      dy = p.kind === 'laundry' ? 150 : 120
+      if (st.n) this.pile(19, st.n, x + (p.kind === 'laundry' ? 62 : 90), y - (p.kind === 'laundry' ? 40 : 60), 0.6, depth + 0.5)
+      if (p.kind === 'laundry' && st.p) bar = st.p
+      if (p.kind === 'spring' && !s.motion) for (let j = 0; j < 3; j++) this.icon('steam', x - 40 + j * 40, y - 70 - ((this.seconds * 25 + j * 19) % 40), 0.7, 820).setAlpha(0.4)
+    } else if (p.kind === 'room') {
+      dy = 172
+      if (st.t === 1) l = t('ui.stay')
+      else if (st.t === 2) {
+        l = t('ui.dirty')
+        bar = st.p
+        this.icon('mess', x - 20, y - 60 + pulse * 2, 0.9, y + 1)
+      } else if (!st.w) l = t('ui.towel')
+      else l = t('ui.clean')
+      if (st.w) this.icon('19', x + 46, y - 110, 0.62, y + 1)
+    } else if (p.kind === 'table') {
+      dy = 106
+      if (st.t === 2) {
+        l = t('ui.eat')
+        this.icon('11', x, y - 61, 0.88, y - 9)
+      } else if (st.t === 3) {
+        l = t('ui.dirty')
+        this.icon('dirty', x, y - 57, 0.95, y - 9)
+        bar = st.p
+      }
+    } else if (p.kind === 'hire') {
+      const j = jobById[p.job]
+      l = t(j.key) + ' · ' + fmt(padCost(p))
+      dy = 132
+      if (st.paid) bar = st.paid / padCost(p)
+      this.actor(j.look, x + 52, y - 10 + pulse * 1.5, false, 0.62)
+    } else if (p.kind === 'build') {
+      const mc = machineById[p.machine]
+      l = t(mc.key) + ' · ' + fmt(mc.cost)
+      dy = 132
+      if (st.paid) bar = st.paid / mc.cost
+    } else if (p.kind === 'plot') {
+      dy = 132
+      hide = !f
+      if (st.paid) {
+        bar = st.paid / p.cost
+        hide = false
+        l = t('info.paid', { n: fmt(st.paid), max: fmt(p.cost) })
+      }
+    } else if (p.kind === 'deco') {
+      dy = 118
+      if (s.open.includes(p.id)) hide = true
+      else {
+        l = t(p.key) + ' · ' + fmt(p.cost)
+        if (st.paid) bar = st.paid / p.cost
+      }
+    } else if (p.kind === 'gate') {
+      dy = 150
+      if (m.regionOpen(p.to)) l = t('ui.dock')
+      else {
+        const r = regions[p.to]
+        l = m.canBuy(p) ? t('ui.repair', { name: t(r.key) }) : t('ui.gatewait', { name: t('goal.' + r.goal.stat), n: statOf(s, p.r), max: r.goal.n })
+        if (st.paid) bar = st.paid / p.cost
+      }
+    } else if (p.kind === 'dock') {
+      dy = 150
+    }
+    if (!hide) {
+      const inTopRow = p.y < 6
+      const tagY = inTopRow ? Math.max(y - dy, this.cy - this.scale.height / (2 * this.zoom) + 108) : y - dy
+      this.text(l, x, tagY, active || f, bar, 800)
+    }
+    if (f && !active) this.icon('point', x, y - 10 + 5 * pulse, 0.98, 875)
+    void half
+  }
+  private belts(r: number) {
+    const s = this.market.s
+    for (const mc of machines) {
+      if (mc.r !== r || !s.mach[mc.id] || (mc.kind !== 'belt' && mc.kind !== 'rail' && mc.kind !== 'cable')) continue
+      const rail = mc.kind === 'rail'
+      if (mc.kind === 'cable') {
+        // Towers at both ends, a wire between, gondolas riding it.
+        const a = mc.path[0],
+          b = mc.path[mc.path.length - 1]
+        for (const q of [a, b]) this.image('tower', q.x * X, q.y * Y + 150, 40, 120, 2, () => cableTower())
+        const len = distance(a, b) * X
+        this.image('wire', ((a.x + b.x) / 2) * X, a.y * Y + 32, len, 5, 2, () => cableWire())
+        const item = P[mc.from].item
+        for (const prog of s.mach[mc.id].items) {
+          const px = (a.x + (b.x - a.x) * prog) * X,
+            py = a.y * Y + 34
+          this.image('gondola', px, py + 20, 37, 43, 3, () => gondola())
+          this.icon('' + item, px, py + 26, 0.55, 3.1)
+        }
+        continue
+      }
+      for (let k = 1; k < mc.path.length; k++) {
+        const a = mc.path[k - 1],
+          b = mc.path[k],
+          vertical = Math.abs(b.x - a.x) < 0.01
+        const len = distance(a, b),
+          n = Math.max(1, Math.round(len / 0.5))
+        for (let j = 0; j <= n; j++) {
+          const l = j / n,
+            px = (a.x + (b.x - a.x) * l) * X,
+            py = (a.y + (b.y - a.y) * l) * Y
+          if (rail) {
+            this.image('rail', px, py - 60, 30, 22, 2, () => railTile())
+            if (j % 4 === 0) this.image('rail', px, py - 60, 4, 60, 2, () => railTile()).setRotation(Math.PI / 2)
+          } else this.image('belt' + Number(vertical), px, py, 30, 22, 2, () => beltTile(vertical))
+        }
+      }
+      // Items riding the track.
+      let total = 0
+      for (let k = 1; k < mc.path.length; k++) total += distance(mc.path[k - 1], mc.path[k])
+      const item = rail ? 19 : P[mc.from].item
+      for (const prog of s.mach[mc.id].items) {
+        let d = prog * total
+        for (let k = 1; k < mc.path.length; k++) {
+          const a = mc.path[k - 1],
+            b = mc.path[k],
+            len = distance(a, b)
+          if (d <= len || k === mc.path.length - 1) {
+            const l = clamp(d / len, 0, 1)
+            this.icon('' + item, (a.x + (b.x - a.x) * l) * X, (a.y + (b.y - a.y) * l) * Y - (rail ? 50 : 10), 0.62, 3)
+            break
+          }
+          d -= len
+        }
+      }
+    }
+  }
+  private guest(g: Guest) {
+    const x = g.x * X,
+      y = g.y * Y
+    const walking = g.st === 0 || g.st === 2 || g.st === 4 || g.st === 6 || g.st === 7
+    const a = this.actor(g.k, x, y, walking, 0.8, true, g.id * 1.7)
+    if (g.st === 5 && P[g.room]?.kind === 'room') a.setVisible(false)
+    if (g.st === 8) a.setAlpha(0.6)
+    if (g.it >= 0 && (g.st === 2 || g.st === 3 || g.st === 6) && g.mood !== 1) this.stack(Array(g.n).fill(g.it), x, y, -1, 0.72)
+    const pulse = this.market.s.motion ? 0 : Math.sin(this.seconds * 4 + g.id)
+    const bubble = (k: string) => {
+      this.icon('bubble', x + 24, y - 118 + pulse * 2, 0.78, y + 2)
+      this.icon(k, x + 24, y - 122 + pulse * 2, 0.5, y + 3)
+    }
+    if (g.mood === 1) bubble(g.w > 40 ? 'bang' : 'dots')
+    else if (g.st === 1) bubble(g.want >= 0 ? '' + g.want : 'ask')
+    else if (g.st === 0 && g.want >= 0 && g.id % 3 === 0) bubble('' + g.want)
+    if (g.st === 6 && g.mood !== 1 && g.it >= 0) this.icon('bag', x - 22, y - 26, 0.55, y + 2)
+    else if (g.mood === 2 && g.w < 2.2) bubble('heart')
+    else if (g.tip && g.st <= 3) this.icon(g.tip === 1 ? 'crowd' : 'coin', x + 26, y - 112 + pulse * 2, 0.5, y + 3)
+  }
+  // Every plant slot of a walkable field: grown ones sway, regrown ones pop up, cut ones leave a stub.
+  private field(p: Station, mask: number) {
+    const s = this.market.s,
+      last = this.masks.get(p.id) ?? mask
+    this.masks.set(p.id, mask)
+    const key = 'plant' + p.item
+    for (let i = 0; i < SLOTS; i++) {
+      const bit = 2 ** i,
+        on = Math.floor(mask / bit) % 2 === 1,
+        was = Math.floor(last / bit) % 2 === 1
+      const sp = slotPos(p, i),
+        sx = sp.x * X,
+        sy = sp.y * Y + 14
+      if (on && !was) this.grown.set(p.id + ':' + i, this.seconds)
+      if (!on) {
+        this.icon('stub', sx, sy - 6, 0.5, sy + 4)
+        continue
+      }
+      const born = this.grown.get(p.id + ':' + i)
+      let k = 1
+      if (born !== undefined) {
+        const a = this.seconds - born
+        k = a < 0.35 ? 0.2 + 1.2 * Math.sin((a / 0.35) * Math.PI * 0.6) : 1
+        if (a > 1) this.grown.delete(p.id + ':' + i)
+      }
+      const sway = s.motion || !s.fx ? 0 : Math.sin(this.seconds * 2.2 + i * 0.9) * 0.06
+      this.icon(key, sx, sy - 18 * k, 0.72 * k, sy + 6).setRotation(sway)
+    }
+  }
+  // The delivery boat comes in from the right, waits at the pier, then leaves to the left.
+  private boat(r: number) {
+    const s = this.market.s
+    if (!s.open.includes('r1')) return
+    const period = boatPeriod(s.boat.lv),
+      left = s.boat.t,
+      reg = regions[r]
+    const px = (reg.pier + 1.4) * X,
+      py = 16.45 * Y
+    let bx = -1
+    if (left <= 3) bx = px + 150 + (left / 3) * 900
+    else if (left > period - 2.5) bx = px + 150
+    else if (left > period - 6) bx = px + 150 - ((period - 2.5 - left) / 3.5) * 900
+    if (bx < 0) return
+    const bob = s.motion ? 0 : Math.sin(this.seconds * 2.6) * 4
+    this.image('ferry' + (r === 0 ? 'T' : ''), bx, py + bob, 240, 120, 760, () => ferryBoat(r === 0)).setAlpha(1)
+    this.stack(s.boat.cargo.slice(0, 12).map((c) => c.g), bx + 6, py - 30 + bob, -1, 0.7, 761)
+    for (let i = 0; i < 4; i++) this.icon('ripple', bx - 110 + i * 70, py + 34 + (i % 2) * 10, 0.7, 759).setAlpha(0.5)
+  }
+  private ambient(r: number, half: number) {
+    const s = this.market.s
+    if (s.motion) return
+    const left = this.cx - half,
+      top = this.cy - this.scale.height / (2 * this.zoom),
+      w = half * 2,
+      h = this.scale.height / this.zoom
+    const sec = this.seconds
+    if (r === 0 || r === 3 || r === 1) {
+      for (let i = 0; i < 20; i++) {
+        const a = (i * 527 + sec * 8) % 2120,
+          x = left + ((a + i * 97) % w)
+        this.icon('spark', x, i % 2 ? 689 + (i % 5) * 15 : 49 - (i % 4) * 12, 0.45 + 0.28 * Math.sin(sec * 2 + i), 0)
+      }
+    }
+    if (r === 0 || r === 2) {
+      for (let i = 0; i < 12; i++) {
+        const life = (sec * 0.11 + i * 0.37) % 1
+        const x = left + ((i * 211 + sec * 28 + Math.sin(sec * 1.3 + i) * 30) % w),
+          y = top + life * h
+        this.icon(r === 0 ? 'pink' : 'petal', x, y, 0.5, 960).setRotation(sec * 2 + i).setAlpha(0.85)
+      }
+    }
+    if (r === 1) {
+      for (let i = 0; i < 5; i++) {
+        const x = left + ((sec * 55 + i * 410) % (w + 200)) - 100,
+          y = 30 + i * 18 + Math.sin(sec * 1.7 + i) * 10
+        this.icon('bird', x, y, 0.7 + (i % 2) * 0.2, 960).setRotation(Math.sin(sec * 9 + i) * 0.25)
+      }
+    }
+    if (r === 2) {
+      for (let i = 0; i < 7; i++) {
+        const life = (sec * 0.35 + i * 0.29) % 1
+        this.icon('ripple', left + ((i * 331) % w), 690 + (i % 4) * 18, 0.4 + life * 1.1, 0).setAlpha(0.7 * (1 - life))
+      }
+    }
+    if (r === 3) {
+      const g = P['t.griddle']
+      if (this.market.sta(g.id).p > 0) for (let j = 0; j < 3; j++) this.icon('steam', g.x * X - 30 + j * 30, g.y * Y - 110 - ((sec * 28 + j * 20) % 46), 0.55, 820).setAlpha(0.45)
+    }
+    if (r === 5) {
+      const net = P['f.net'],
+        st = this.market.sta(net.id)
+      const until = net.tide - st.p
+      // Two boats sail in from the right during the last seconds before the tide, then drift off.
+      let k = -1
+      if (until < 5) k = 1 - until / 5
+      else if (st.p < 4) k = 1 + st.p / 4
+      if (k >= 0)
+        for (let i = 0; i < 2; i++) {
+          const bx = net.x * X + 700 - k * 560 + i * 150,
+            by = -120 + i * 70 + Math.sin(sec * 2 + i) * 5
+          this.image('sail', bx, by, 96, 88, 1, () => sailboat(1)).setAlpha(k > 1.6 ? (2 - k) / 0.4 : 1)
+        }
+      for (let i = 0; i < 6; i++) {
+        const x = left + ((sec * 70 + i * 390) % (w + 200)) - 100,
+          y = 24 + i * 12 + Math.sin(sec * 1.5 + i) * 8
+        this.icon('bird', x, y, 0.6 + (i % 2) * 0.2, 960).setRotation(Math.sin(sec * 8 + i) * 0.25)
+      }
+    }
+    if (r === 6) {
+      const wf = windFactor(s)
+      for (let i = 0; i < 14; i++) {
+        const x = left + ((i * 211 + sec * 90 * wf) % w),
+          y = top + 60 + ((i * 131) % (h - 100)) + Math.sin(sec * 2 + i) * 12
+        this.icon('petal', x, y, 0.35, 960).setRotation(sec * 3 + i).setAlpha(0.5)
+      }
+    }
+    if (r === 7) {
+      for (let i = 0; i < 6; i++) {
+        const x = left + ((i * 331 + sec * 12) % (w + 300)) - 150,
+          y = top + 40 + (i % 3) * 120
+        this.icon('ring', x, y, 3 + (i % 2), 0).setAlpha(0.12)
+      }
+    }
+    if (r === 4) {
+      for (let i = 0; i < 18; i++) {
+        const x = left + ((i * 173 + Math.sin(sec * 0.6 + i) * 60 + sec * 9) % w),
+          y = top + 80 + ((i * 97) % (h - 120)) + Math.sin(sec * 1.1 + i * 2) * 25
+        this.icon('fly', x, y, 0.45 + 0.3 * Math.sin(sec * 3 + i), 960).setAlpha(0.6 + 0.4 * Math.sin(sec * 2.5 + i))
+      }
+    }
+  }
+  private sailing(dt: number, W: number, H: number) {
+    const v = this.voyage!
+    v.t += dt / 2.4
+    const cam = this.cameras.main
+    const fade = clamp(Math.min(v.t / 0.12, (1 - v.t) / 0.12), 0, 1)
+    const x = this.cx,
+      y = this.cy,
+      w = W / this.zoom + 20,
+      h = H / this.zoom + 20
+    const to = regions[v.to]
+    this.image('sea' + v.to, x, y, w, h, 1000, () => {
+      const a = document.createElement('canvas')
+      a.width = a.height = 8
+      const g = a.getContext('2d')!
+      g.fillStyle = palettes[v.to].water
+      g.fillRect(0, 0, 8, 8)
+      return a
+    }).setAlpha(fade)
+    for (let i = 0; i < 16; i++) {
+      const px = x - w / 2 + ((i * 173 + this.seconds * 40) % w),
+        py = y - h / 2 + ((i * 97) % h)
+      this.icon('ripple', px, py, 0.8 + (i % 3) * 0.3, 1001).setAlpha(fade * 0.6)
+    }
+    const bx = x - w / 2 + 100 + (w - 200) * clamp((v.t - 0.1) / 0.8, 0, 1),
+      by = y + 40 + Math.sin(this.seconds * 3) * 6
+    this.image('boatbig', bx, by, 300, 150, 1002, () => ferryBoat()).setAlpha(fade)
+    this.actor(0, bx + 4, by - 44, false, 0.95).setDepth(1003).setAlpha(fade)
+    this.stack(this.market.s.bag, bx + 4, by - 44, -1, 0.95, 1003)
+    this.text(t('ui.sailing', { name: t(to.key) }), x, y - h / 2 + 120, true, -1, 1004).setAlpha(fade)
+    for (let i = 0; i < 6; i++) this.icon('pink', bx - 60 - i * 30 + Math.sin(this.seconds * 2 + i) * 8, by + 20 + i * 4, 0.45, 1002).setAlpha(fade * 0.8)
+    if (v.t >= 0.5 && !v.done) {
+      v.done = true
+      this.onMid(v.to)
+      this.first = true
+    }
+    if (v.t >= 1) this.voyage = null
+    void cam
+  }
+  draw(dt: number) {
+    this.dt = dt
+    const m = this.market,
+      s = m.s,
+      v = s.player,
+      a = this.lastPlayer,
+      r = s.region,
+      reg = regions[r]
+    const u =
+      a && distance(v, a) < 0.35 ? { x: a.x + (v.x - a.x) * this.blend, y: a.y + (v.y - a.y) * this.blend } : v
+    const cam = this.cameras.main,
+      W = this.scale.width,
+      H = this.scale.height
+    this.next = 0
+    const zoom = Math.min(W / 1110, H / 660)
+    const half = W / zoom / 2
+    const worldW = reg.w * X
+    const leftEdge = Math.min(half - 40, half + 8)
+    // Camera: a dead zone around the centre so small steps do not move the view, then an eased follow.
+    const follow = this.focus && this.seconds < this.focus.until ? this.focus : u
+    if (this.focus && this.seconds >= this.focus.until) this.focus = null
+    const dest = clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
+    const vertical = H / zoom / 2
+    const high = Math.min(389, vertical - 37)
+    const low = Math.max(high, HEIGHT * Y - vertical)
+    const destY = high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
+    if (this.first || s.motion) {
+      this.cx = dest
+      this.cy = destY
+    } else {
+      const ease = 1 - Math.exp(-dt * 5),
+        deadX = 70,
+        deadY = 30
+      const dx = dest - this.cx,
+        dy = destY - this.cy
+      if (Math.abs(dx) > deadX) this.cx += (dx - Math.sign(dx) * deadX) * ease
+      if (Math.abs(dy) > deadY) this.cy += (dy - Math.sign(dy) * deadY) * ease
+    }
+    this.first = false
+    this.zoom = zoom
+    if (this.shakeT > 0 && s.shake) {
+      this.shakeT -= dt
+      const k = this.shakeT / 0.22
+      cam.setZoom(zoom).centerOn(this.cx + (Math.random() - 0.5) * 2 * this.shakeAmp * k, this.cy + (Math.random() - 0.5) * 2 * this.shakeAmp * k)
+    } else cam.setZoom(zoom).centerOn(this.cx, this.cy)
+    if (this.lastRegion !== r) {
+      if (this.lastRegion >= 0) {
+        for (let i = 0; i < this.chunkCount; i++) this.textures.remove('field' + this.lastRegion + '_' + i)
+      }
+      this.lastRegion = r
+      this.chunkCount = 0
+      this.lastVisible = null
+      this.born.clear()
+      cam.setBackgroundColor(palettes[r].sky)
+      this.routeKey = ''
+    }
+    // Terrain in chunks so only the part near the camera is drawn.
+    const fullW = worldW + 600,
+      fullH = HEIGHT * Y + 600
+    if (!this.chunkCount) {
+      const big = terrain(r)
+      this.chunkCount = Math.ceil(fullW / CHUNK)
+      for (let i = 0; i < this.chunkCount; i++) {
+        const cw = Math.min(CHUNK, fullW - i * CHUNK)
+        const piece = document.createElement('canvas')
+        piece.width = cw
+        piece.height = fullH
+        piece.getContext('2d')!.drawImage(big, i * CHUNK, 0, cw, fullH, 0, 0, cw, fullH)
+        this.textures.addCanvas('field' + r + '_' + i, piece)
+      }
+    }
+    for (let i = 0; i < this.chunkCount; i++) {
+      const cw = Math.min(CHUNK, fullW - i * CHUNK),
+        x0 = -300 + i * CHUNK + cw / 2
+      if (Math.abs(x0 - this.cx) < half + cw / 2 + 10) this.image('field' + r + '_' + i, x0, -300 + fullH / 2, cw, fullH, -5)
+    }
+    // Newly appeared stations bounce.
+    const vis = m.visible(r)
+    if (vis !== this.lastVisible) {
+      if (this.lastVisible) for (const p of vis) if (!this.lastVisible.includes(p)) this.born.set(p.id, this.seconds)
+      this.lastVisible = vis
+    }
+    this.belts(r)
+    const focus = guide(m).id
+    const range = half + 150
+    for (const p of vis) if (Math.abs(p.x * X - this.cx) < range) this.pad(p, focus, half)
+    const f = P[focus]
+    if (f && f.r === r && m.target !== focus && s.walked) {
+      const key = [focus, r, Math.round(u.x * 2), Math.round(u.y * 2)].join(',')
+      if (key !== this.routeKey) {
+        this.routeKey = key
+        this.trail = path(u, f, m.solids(r), reg.w)
+      }
+      let from = u,
+        step = 1.05
+      for (const point of this.trail) {
+        const d = distance(from, point)
+        for (; step < d; step += 0.65) {
+          const l = step / d,
+            x1 = from.x + (point.x - from.x) * l,
+            y1 = from.y + (point.y - from.y) * l
+          if (distance({ x: x1, y: y1 }, f) > 0.75 && Math.abs(x1 * X - this.cx) < range) this.icon('petal', x1 * X, y1 * Y, 0.78, 2).setAlpha(0.85)
+        }
+        from = point
+        step -= d
+      }
+      // Off-screen goal: an arrow at the edge of the view.
+      const gx = f.x * X
+      if (Math.abs(gx - this.cx) > half - 60) {
+        const side = gx > this.cx ? 1 : -1
+        const ax = this.cx + side * (half - 70) + (s.motion ? 0 : Math.sin(this.seconds * 6) * 8)
+        this.icon('arrow', ax, u.y * Y - 30, 1.1, 985).setFlipX(side < 0)
+      }
+    }
+    this.drawn = 0
+    for (const g of s.guests) {
+      if (g.r !== r || Math.abs(g.x * X - this.cx) > range) continue
+      this.guest(g)
+      this.drawn++
+    }
+    for (const j of jobs) {
+      const h = s.hands[j.id]
+      if (j.r !== r || !s.hired[j.id] || !h || Math.abs(h.x * X - this.cx) > range) continue
+      const x = h.x * X,
+        y = h.y * Y - 2
+      this.actor(j.look, x, y, h.ph === 1 || h.ph === 2 || (h.ph === 4 && distance(h, front(P[h.task])) > 0.3), 0.84, false, j.look).setFlipX(h.ph === 2 && P[h.to] && P[h.to].x < h.x)
+      if (h.qty) this.stack(Array(h.qty).fill(h.cargo), x, y, -1, 0.74)
+      // Job badge above the head, and the name when the option is on or the helper is being located.
+      const bob = s.motion ? 0 : Math.sin(this.seconds * 3 + j.look) * 2
+      const located = this.focus?.id === j.id
+      this.icon('job-' + j.type, x - 2, y - 118 + bob, 0.5, y + 3)
+      if (s.labels || located) this.text(t(j.who), x, y - 142 + bob, located, -1, y + 4)
+      if (located) this.image('glow', x, y + 3, 120, 76, 1)
+      if (h.ph === 4 || h.ph === 3) {
+        const p = P[h.ph === 4 ? h.task : h.to]
+        if (p && distance(h, front(p)) < 0.3 && !s.motion) this.icon('spark', x + 20, y - 90 - ((this.seconds * 40) % 20), 0.5, y + 2)
+      }
+    }
+    const x = u.x * X,
+      y = u.y * Y
+    const moving = Math.abs(m.vel.x) + Math.abs(m.vel.y) > 1.5
+    if (m.cuts) this.squash = Math.min(0.22, this.squash + 0.08)
+    this.squash = Math.max(0, this.squash - dt * 1.1)
+    const body = this.actor(0, x, y, !!(m.axis.x || m.axis.y), 1.12).setFlipX(m.axis.x < 0)
+    if (this.squash > 0 && !s.motion) body.setDisplaySize(104 * 1.12 * (1 + this.squash), 120 * 1.12 * (1 - this.squash * 0.8))
+    const side = m.axis.x < 0 ? 1 : -1
+    this.stack(s.bag, x, y, side, 1)
+    // The harvest tool in hand swings while cutting.
+    const cutting = m.cuts > 0 || m.streak > 0
+    this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
+    const tool = s.up[2] || 0
+    this.icon('tool' + tool, x - side * 26, y - 24 + Math.sin(this.swing) * 3, 0.85 + tool * 0.08, y + 2)
+      .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
+      .setFlipX(m.axis.x < 0)
+    if (moving && s.fx && !s.motion && this.seconds - this.dustAt > 0.1) {
+      this.dustAt = this.seconds
+      this.fx.push({ kind: 'dust', pos: { x: u.x + (Math.random() - 0.5) * 0.3, y: u.y + 0.1 }, g: -1, start: this.seconds, r })
+    }
+    if (!this.voyage) {
+      this.ambient(r, half)
+      this.boat(r)
+    }
+    for (const d of s.drops) if (d.r === r && Math.abs(d.x * X - this.cx) < range) this.icon('coin', d.x * X, d.y * Y - 9 - Math.abs(Math.sin(d.age * 4)) * 8, 1.3, 820)
+    this.fx = this.fx.filter((a) => this.seconds - a.start < 1.3)
+    if (this.fx.length > 400) this.fx.splice(0, this.fx.length - 400)
+    const lv = s.motion ? 0 : s.fx,
+      many = lv === 2 ? 2 : 1
+    for (const a of this.fx) {
+      if (a.r !== r) continue
+      const age = this.seconds - a.start,
+        rr = age / 0.72,
+        X0 = a.pos.x * X,
+        Y0 = a.pos.y * Y
+      if (a.kind === 'shake') {
+        if (lv && age < 0.05 && s.shake) {
+          this.shakeT = 0.22
+          this.shakeAmp = Math.min(3, 1.5 + a.g * 0.06)
+        }
+        continue
+      }
+      if (rr > 1) continue
+      if (a.kind === 'cut') {
+        // The plant bends and snaps, pieces and petals fly, the item arcs onto the stack.
+        if (lv && rr < 0.5) {
+          const k = rr / 0.5
+          for (let j = 0; j < 2 * many; j++) {
+            const h = -1.2 + j * 1.1
+            this.icon(j % 2 ? 'petal' : 'piece', X0 + Math.cos(h) * k * 46, Y0 - 10 - Math.sin(h + 1) * k * 40 + k * k * 30, 0.5 * (1 - k * 0.5), 940).setRotation(k * 6 + j)
+          }
+        }
+        if (rr < 0.45) {
+          const k = rr / 0.45
+          this.icon('' + a.g, X0 + (x - X0) * k, Y0 - 20 + (y - 50 - (Y0 - 20)) * k - Math.sin(k * Math.PI) * 60, 0.9, 945)
+        }
+        continue
+      }
+      if (a.kind === 'dust') {
+        if (lv && rr < 0.5) this.icon('dust', X0, Y0 - 4 - rr * 10, 0.4 + rr * 0.9, 1).setAlpha(0.6 * (1 - rr * 2))
+        continue
+      }
+      if (a.kind === 'streak') {
+        this.text(t('msg.streak', { n: m.streak || '', c: a.g }), X0, Y0 - 120 - rr * 30, true, -1, 955).setAlpha(1 - rr)
+        if (lv) for (let j = 0; j < 8 * many; j++) this.icon('spark', X0 + Math.cos(j) * rr * 120, Y0 - 60 + Math.sin(j) * rr * 80, 1 - rr, 940)
+        continue
+      }
+      if (a.kind === 'arrive') {
+        if (rr < 1) this.icon('point', X0, Y0 - 110 - rr * 20, 0.8, 946).setAlpha(1 - rr)
+        continue
+      }
+      if (a.kind === 'tide') {
+        // The catch pours onto the dock in a stream.
+        if (lv) for (let j = 0; j < 10 * many; j++) {
+          const k = clamp((age - j * 0.06) / 0.5, 0, 1)
+          if (k <= 0 || k >= 1) continue
+          this.icon('' + a.g, X0 + 60 - j * 11 + k * 30, Y0 - 150 + k * k * 120, 0.7, 945).setRotation(k * 4 + j)
+        }
+        continue
+      }
+      if (a.kind === 'cash' || a.kind === 'tip' || a.kind === 'gold') {
+        if (rr < 0.4 && lv) this.icon('coin', X0 + (x - X0) * (rr / 0.4), Y0 - 20 + (y - 60 - Y0) * (rr / 0.4) - Math.sin((rr / 0.4) * Math.PI) * 40, 0.9, 946)
+        this.text(t('hud.gain', { n: a.g }), X0, Y0 - 70 - rr * 42, true, -1, 950).setAlpha(1 - rr * rr)
+      }
+      else if (lv && a.kind === 'pick' && rr < 0.34) this.icon('' + a.g, X0 + (x - X0) * rr * 3, Y0 - 42 + (y - 50 - (Y0 - 42)) * rr * 3 - Math.sin(rr * 9) * 40, 1, 941)
+      else if (lv && a.kind === 'put' && rr < 0.3) this.icon('' + a.g, x + (X0 - x) * (rr / 0.3), y - 50 + (Y0 - 40 - (y - 50)) * (rr / 0.3) - Math.sin((rr / 0.3) * Math.PI) * 36, 0.9, 941)
+      else if (!s.motion && a.kind === 'pay' && rr < 0.5) {
+        const p = m.place
+        if (p) this.icon('coin', X0 + (p.x * X - X0) * rr * 2, Y0 - 50 - Math.sin(rr * 6) * 30, 0.8, 941)
+      } else if (!s.motion && (a.kind === 'unlock' || a.kind === 'hire' || a.kind === 'firsthire' || a.kind === 'build' || a.kind === 'firstmachine' || a.kind === 'auto' || a.kind === 'region' || a.kind === 'ready' || a.kind === 'rush')) {
+        const big = a.kind !== 'ready' && a.kind !== 'unlock'
+        for (let j = 0; j < (big ? 12 : 5); j++) {
+          const h = (j * 6.283) / (big ? 12 : 5)
+          this.icon(a.kind === 'ready' ? 'spark' : j % 2 ? 'petal' : 'pink', X0 + Math.cos(h) * rr * (big ? 140 : 78), Y0 - 49 + Math.sin(h) * rr * (big ? 110 : 58) - rr * 30, (1 - rr) * (big ? 1.3 : 1), 940)
+        }
+      } else if (a.kind === 'sad' && !s.motion) this.icon('bang', X0, Y0 - 100 - rr * 20, 0.8, 941).setAlpha(1 - rr)
+    }
+    // Banners (celebrations) pinned near the top of the view.
+    this.banners = this.banners.filter((bn) => this.seconds - bn.start < 3)
+    const bn = this.banners[0]
+    if (bn) {
+      const age = this.seconds - bn.start,
+        k = clamp(Math.min(age / 0.25, (3 - age) / 0.4), 0, 1)
+      const q = this.image('banner' + bn.text, this.cx, this.cy - H / (2 * zoom) + 150 - (1 - k) * 30, 1, 1, 990, () => banner(bn.text))
+      q.setDisplaySize(q.frame.width / 1.6, 90).setAlpha(k)
+    }
+    if (this.voyage) this.sailing(dt, W, H)
+    for (let j = this.next; j < this.pool.length; j++) this.pool[j].setVisible(false)
+  }
+  update(_: number, dt: number) {
+    if (!this.ready) return
+    const d = Math.min(0.125, dt / 1000)
+    if (this.run(d, this.game.loop.actualFps)) this.seconds += d
+    else if (this.voyage) this.seconds += d
+    this.draw(d)
+  }
+}
+void price
+void queueSpot
+void helperCarry

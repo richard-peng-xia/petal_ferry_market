@@ -1,0 +1,21 @@
+# Netlify continuous deployment: build from source on every push.
+# Link this repository to your EXISTING site (Site settings → Build & deploy → Link repository)
+# so the URL, and therefore the save stored in the browser, stays the same.
+[build]
+  command = "npm ci && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NPM_FLAGS = "--no-audit --no-fund"
+
+# version.json is polled by the game to offer the "新版本可用" reload; never cache it.
+[[headers]]
+  for = "/version.json"
+  [headers.values]
+    Cache-Control = "no-store"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"

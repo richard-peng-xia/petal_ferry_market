@@ -1,0 +1,556 @@
+ID,English,Simplified Chinese
+app.title,Petal Ferry Market,花渡小集
+hero,Xiaoman,小满
+hud.cash,Cash,零钱
+hud.bag,Stack,背篓
+hud.count,{used}/{max},{used}/{max}
+hud.gain,+{n},+{n}
+hud.short,{n} ten-thousands,{n}万
+hud.big,{n} hundred-millions,{n}亿
+hud.rush,Rush hour! {n}s,客流高峰！{n}秒
+hud.rep,Reputation {n},口碑{n}
+nav.up,Upgrades,升级
+nav.team,Staff,伙伴
+nav.map,World map,地图
+nav.settings,Settings,设置
+act.close,Close,关闭
+act.back,Back,返回
+act.cancel,Cancel,取消
+act.find,Show the way,带我去
+act.sail,Set sail,出发
+act.visit,Sail to {name},坐船去{name}
+act.preview,Take a look,去看看
+act.buy,Buy,购买
+act.hire,Hire,雇用
+act.upgrade,Upgrade,升级
+map.1,Reed Landing,芦苇渡
+map.2,Herb Hillside,药草坡
+map.3,Lakeside Inn,湖畔客栈
+map.4,Riverside Town,河畔镇
+map.5,Lantern Night Market,花灯夜市
+map.desc1,"Flowers, duck eggs, berries and a small market.",花田、鸭蛋、莓果和小小的集市。
+map.desc2,"Herb beds, a drying rack and an apothecary.",药草田、晒药架和一间小药铺。
+map.desc3,"Guest rooms, laundry, a café and a hot spring.",客房、洗衣房、小咖啡和温泉池。
+map.desc4,"A burger kitchen, tables and a market street.",汉堡厨房、餐桌和热闹的市集街。
+map.desc5,"Lantern making and sugar art under the night sky.",夜空下的花灯作坊和糖画摊。
+map.here,You’re here,你在这里
+map.locked,Locked,未开放
+map.open,Open,已开放
+map.next,Next: {name},下一站：{name}
+map.goal,Goal: {name} {n}/{max},目标：{name}　{n}/{max}
+map.fee,Then pay {n} at the dock.,达成后在渡口支付{n}。
+map.ready,Goal reached! Pay {n} at the dock.,目标达成！去渡口支付{n}吧。
+map.stay,You are already here.,你已经在这里啦。
+goal.sold,Items sold here,本地售出商品
+goal.checkins,Guests checked in,入住客人
+goal.served,Burgers served,卖出汉堡
+z1,Duck Yard,鸭舍
+z2,Berry Hedge,莓果园
+z4,Mill Bakery,水磨面包房
+z7,Bee Garden,蜜蜂花园
+z8,Chrysanthemum Bed,菊花田
+z10,Osmanthus Grove,桂花林
+z11,Lakeside Café,湖畔小咖啡
+z12,Hot Spring,温泉池
+z13,Sugar Art Stall,糖画摊
+plot.buy,Open for {n},花{n}解锁
+plot.need,You still need {n}.,还差{n}呢。
+plot.done,{name} is open!,{name}解锁啦！
+plot.next,"Next, {name}",下一步，{name}
+plot.stand,Stand on the sign to pay.,站到木牌上就会自动付钱。
+r.flower,Daisy,小雏菊
+r.egg,Duck egg,鸭蛋
+r.berry,Strawberry,草莓
+r.lotus,Lotus root,莲藕
+r.flour,Flour,面粉
+r.honey,Honeycomb,蜂巢蜜
+r.mint,Mint,薄荷
+r.mum,Chrysanthemum,菊花
+r.osm,Osmanthus,桂花
+r.water,Bucket of water,一桶水
+r.paper,Toilet paper,卫生纸
+r.cpaper,Colored paper,彩纸
+r.candle,Candle,蜡烛
+r.sugar,Sugar,麦芽糖
+p.bouquet,Daisy bouquet,雏菊花束
+p.eggs,Egg carton,盒装鸭蛋
+p.jam,Strawberry jam,草莓酱
+p.crisp,Lotus chips,脆藕片
+p.roll,Soft roll,小圆面包
+p.patty,Grilled lotus patty,香煎藕饼
+p.burger,Lotus burger,藕饼汉堡
+p.honey,Honey jar,瓶装蜂蜜
+p.dried,Dried mint,干薄荷
+p.tea,Herbal tea,草本茶
+p.balm,Osmanthus balm,桂花香膏
+p.towel,Clean towel,干净毛巾
+p.lantern,Flower lantern,花灯
+p.sugar,Sugar painting,糖画
+info.needs,Needs {item} × {n},需要{item}×{n}
+info.time,{n} seconds,{n}秒
+info.stock,In stock {n}/{max},库存{n}/{max}
+info.price,Sells for {n},售价{n}
+info.ship,Sells for {n} elsewhere,外地售价{n}
+info.water,Water {n}%,水分{n}%
+info.buy,Cost {n}. You have {cash}.,需要{n}，你有{cash}。
+info.pace,{n} tiles per second,每秒{n}格
+info.bag,Carries {n} items,可背{n}件
+info.rooms,Rooms {n},客房{n}间
+info.lv,Lv.{n},{n}级
+info.paid,Paid {n}/{max},已付{n}/{max}
+s.bed,Flower bed,花田
+s.nest,Duck nest,鸭窝
+s.bush,Berry bush,草莓丛
+s.dock,Lotus pond,采藕台
+s.mill,Flour mill,磨坊
+s.hive,Hive,蜂箱
+s.wrap,Wrapping bench,包花台
+s.pack,Packing bench,装盒台
+s.pot,Jam pot,果酱锅
+s.chip,Chip fryer,炸锅
+s.oven,Bread oven,面包炉
+s.grill,Griddle,煎台
+s.build,Assembly bench,汉堡台
+s.jar,Bottling bench,装瓶台
+s.shelf,Shelf,货架
+s.till,Register,收银台
+s.pass,Serving counter,出餐台
+s.table,Dining table,餐桌
+s.crate,Shipping crate,发货箱
+s.mintbed,Mint bed,薄荷田
+s.mumbed,Chrysanthemum bed,菊花田
+s.osmbed,Osmanthus grove,桂花林
+s.well,Well,水井
+s.rack,Drying rack,晒药架
+s.brew,Teapot,茶壶
+s.stove,Balm stove,熬膏炉
+s.apoth,Apothecary counter,药铺柜台
+s.desk,Reception,前台
+s.room,Guest room,客房
+s.bath,Bathroom,公共洗手间
+s.laundry,Laundry,洗衣房
+s.paper,Supply shelf,备品架
+s.cafe,Café counter,咖啡柜台
+s.spring,Hot spring,温泉池
+s.street,Market street stall,市集街摊位
+s.cpaper,Paper stand,彩纸架
+s.candle,Candle stand,蜡烛架
+s.sugar,Sugar pot,糖锅
+s.tang,Sugar art board,糖画板
+s.lamp,Lantern workshop,花灯作坊
+s.nightstall,Night stall,夜市摊
+ui.hirepad,Hire,招工牌
+ui.buildpad,Build,建造位
+ui.gate,Ferry dock,渡口
+ui.dock,Ferry dock,渡口
+ui.room,New room,新客房
+ui.hire,Hire {name} · {job},雇用{name}·{job}
+ui.build,Build {name},建造{name}
+ui.deco,Decorate: {name},装饰：{name}
+ui.repair,Repair the dock to {name},修好渡口，前往{name}
+ui.gatewait,Reach the goal first: {name} {n}/{max},先达成目标：{name}　{n}/{max}
+deco.pots,Flower pots,花盆
+deco.bench,Bench,长椅
+deco.lantern,Lantern post,灯柱
+deco.birdbath,Bird bath,小鸟水盆
+deco.flags,Bunting,彩旗
+deco.fountain,Fountain,小喷泉
+deco.lanterntree,Lantern tree,花灯树
+job.cash,Cashier,收银员
+job.pick,Flower picker,采花工
+job.stock,Stocker,补货员
+job.egg,Egg collector,捡蛋工
+job.berry,Berry picker,采莓工
+job.bee,Beekeeper,养蜂人
+job.water,Waterer,浇水工
+job.herb,Herbalist,药草师
+job.apoth,Apothecary clerk,药铺店员
+job.recep,Receptionist,前台
+job.house,Housekeeper,客房管家
+job.wash,Laundry worker,洗衣工
+job.paper,Supplies runner,补纸员
+job.cafe,Café clerk,咖啡店员
+job.fry,Chip fryer,炸藕片师傅
+job.cook,Cook,厨师
+job.serve,Server,服务员
+job.clean,Table cleaner,保洁员
+job.lamp,Lantern maker,扎灯匠
+job.sugar,Sugar artist,糖画师
+npc.cash,A-Li,阿梨
+npc.pick,Dazhu,大竹
+npc.stock,Xingzi,杏子
+npc.egg,Xiaoya,小鸭
+npc.berry,Meizi,莓子
+npc.bee,Fengfeng,蜂蜂
+npc.water,Qingqing,清清
+npc.herb,Bohe,薄荷
+npc.hstock,Juhua,菊花
+npc.hcash,Guizi,桂子
+npc.recep,Yueya,月牙
+npc.house,Lianlian,莲莲
+npc.wash,Paopao,泡泡
+npc.paper,Zhizhi,纸纸
+npc.ccash,Kaka,咖咖
+npc.fry,Ouou,藕藕
+npc.tcash,Hehe,禾禾
+npc.cook,Tuanzi,团子
+npc.serve,Xiaoyu,小雨
+npc.clean,Jingjing,净净
+npc.lamp,Dengdeng,灯灯
+npc.nstock,Yeye,夜夜
+npc.ncash,Xingxing,星星
+npc.sugar,Tangtang,糖糖
+mach.belt,Conveyor belt,传送带
+mach.selfpay,Self-checkout,自助收银机
+mach.ferry,Delivery ferry,送货小船
+mach.sprinkler,Sprinkler,洒水器
+mach.washer,Washing machine,自动洗衣机
+mach.kiosk,Check-in kiosk,自助入住机
+mach.rail,Towel rail,毛巾索道
+mach.boost,Double griddle,双头煎台
+mach.d.belt,Carries items from {from} to {to} on its own.,把{from}的东西自动送到{to}。
+mach.d.selfpay,Customers can pay without anyone at the register.,没人收银时客人也能自己付款。
+mach.d.ferry,Ships products to the shelves of other scenes.,把商品送到其他地方的货架上。
+mach.d.sprinkler,Keeps every herb bed watered.,让所有药草田保持湿润。
+mach.d.washer,Washes towels without a worker.,没人看着也能洗毛巾。
+mach.d.kiosk,Guests can check themselves in.,客人可以自己办理入住。
+mach.d.rail,Sends towels straight to the rooms.,把毛巾直接送进客房。
+mach.d.boost,The griddle cooks twice as fast.,煎台速度翻倍。
+mach.need,Hire {n} helpers first.,先雇用{n}位伙伴。
+mach.lv,Level {n},{n}级
+mach.max,Fully upgraded,已满级
+mach.up,Upgrade for {n},花{n}升级
+up.bag,Stack size,背篓容量
+up.walk,Walking speed,步行速度
+up.hwalk,Walking speed,步行速度
+up.hcarry,Carry capacity,搬运量
+up.hwork,Work speed,干活速度
+up.lvl,Level {n},{n}级
+up.max,Fully upgraded,已满级
+up.buy,Upgrade for {n},花{n}升级
+up.hire,Hire for {n},花{n}雇用
+up.change,{old} → {new},{old} → {new}
+msg.full,Stack full. Drop something off.,背篓满啦，先送一趟吧。
+msg.putback,Your stack was put back before sailing.,出发前把背篓里的东西放回原处了。
+msg.plate,A table needs clearing.,有张桌子该收拾啦。
+msg.room,A room needs cleaning and a fresh towel.,有间客房该打扫、换毛巾啦。
+msg.paper,The bathroom is out of toilet paper!,洗手间没纸啦！
+msg.gold,A generous guest tipped {n}!,大方的客人给了{n}小费！
+msg.rush,Rush hour! Extra customers and a bonus on every sale.,客流高峰！客人更多，每笔生意都有奖励。
+msg.saved,Saved,已保存
+msg.restore,Last good save restored.,已恢复上一次的存档。
+msg.away,The market earned {n} while you were away.,你不在时，集市赚了{n}。
+msg.hired,{name} has joined you!,{name}来帮忙啦！
+msg.built,{name} is ready!,{name}建好啦！
+msg.deco,{name} placed!,摆好了{name}！
+msg.region,{name} is open! Take the ferry.,{name}开放啦！坐船去看看吧。
+msg.auto,{name} runs on its own now!,{name}已经可以自动运转啦！
+msg.clear,That’s better!,收拾好啦！
+msg.migrated,Save updated for the new world. Your cash and helpers came along.,存档已升级到新世界，零钱和伙伴都带过来啦。
+msg.first,First helper hired! Less to carry for you.,第一位伙伴来啦！你能轻松不少。
+msg.machine,Your first machine! Watch it work.,第一台机器！看它自己忙吧。
+t01,Drag anywhere on the ground to walk.,按住空地，往想去的方向拖一拖。
+t02,Walk into the flowers. They stack on your back.,走进花田，小雏菊会堆到背篓里。
+t03,Carry the stack to the wrapping bench.,把这一摞花送到包花台。
+t04,Bouquets are ready. Pick them up.,花束扎好啦，去拿吧。
+t05,Stock the shelf with bouquets.,把花束摆上货架。
+t06,Customers are lining up. Stand by the register.,客人排队啦！到收银台边站一会儿。
+t07,Walk over the coins to pick them up.,走过去，收下零钱吧。
+t08,Stand on the Duck Yard sign to open it.,站到“鸭舍”木牌上就能解锁。
+t09,Stand on the Hire sign to hire a cashier.,站到招工牌上，请一位收银员吧。
+t10,Hire a flower picker so the bench is never empty.,再请一位采花工，包花台就不会空啦。
+t11,Keep selling. The next sign will light up soon.,继续招呼客人，下一块牌子很快就会亮起来。
+t12,Everything here runs by itself. Sail onward!,这里都能自己运转啦，出发去下一站吧！
+h01,Fill a bucket at the well and water a dry bed.,到水井打桶水，浇一浇干掉的药草田。
+h02,Herbs go to the drying rack. Tea needs dried mint and chrysanthemum.,药草先晒干；草本茶需要干薄荷和菊花。
+i01,Guests wait at reception. Stand there to check them in.,客人在前台排队，站过去办理入住。
+i02,After a stay the room is messy. Clean it and bring a towel from the laundry.,客人走后房间乱了，打扫一下，再从洗衣房拿条毛巾。
+i03,Keep the bathroom stocked with paper from the supply shelf.,记得从备品架拿卫生纸补到洗手间。
+b01,Take lotus root to the griddle.,把莲藕送到煎台，煎个藕饼吧。
+b02,Bring a patty and a roll to the assembly bench.,把藕饼和小圆面包送到汉堡台。
+b03,Take burgers to the serving counter and stay to serve.,把汉堡送到出餐台，站一会儿就能出餐。
+n01,Lanterns need colored paper and a candle.,花灯需要彩纸和一支蜡烛。
+goal.hire,Hire {name} ({n}),雇用{name}（{n}）
+goal.open,Open {name} ({n}),解锁{name}（{n}）
+goal.build,Build {name} ({n}),建造{name}（{n}）
+goal.deco,Place {name} ({n}),摆放{name}（{n}）
+goal.gate,Repair the dock ({n}),修好渡口（{n}）
+goal.gatewait,Reach the dock goal: {name} {n}/{max},达成渡口目标：{name}　{n}/{max}
+goal.save,Save up for {name} ({n} more),再攒{n}就能{name}
+opt.music,Music,音乐
+opt.sound,Sound effects,音效
+opt.motion,Reduce motion,减少动态效果
+opt.size,Larger text,大字模式
+opt.left,Controls on left,按钮靠左
+opt.eco,Battery saver,省电模式
+opt.on,On,开
+opt.off,Off,关
+web.load,Getting the market ready…,正在布置集市…
+web.rotate,Turn your iPad sideways to play.,把屏幕横过来，逛逛集市吧。
+web.narrow,Widen the window to play.,把窗口拉宽一点吧。
+web.failed,Couldn’t load the market. Please try again.,集市没能打开，再试一次吧。
+web.other,The market is open in another window.,集市正在另一个窗口里营业。
+web.switch,Continue here,在这里继续
+web.space,Can’t save here. Export a code now.,暂时没法保存，先导出存档码吧。
+web.why,Clearing website data can erase progress.,清除网站数据可能会丢失进度。
+web.copyTip,Keep a copy in Notes.,把存档码复制到备忘录里吧。
+save.menu,Save and backup,存档与备份
+save.out,Export save code,导出存档码
+save.in,Import save code,导入存档码
+save.code,Save code,存档码
+save.copy,Copy code,复制存档码
+save.copied,Code copied.,存档码已复制。
+save.manual,Select all and copy the code.,请全选并复制存档码。
+save.paste,Paste the whole code here.,把完整的存档码粘贴到这里。
+save.check,Check save,检查存档
+save.preview,{place} with {n} cash,{place}，零钱{n}
+save.warn,Replace current progress with this save?,要用这份存档覆盖当前进度吗？
+save.confirm,Replace progress,确认覆盖
+save.ok,Save imported.,存档导入成功。
+save.bad,The code looks incomplete. Copy it again.,存档码好像不完整，再复制一次吧。
+save.new,Update the game before importing.,请先更新游戏，再导入存档。
+save.old,Restore previous save,恢复上一份存档
+save.undo,Restore the progress from before import?,要恢复导入前的进度吗？
+save.done,Backup restored.,备份已恢复。
+save.time,Saved at {time},保存于{time}
+audio.mute,Mute,静音
+audio.unmute,Unmute,打开声音
+ui.debug,Test tools,调试工具
+ui.add,Add 500 coins,增加500零钱
+ui.add5k,Add 5000 coins,增加5000零钱
+ui.fast,5x game speed,游戏速度 ×5
+ui.reset,Reset progress,重置存档
+ui.sure,Erase this market and start over?,确定清空集市进度并重新开始吗？
+ui.erase,Erase progress,确认清空
+ui.fps,Show frame rate,显示帧率
+ui.rate,{n} fps · {g} guests,每秒{n}帧 · {g}位客人
+ui.unlockall,Unlock all scenes and areas,解锁全部场景和区域
+ui.spawn20,Spawn 20 customers here,在这里生成20位客人
+ui.allmach,Give all machines,获得全部机器
+ui.open,Open,已解锁
+ui.empty,Empty for now,暂时是空的
+ui.till,Stand by the register to take payment.,在收银台边站一会儿就能收钱。
+ui.bell,Bring burgers here and stay to serve.,把汉堡送来，再站一会儿就能出餐。
+ui.wipe,Stand by the table to clean it.,站在餐桌旁就能收拾。
+ui.shelf,Bring finished goods here for shoppers.,把做好的商品送来，客人就会来挑选。
+ui.source,Stand here to gather. Items stack on your back.,站到这里就能采集，东西会堆在背上。
+ui.room.info,Guests stay here. Clean it and bring a towel after each stay.,客人住在这里。每位客人走后要打扫并换上毛巾。
+ui.desk.info,Stand here to check guests in.,站在这里帮客人办理入住。
+ui.bath.info,Keep toilet paper stocked or guests get upset.,记得补卫生纸，不然客人会不开心。
+ui.laundry.info,Stand here to wash towels. Take clean ones with you.,站在这里洗毛巾，洗好的可以直接带走。
+ui.spring.info,Guests soak here after their stay. Needs towels.,客人退房后来泡温泉，需要毛巾。
+ui.crate.info,Put goods here. The boat ships them to other scenes every trip.,把商品放进来，小船每班都会送到别的地方。
+ui.well.info,Fill buckets here to water the herb beds.,在这里打水，去浇药草田。
+ui.ready,Ready ×{n},可取×{n}
+ui.eat,Enjoying a meal,用餐中
+ui.stay,Checked in,入住中
+ui.dirty,Needs cleaning,待打扫
+ui.towel,Needs a towel,缺毛巾
+ui.clean,Ready for guests,可入住
+ui.dry,Dry,缺水
+ui.need,Requires {name},先解锁{name}
+ui.active,On duty,已上工
+ui.find,Look for {name},去找{name}吧
+ui.counter,Transactions {n},已成交{n}单
+ui.orders,{n} waiting,{n}位客人在等
+ui.wait,Being made…,制作中…
+ui.tips,Show hints,显示引导
+ui.wash,Rooms and tables cleaned {n},已打扫{n}次
+ui.burgers,Burgers served {n},已卖出{n}份汉堡
+ui.checkins,Guests checked in {n},已接待{n}位客人
+ui.earn,Helpers work on their own. Upgrade them to automate an area.,伙伴会自己找活儿干，升级后能把整片区域交给他们。
+ui.walkto,Walk to the Hire sign to hire.,走到招工牌上就能雇用。
+ui.nohire,No helpers yet. Look for the Hire signs.,还没有伙伴，去找找招工牌吧。
+ui.region,{name},{name}
+ui.stop,Cancel route,取消带路
+ui.coin,Coin symbol,¥
+ui.travel,Where to?,要去哪里？
+ui.sailing,Sailing to {name}…,正在前往{name}…
+ui.queue,{n} in line,排队{n}人
+ui.auto,Automated,已自动化
+ui.busy,Busy,忙碌
+ui.machines,Machines,机器
+ui.helpers,Helpers,伙伴
+ui.player,Xiaoman,小满
+ui.done,Everything is open. Keep the whole river busy!,全部开放啦，让整条河都热闹起来吧！
+ui.away,Away earnings come from helpers and machines.,离线收入来自伙伴和机器。
+ui.hint.dock,Stand on the dock and tap “Set sail”.,站到渡口上，点“出发”。
+opt.version,Version {v} · built {d},版本 {v}（{d}）
+save.last,Last backup: {n} days ago,上次备份：{n}天前
+save.today,Last backup: today,上次备份：今天
+save.never,No backup exported yet,还没有导出过备份
+save.remind,{n} days since your last backup. Export one in Settings.,已经{n}天没有备份了，去设置里导出一份吧。
+save.file,Download backup file,下载备份文件
+save.fileDone,File saved. Keep it in the Files app.,备份文件已下载，请收进“文件”里保管。
+save.fromFile,Import from file,从文件导入
+save.fileBad,That file is not a save.,这个文件不是存档。
+web.update,New version available. Tap to update.,新版本可用，点此更新
+msg.restoreAuto,The main save was damaged. The newest automatic backup was restored.,主存档损坏，已从最近的自动备份恢复。
+msg.offline,Simulated {n} hours away: earned {c}.,模拟离开{n}小时：赚了{c}。
+up.boat,Delivery boat,送货小船
+up.boatd,Every {p} s · carries {n} items,每{p}秒一班 · 每次运{n}件
+ui.nextboat,Next boat in {n} s,下一班 {n}秒
+ui.boatdock,Boat docked,小船到岸
+ui.missing,Out of stock: needs {item} from {place},缺货：需要{place}的{item}
+g.missing,{item} comes by boat from the dock crate at {place}.,{item}要从{place}的送货码头运来
+g.ship,Put {item} in the dock crate; the boat takes it to {place}.,把{item}放进送货码头的箱子，小船会送到{place}
+h03,Dock crate: goods you put in sail to other scenes on every boat.,送货码头：放进箱子的商品，小船每班都会送去别的地方。
+ui.offline1h,Simulate 1 hour away,模拟离开1小时
+msg.boat,The boat docked at {place}.,小船在{place}靠岸了。
+ui.tab.all,All,全部
+ui.tab.me,Me,自己
+ui.tab.staff,Staff,伙伴
+ui.tab.mach,Machines,机器
+ui.tab.scene,All scenes,所有场景
+ui.sortAfford,Affordable first,可买的排前面
+ui.holdTip,Hold a price to buy several levels in a row.,长按价格可以连续升级。
+map.6,Fishing Pier,渔港码头
+map.7,Windmill Bakery Village,风车面包村
+map.8,Tea Terraces,茶山梯田
+map.desc6,Fishing boats bring the catch in with the tide. A grill and a dried-fish yard.,渔船随潮水带回渔获，有烤鱼架和晒鱼场。
+map.desc7,Wheat fields and a windmill that grinds faster on windy days. Bread and jam buns.,麦田和一座风大时转得更快的风车，出产面包和果酱面包。
+map.desc8,Tea terraces with a cable car to the high garden and a tea house.,茶山梯田，缆车直通高坡茶园，还有一间茶馆。
+z14,Drying yard,晒鱼场
+z15,Jam bun kitchen,果酱面包坊
+z16,High tea garden,高坡茶园
+z17,Third table,第三张茶桌
+s.net,Catch basket,渔获筐
+s.fishgrill,Fish grill,烤鱼架
+s.fishdry,Drying racks,晒鱼架
+s.seastall,Seafood stall,海鲜摊
+s.wheat,Wheat field,麦田
+s.windmill,Windmill,风车磨坊
+s.breadoven,Bread oven,面包炉
+s.jambun,Jam bun table,果酱面包台
+s.bakery,Bakery counter,面包铺
+s.tealow,Low terrace,低坡茶园
+s.teahigh,High terrace,高坡茶园
+s.roast,Tea roaster,炒茶锅
+s.blend,Honey tea table,蜜茶台
+s.teahouse,Tea house,茶馆
+s.teastall,Tea stall,茶摊
+r.fish,Fresh fish,鲜鱼
+p.grilled,Grilled fish,烤鱼
+r.wheat,Wheat,麦穗
+p.bread,Bread,面包
+r.tealeaf,Tea leaves,茶青
+p.roasted,Roasted tea,炒茶
+p.driedfish,Dried fish,鱼干
+p.jambun,Jam bun,果酱面包
+p.honeytea,Honey tea,蜜茶
+job.fisher,Fisher,渔夫
+job.griller,Grill cook,烤鱼师傅
+job.farmer,Farmer,麦农
+job.baker,Baker,面包师
+job.teapick,Tea picker,采茶工
+job.roaster,Tea roaster,炒茶师
+job.teaserver,Tea server,茶博士
+npc.fisher,Old Shen,沈伯
+npc.griller,Haitang,海棠
+npc.fcash,Xiao Bei,小贝
+npc.farmer,Mai Mai,麦麦
+npc.baker,Ah Song,阿松
+npc.wcash,Tang Tang,糖糖
+npc.teapick,Lü Zhi,绿枝
+npc.roaster,Lao Chen,老陈
+npc.teaserver,Qing Ye,青叶
+npc.cclean,Xiao Lu,小露
+npc.ccash2,Ming Ming,茗茗
+mach.cable,Cable car,缆车
+mach.d.cable,Carries leaves from {from} down to {to}.,把{from}的茶青吊运到{to}。
+ui.tide,Next tide in {n} s,下一潮 {n}秒
+ui.tideNow,The tide is in!,涨潮啦！
+ui.wind,Wind ×{n},风力 ×{n}
+msg.tide,The fishing boats are back with the catch.,渔船带着渔获回来啦。
+f01,The catch arrives with each tide. Grill it and sell it at the seafood stall.,渔获随每一潮到来，烤好后拿去海鲜摊卖。
+w01,Wheat goes into the windmill. On windy days it grinds much faster.,麦穗送进风车磨坊，风大的时候磨得特别快。
+c01,Pick tea on the terrace and roast it. The tea house serves cups at the tables.,在梯田采茶青，炒好后茶馆会按桌上茶。
+s.land,Landing pile,到货区
+job.clerk,Shipping clerk,发货员
+job.docker,Dock worker,码头搬运工
+npc.clerk0,Ah Fa,阿发
+npc.clerk1,Hua Hua,花花
+npc.clerk2,Xiao An,小安
+npc.clerk3,Da Niu,大牛
+npc.clerk4,Deng Deng,灯灯
+npc.clerk5,Hai Sheng,海生
+npc.clerk6,Mai Dong,麦冬
+npc.clerk7,Qing Shan,青山
+npc.dock0,Shui Sheng,水生
+npc.dock1,Ah Bo,阿波
+npc.dock2,Hu Hu,湖湖
+npc.dock3,Shi Tou,石头
+npc.dock4,Xing Xing,星星
+npc.dock5,Lang Lang,浪浪
+npc.dock6,Feng Zi,风子
+npc.dock7,Yun Er,云儿
+mach.crane,Dock crane,码头吊臂
+mach.d.crane,Unloads arrivals and carries them to the counters by itself.,自动把到货送到需要的柜台。
+ui.land.info,Goods from other scenes land here. Carry them to the counters that need them.,别处运来的货先放在这里，再送到需要的柜台。
+ui.landing,Arrived: {n},到货 {n}
+g.landing,Goods arrived at the dock: take {item} to {place}.,码头到货了，把{item}送到{place}。
+ui.ship.auto,Auto,自动
+ui.ship.off,Do not ship,不发
+ui.ship.n,At most {n} per boat,每班最多{n}件
+ui.ship.how,Tap to change what this crate ships and how much per boat.,点一下可以改这箱子发什么、每班发多少。
+ui.nextload,Next boat will load:,下一班将装运：
+ui.nextloadNone,Nothing to load next boat.,下一班没有货可装。
+ui.cargo,On the boat now:,船上现在有：
+ui.cargoEmpty,The boat is empty.,船上没有货。
+ui.goesto,Goes to {place},送往{place}
+ui.clerkTip,A shipping clerk fills this crate for you; a dock worker carries arrivals to the counters.,发货员会替你装箱，码头搬运工会把到货送到柜台。
+up.tool,Harvest tool,收割工具
+tool.0,Sickle,镰刀
+tool.1,Scythe,大镰刀
+tool.2,Push mower,推式割草机
+tool.3,Harvester,收割机
+info.tool,{name} · cuts {n} tiles around you,{name} · 周围{n}格
+opt.fx,Effects,特效强度
+opt.fx0,Low,低
+opt.fx1,Normal,中
+opt.fx2,High,高
+msg.streak,Streak ×{n}! Bonus {c},连击 ×{n}！奖励{c}
+hud.streak,×{n} streak,连击 ×{n}
+msg.converted,Save converted to the new economy: cash ×{k}.,存档已按新经济换算：零钱 ×{k}。
+opt.pace,Movement speed,移动速度
+opt.pace0,Slow,慢
+opt.pace1,Normal,正常
+opt.pace2,Fast,快
+opt.shake,Camera shake,镜头晃动
+opt.labels,Show staff names,显示伙伴名字
+act.locate,Find,找到
+msg.focus,{name} is in {place}.,{name}在{place}。
+job.type.farm,Farm,农活
+job.type.kitchen,Kitchen,厨房
+job.type.inn,Inn,客栈
+job.type.ship,Shipping,物流
+job.type.shop,Shop,店面
+job.type.craft,Craft,手艺
+s.toast,Jam toast table,果酱吐司台
+p.toast,Jam toast,果酱吐司
+ui.sendto,Ships to: {places},发往：{places}
+ui.via.boat,by boat,小船
+ui.via.belt,by conveyor,传送带
+ui.via.staff,by staff,伙伴搬运
+ui.via.you,carried by you,你来搬
+ui.local,here,本地
+ui.ship.mode.auto,Auto allocate,自动分配
+ui.ship.mode.manual,Manual,手动
+ui.ship.split,{place}: {n} share,{place}：{n}份
+ui.ship.off1,off,关
+ui.wanted,Most wanted at {place} ↑,最想要：{place} ↑
+ui.item.made,Made at: {places},产地：{places}
+ui.item.used,Used by: {places},用途：{places}
+ui.item.sold,Sold at: {places},销售：{places}
+ui.item.demand,Demand now,当前需求
+ui.item.room,{place} · {n} wanted · {price} each,{place} · 还要{n}件 · 单价{price}
+ui.item.none,Nothing needs it right now.,现在没有地方需要它。
+act.detail,Details,详情
+nav.logistics,Logistics,物流总览
+ui.flow.rate,{n}/min,每分钟{n}件
+ui.flow.none,No shipments in the last 5 minutes.,最近5分钟没有发货。
+ui.flow.short,Shortages,缺货
+ui.flow.shortNone,No shortages.,目前没有缺货。
+ui.flow.routes,Routes (last 5 minutes),航线（最近5分钟）
+ui.flow.boat,Boat: {place} in {n}s,小船：{n}秒后到{place}
+msg.arrived,Arrived: {items},到货：{items}

@@ -1,0 +1,264 @@
+# 更新说明
+
+## 1.5.0（2026-12-17）：走得稳、看得清、货有去处、自动部署
+
+给玩家的话：进度照旧保留（存档升到第 6 版，自动迁移）。这次不改价格和数量。
+
+### 走路不晕了
+- 基础步行速度从 4.8 降到 3.5 格/秒（约降 27%），速度升级每级只加 12%，最高 5.6。
+- 起步和停下都更柔和，没有急刹。镜头改为"死区 + 缓动"跟随：小幅走动画面不动，走远了才慢慢跟过来，不再一步一抖。
+- 镜头晃动只在很大的收割（一次 12 株以上）时轻轻抖一下，幅度很小。
+- 设置新增 **移动速度（慢/正常/快）** 和 **镜头晃动（开/关）**。
+- 爽感靠特效、大数量、快加工来保留；伙伴的速度也相应放慢了一些。
+
+### 一眼分清伙伴和客人
+- 伙伴穿统一制服：围裙/马甲颜色按工种——农活绿色（草帽）、厨房白色（厨师帽）、客栈蓝色（头巾）、物流橙色（鸭舌帽）、店面黄色、手艺紫色。
+- 每位伙伴头顶有工种小图标（镰刀、平底锅、扫帚、箱子、钱币、灯笼）。
+- 客人穿浅色便装（绝不用制服色），逛货架时头顶气泡会显示想买的东西，买完提着购物袋离开。
+- "伙伴"面板每个人多了"**找到**"按钮：镜头会移过去并高亮；在别的场景会先坐船过去再定位。
+- 设置新增 **显示伙伴名字**（名字常驻头顶）。
+
+### 货往哪里去，一看就知道
+- 做了一遍全部 38 种产品的盘点（产地、用途、销售、运输），每种产品现在都有去处，见 GDD 的产品表。
+- 走近任何生产台或发货箱，上方会出现"**发往：……**"的牌子，写明去哪里、用什么运（传送带 / 伙伴搬运 / 你来搬 / 小船）。
+- 货架、到货区、发货箱、工作台里的每样货都有"**详情**"：是什么、基础价、产地、用途、哪些场景的哪些柜台在卖（各自单价）、现在还要多少。
+- 地图和发货箱里新增 **物流总览**：所有场景的示意图，航线会动（实线是最近 5 分钟真的在运，虚线是下一班的计划），标出每分钟运多少、哪里缺货、小船下一站去哪。
+- 小船装货开走时船上能看到货物；到岸时该场景会弹"**到货：面包×8**"。
+
+### 货可以发到很多地方了
+- 每种产品都有多个买家：例如草莓酱可以去咖啡柜台、药铺、市集街、夜市摊、海鲜摊、面包铺、茶摊，还能在客栈做成**果酱吐司**（新产品，面包 + 果酱）、在风车村做成果酱面包。鸭蛋、烤鱼、花灯、糖画、鱼干等也都多了去处。
+- 不同场景出价不同（外地货溢价：药草坡 ×1.3、湖畔客栈 ×1.6、河畔镇 ×1.4、花灯夜市 ×1.9、渔港 ×1.5、风车村 ×1.4、茶山 ×1.5），需求还会缓缓起伏（约四分钟一个周期），面板里用"↑"标出现在最想要的地方。
+- 发货箱每样货可以选 **自动分配**（按需求、出价、起伏综合打分，每班按分数比例分给各个目的地，出价高的拿得多，但有空位的柜台都分得到，不让任何柜台断货）或 **手动**（给每个目的地设 1～3 份的比例，或只发一处），仍可限制每班数量或不发。
+- 船上的每件货都带着目的地，到了才卸；没到就留在船上等下一班。
+- 你站在工作台前时，通往发货箱的传送带会先让你拿，不会把刚做好的货抢走。
+
+### 自动部署
+- 源码包里新增 `netlify.toml` 和 `.nvmrc`，并已初始化为 git 仓库。README 里有中文步骤：把源码放到 GitHub、把**现有**的 Netlify 站点连到仓库（网址不变，存档不变）、怎么确认部署成功。
+- 这次我没有你的 GitHub 访问权限，所以没有替你推送。
+
+---
+
+# 更新说明
+
+## 1.4.0（2026-12-17）：爽感大更新——更快、更多、更爽
+
+给玩家的话：进度照旧保留。这次数量和价格都变大了，你的存档会**自动换算**（见下文"存档换算"），不会变穷也不会凭空暴富。
+
+### 跑得更快
+- 基础步行速度 3.2 → 4.8 格/秒（快了 50%），摇杆一推就起步、一松就停，不再拖泥带水。
+- 步行升级最高到 9.6 格/秒（基础的 2 倍）。跑起来脚下会扬起小尘土。
+- 伙伴的步行速度也相应提高（3.6 起步），搬运量 10 起步（原来 4），干活也更快。
+
+### 收割像割草一样爽
+- 花田、莓果丛、药草田、麦田、茶园都变成了**可以走进去的田**，每块田有 40 株。走过去时，工具会把身边一圈的植物一把割掉：植物弹一下、断掉，花瓣和碎叶飞出，收成一株接一株划着弧线飞上背篓，连续收割时"啪"声会越来越高。
+- 一次割多了，镜头会轻轻一抖，角色会挤压弹起。田里很快重新长出来（"噗"地弹回来），可以来回扫。
+- 新升级 **收割工具**：镰刀 → 大镰刀 → 推式割草机 → 收割机，范围从 1.15 格到 3 格，工具会画在手里。
+- 掉在地上的钱和货会被吸到身边（吸附半径加大），连续捡拾 10/25/50/100 次有小奖励和"连击"提示。
+- 其他动作也加了同样的效果：从堆里拿东西一件件飞进背篓，卸货一件件飞出去，鱼从渔船哗啦啦倒进筐里，钱币成串飞向柜台，数字会滚动上涨。
+
+### 数量都变大了
+- 背篓 10 起步，升级最高 **120** 件，背上的堆又高又晃。货架、发货箱、到货区、每个工作台都能放 40 件。
+- 鸭窝一次下 4 个蛋，蜂箱一次 3 块蜜脾，渔船一潮 **35 条鱼**（筐装 60），荷塘、磨坊、备品架都是成批出。
+- 客人经常成批买（2～12 件，大单 16 件），卖得多钱币就堆成一堆。
+- 金额用中文大数显示：1.2万、3.5亿。
+
+### 少等待，多奖励
+- 所有加工时间缩短一半以上（包花 3 秒 → 1.2 秒，烤鱼 5 → 2，炒茶 5 → 2……），收银 1.25 秒 → 0.6 秒，客房 16 秒 → 10 秒，餐桌 14 → 8。
+- 小船班次 30/22/15 秒，每次运 30/50/80 件；传送带速度翻倍，一条带上最多 20 件。
+- 设置里新增 **特效强度（低/中/高）**，手机发热或太花时可以调低；粒子、钱币、物品都用对象池，40 位客人 + 满屏特效仍是 60 帧。
+
+### 存档换算（请读一下）
+- 新经济的收入大约是旧版的 2.5 倍（收割成片、客人批量买、加工更快），所以**所有价格 ×2.5**（招工、建造、地块、渡口、升级）。
+- 打开新版本时，旧存档的 **零钱 ×2.5**，正在支付中的招工牌/建造位的已付金额也 ×2.5，离线收益速率同样换算。解锁、伙伴、机器、升级等级原样保留；背篓等级不变但容量变大（例如 2 级原来 9 件，现在 24 件）。收割工具从 0 级开始。
+- 田里的存量会按新的 40 株上限换算；货架、发货箱里的库存原样保留。
+- 换算只做一次，启动时会有一条"存档已按新经济换算：零钱 ×2.5"的提示。
+
+### 其他
+- 升级面板多了"收割工具"一行；设置多了"特效强度"。
+- 给你看效果：源码包里的 `tests/feel.mjs` 会录一段 webm 并截图（收割、渔获、收钱），本次已附上 `feel.webm` 和 feel-*.png。
+
+---
+
+# 更新说明
+
+## 1.3.0（2026-12-17）：发货员、码头搬运工、吊臂和发货箱设置
+
+给玩家的话：进度照旧保留。存档格式升到第 4 版（设置里能看到），旧存档和旧存档码都会自动升级。
+
+### 送货链条可以完全自动化了
+- 每个码头多了一个 **到货区**：小船到岸后先把货卸在这里，再由你、码头搬运工或吊臂送到柜台。走过到货区就会自动把柜台需要的货捡到背篓里。
+- **发货员（招工牌在发货箱左边）**：从成品堆把货背到发货箱，小船一到就装船。
+- **码头搬运工（招工牌在到货区右边）**：把到货区的货背到需要它的柜台或餐台。
+- 两种伙伴都在"伙伴"面板里，和别的伙伴一样可以升级步行速度、搬运量、干活速度。
+- 机器（建造位在岸边两端）：**传送带** 把主要成品直接送进发货箱；**码头吊臂** 自动把到货送到柜台。
+- 发货员、搬运工、传送带和吊臂在你去别的场景时照常工作；游戏关闭时，每一班船之间也会补算一次装箱和卸货。
+
+### 发货箱可以自己设置
+- 点一下发货箱：能看到箱内库存、每样货送往哪里、**下一班将装运什么**、**船上现在有什么**，以及下一班倒计时。
+- 每样货可以在 自动 / 不发 / 每班最多 2 件 / 4 件 / 8 件 之间切换。"自动"会只发别的场景缺的货。设置会跟存档一起保存。
+- 到货区点一下能看到堆放的货和各自要送去的柜台。
+
+### 其他
+- 提示栏新增"码头到货了，把某物送到某柜台"。
+- 升级面板里新增这两种伙伴，经济表和文案表同步更新。
+- 本次没有改动三个新场景，它们的码头同样支持发货员、搬运工、传送带和吊臂。
+
+### 关于你的存档
+- 这次消息里存档码的位置还是占位文字"[paste your save code here]"，所以我没有收到真正的存档码。把存档码存成 `tests/fixtures/我的存档.txt` 放进源码包（或者发给我），每次构建都会自动检查它能完整加载。
+
+---
+
+# 更新说明
+
+## 1.2.0（2026-12-17）：存档更安全、送货小船修好了、菜单不再跳、三个新场景
+
+给玩家的话：这次更新不会丢你的进度。打开新版本时，旧存档会自动升级到新格式（设置里能看到版本号），升级前的那份会留作备份。
+
+### 存档再也不怕丢
+- 每隔 5 秒自动存一次，切到别的应用、锁屏、关闭页面时也会立刻存。
+- 游戏会悄悄保留最近 5 份自动备份（每 2 分钟一份，每次购买后也存一份）。如果主存档坏了，启动时会自动从最近一份完好的备份恢复，并弹出提示告诉你。
+- 设置 → 存档与备份：
+  - **导出存档码**：复制一串存档码，并可以 **下载备份文件**（.json），存进 iPad 的"文件"里。
+  - **导入存档码**：可以粘贴存档码，也可以 **从文件导入**，确认后才会覆盖。
+  - 会显示"上次备份：几天前"，超过 3 天没备份时开局会温柔地提醒一句。
+- 设置底部显示当前 **版本号和构建时间**，方便确认更新是否上线。
+- 更新时不会自动刷新：发现服务器有新版本，会先保存，再在屏幕上方显示"**新版本可用，点此更新**"，由你决定什么时候刷新。
+- 旧版本的存档码（PFM1、PFM2）都能导入。
+
+### 送货小船（跨场景补货）修好了
+- 以前要先买"送货小船"机器，并且货只送往货架，很难看出有没有送到。现在：每个场景的码头都有一个 **发货箱**，开通第二个场景后就能用，不用买机器。
+- 小船按固定班次（每 36 秒一班，可升级到 28 秒、20 秒，每次运 8/12/16 件）在所有码头之间巡回：先把别的场景需要的货卸到柜台，再把发货箱里的货装走。码头牌子上有 **"下一班 N 秒"** 倒计时，小船靠岸和离开都看得见。
+- 把东西放进发货箱的办法：自己走过去卸下背篓，或者让补货员帮忙（他们现在会优先装箱）。
+- 缺货的柜台会直接写明 **"缺货：需要某地的某物"**，并且提示栏会指到对应场景的码头。
+- 你不在那个场景、甚至关掉游戏时，小船照样按班次送货（最多补算 30 班）。
+- 调试面板新增 **"模拟离开 1 小时"**，用来检验离线送货和离线收益。
+- 药草坡的药铺现在也卖芦苇渡的蜂蜜，所以第一次需要送货的时机提前了，并配有引导。
+
+### 升级菜单不再跳回顶部
+- 购买后列表不再整个重建，只更新那一行，滚动位置保持不变；伙伴面板、设置、调试面板同样如此。
+- 新增筛选：**全部 / 自己 / 伙伴 / 机器**，以及按场景筛选；可以打开"**可买的排前面**"。
+- 买得起的项目会高亮；**长按价格可以连续升级**（滑动时不会误买）。
+
+### 三个新场景（坐船依次解锁）
+| 场景 | 新玩法 | 产出 | 需要别处的货 |
+|------|--------|------|---------------|
+| 渔港码头 | 渔获随 **潮汐** 分批到来（每 45 秒一潮，渔船开进来），要赶在潮水间把鱼烤好 | 烤鱼、鱼干 | 河畔镇的脆藕片、芦苇渡的蜂蜜 |
+| 风车面包村 | **风力** 慢慢变化（0.6×～1.8×），风大时风车磨面飞快 | 面包、果酱面包 | 芦苇渡的果酱、药草坡的草本茶 |
+| 茶山梯田 | **缆车** 把高坡的茶青吊运下来；茶馆按桌给客人上茶 | 炒茶、蜜茶、茶馆茶座 | 芦苇渡的蜂蜜、风车村的面包 |
+
+每个场景都有自己的配色、环境细节和一段新音乐，招工牌、机器、发货箱一应俱全。解锁顺序：花灯夜市 → 渔港码头（20000）→ 风车面包村（28000）→ 茶山梯田（38000）。
+
+### 其他
+- 只在你所在的场景弹出"客房该打扫"这类提示，不再被别的场景打扰。
+- 出发前背篓里的东西会放回原处，不会把别处用不上的货带来带去。
+
+### 已知问题
+- 存档安全测试目前用的是机器人玩出来的存档；把你的存档码放进 `tests/fixtures/` 里，它就会成为每次构建都要通过的固定测试（见 README）。
+- 伙伴和客人之间不碰撞。
+- 真机上的音频、Safari 工具栏和长时间帧率，仍请在 iPad 上确认。
+
+---
+
+# Changelog: the "big iteration" build
+
+Build date: 2026-12-17. Save format v2 (`PFM2.` codes). v1 saves and `PFM1.` codes migrate automatically.
+
+## Step 1: why the old build felt boring (ranked by impact)
+
+Compared against My Perfect Hotel, Burger Please!, My Mini Mart and Herb Garden / Charmcraft Idle:
+
+1. **No stack, so no "flow".** Items were taken four at a time and deposited by standing still. The genre's core feel is a tall wobbling stack on your back that fills and empties item by item with pops and sounds while you keep walking. Without it every trip felt like a menu action, not a motion.
+2. **Almost no customers.** One or two shoppers trickled in, so the market never looked alive and there was never pressure. Reference games keep 15–40 visible people queuing, browsing and leaving with bags.
+3. **One small screen.** The whole game fit on one screen, so there was nothing to walk toward, nothing hidden, no sense of a world opening up. Hotel/mart games are several screens wide with fenced-off areas you can see before you can afford them.
+4. **Nothing to buy every minute.** Unlocks came as a handful of plots. The reference games put a purchasable pad in front of you every 30–60 seconds early on (hire, build, decorate, expand) so the cash counter always has a purpose.
+5. **Staff were a menu, not characters.** Hiring happened in a panel. In the genre you walk onto a pad near the job, cash drains visibly, a named helper appears with a celebration and then you watch them work and upgrade them.
+6. **No automation fantasy.** There were no conveyors or machines, so progress never changed the shape of the work; it only made numbers bigger.
+7. **Thin feedback.** Few particles, no coin fountains, no number pops, no customer emotes, no building bounce and no music, so even correct actions felt flat.
+8. **No competing demands.** Only one chain existed, so you never had to choose between the register queue, an empty shelf and a crop waiting to be picked.
+
+Everything below addresses those points in that order of priority.
+
+## Step 2: stacking
+
+- Visible stack on the player's back: starts at 5, upgradable to 28 (`背篓容量` upgrade, 8 levels).
+- Walking past any source auto-collects one item at a time with a pop and a sound until the stack is full. The player only grabs what some station in the scene can still use, so a stack can never clog with unusable items.
+- Standing at a station or shelf auto-unloads the whole stack item by item. Benches, shelves, crates, tables and rooms show visible piles.
+- Helpers carry visible stacks (4, then 7, 10, 13 with carry upgrades). Belts and the towel rail move single items in a line.
+- Before a ferry ride the leftover stack is put back on its home pile so nothing travels to a scene that cannot use it.
+
+## Step 3: bigger world
+
+- Five scenes, each 40–56 tiles wide (3–4 screens on iPad). The camera follows the player; a petal trail and an edge arrow point at the current goal.
+- 芦苇渡 (village: flowers, eggs, berries, honey, market), 药草坡 (herb garden + apothecary), 湖畔客栈 (inn with rooms, laundry, bathroom, café, hot spring), 河畔镇 (lotus-burger kitchen, tables, bigger market street), 花灯夜市 (lantern workshop and sugar-painting stall).
+- Each scene ends in a broken dock with the next scene visible through fences. Reach the scene goal (sales, check-ins or meals served), then pay to repair the ferry.
+- Ferry-ride transition: a short voyage over water with the player on deck, music crossfading to the new track.
+- Delivery crates (送货小船) ship finished goods between scenes every 18 s; foreign goods sell for 1.5×.
+- Staff and machines keep working in every unlocked scene while you are elsewhere (lightweight straight-line simulation off screen). Away earnings use the rolling automatic income rate.
+- World map screen (top-right button) with status, goal progress and 出发 buttons.
+- Per-scene palette, terrain, ambient details (petals, birds, ripples, fireflies, lanterns, bunting) and music track.
+
+## Step 4: herb garden, apothecary and inn
+
+- Herbs: mint (4 s), chrysanthemum (6 s), osmanthus (8 s), each needing water from the well (or a sprinkler). Recipes: dried herbs (2 mint), herbal tea (dried + mum), osmanthus balm (2 osm + dried). Sells for 20 / 44 / 80 versus 12 for a bouquet. Buy plots to unlock the higher herbs and recipes.
+- Inn: guests queue at the front desk; the player (or receptionist / kiosk) checks them in and collects 60. Guests stay 16 s, leave the room dirty and usually tip. Rooms must be cleaned and get a fresh towel before the next guest. The shared bathroom consumes one roll of paper per check-in; when it is empty guests get unhappy and the line backs up. Towels come from the laundry (stackable), paper from the supply shelf.
+- Expansion: rooms 3–6, then the café (sells bouquets, tea and jam shipped in) and the hot spring (towel service, 28 per soak).
+
+## Step 5: staff
+
+- 22 jobs, each with a hire pad next to its workplace: walk on and cash drains, or tap the price. Names, looks and titles are in the CSV.
+- Carry jobs follow routes, attend jobs serve counters, tend jobs clean rooms/tables. Each helper has walk, carry and work-speed upgrades (3 levels) from the 伙伴 panel, which lists everyone with scene, level and next cost.
+- First hire is a celebration (banner, confetti, sound). Early helpers walk at 2.35 tiles/s versus the player's 3.2.
+- Measured first hire: about 1.1 minutes for an optimal bot, 2–3 minutes for a person.
+
+## Step 6: customers
+
+- Spawn interval `base / (1 + 0.09 × reputation)` where reputation = open plots + hires + machines; cap `min(40, 10 + 2 × reputation)` per scene. Crowds reach 30–40 per scene mid-game, 100+ across all scenes.
+- Customers walk in from the map edge, browse the shelf (question bubble), queue neatly at the counter, pay, and leave carrying their purchase; inn guests walk to a room, diners sit at tables.
+- 20 looks × shirts, random walk speeds, single and multi-item buyers (up to 3), big-order customers (4 items) and generous tippers (+15 at the till, +20 tips).
+- Rush hour every 5–6.5 minutes for 45 s: double spawn rate and 1.25× sales, with a banner and a HUD badge.
+- Busy indicators: a crowd badge with the queue length appears on any counter with 3+ waiting; impatient customers show dots, then an exclamation, then leave.
+- Object pooling for sprites, culling by camera range; 60 fps in headless Chromium with 40 customers.
+
+## Step 7: machines
+
+- Conveyor belts with visibly moving items (bed→bench, nest→packing, bush→jam pot, mint→rack, pond→griddle, mill→oven, paper→lantern bench), sprinkler, self-checkout, delivery boat, automatic washer, check-in kiosk, towel rail, double griddle.
+- Fixed build spots with a gear sign. Each requires a number of hires first (7+ for the first belt), so the first conveyor arrives after the second scene opens (bot 14.9 min, person ~20–25 min).
+- Two upgrade levels (speed/capacity) in the 升级 panel.
+- "已自动化" badge and celebration when a scene's main chain is fully covered by staff or machines.
+
+## Step 8: game feel and economy
+
+- Coins fly to the counter and are picked up by walking over them, number pops, building bounce on purchase, confetti on unlocks, petal trail to the next goal, arrows at the screen edge, emotes above customers.
+- Sounds for pickup, unload, sale, tip, unlock, hire, build, ferry, rush, sad customer.
+- Early cadence: a new pad is affordable roughly every 30–60 s for the first ten minutes (duck yard at 0.5 min, cashier 1.1, picker 1.8, egg collector 2.4, stocker 2.8, berry garden 3.2 …).
+- Rebalanced prices, pad costs, machine costs and gate fees; see GDD.md for the tables and the 100-minute pacing run.
+
+## Step 9: music and sound
+
+- Procedural cozy loops composed in code (Web Audio): one per scene, 8-bar phrases with pad, bass, melody, arpeggio, hats and a soft kick, seeded per track. 1.5 s crossfade on travel.
+- Separate music and SFX sliders in settings, saved with the game. Audio starts only after the first tap.
+- Custom audio: drop MP3s into `/audio/` and list them in `audio/audio.json` (see `audio/README.txt`): `music-village/hill/inn/town/night.mp3` and `sfx-*.mp3`.
+
+## Technical
+
+- Pointer-event floating joystick, no scroll/zoom/selection/long-press, visualViewport handling for the Safari toolbar, Add to Home Screen manifest and icons regenerated.
+- All new text in `src/zh-Hans.csv` (377 keys), no hard-coded strings. Art stays behind the single `src/art.ts` layer.
+- Debug panel (tap the coin counter 5× in 2.4 s) keeps the old options and adds 解锁全部区域, 召来20位客人, 送所有机器.
+- Save v2 with generic validation; v1 IndexedDB saves and `PFM1.` codes migrate (plots map to the new village, extra zones and the removed cleaner are refunded).
+- Tests: `tests/sim.mjs` (pure simulation), `tests/pace.mjs` (pacing bot), `tests/play.mjs` (full browser checklist), `tests/layout.mjs`, `tests/perf.mjs`, `tests/migrate.mjs`. All pass on this build with no console errors.
+
+## Bugs found by the pacing bot and fixed before delivery
+
+- Decorations could be bought repeatedly (now one-shot).
+- The inn→town gate read the wrong scene's goal statistic, so the town could never unlock.
+- A server helper carrying a burger to a full pass counter waited forever instead of serving; the counter then never drained.
+- A stack of water buckets could never be emptied once a sprinkler was built; pouring is now always allowed.
+- The player could fill the stack with items nothing could take (e.g. 18 rolls of toilet paper) and carry them to other scenes.
+- Helpers fed raw dried herbs to the shelf and starved the tea pot; route scoring now prefers higher-tier recipes.
+
+## Known issues
+
+- Economy is tuned with an optimal bot; a person will be 30–50% slower. Late game (night market fully automated) earns ~4,000/min and nothing is left to buy, so a prestige/decoration sink is the natural next step.
+- One housekeeper per inn is a bottleneck with six rooms; upgrade her work speed or build the towel rail.
+- Helpers and customers do not collide with each other or with the player.
+- Headless tests cannot verify real iPad audio, toolbar behaviour or sustained battery/frame rate; please check on the device.

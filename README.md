@@ -1,1 +1,155 @@
-# petal_ferry_market
+# 花渡小集 (Petal Ferry Market)
+
+A single-player, Chinese-language Arcade Idle market for iPad Safari: eight river scenes reached by ferry, a stack on your back, crowds of customers, hireable helpers, conveyor belts and machines, a herb apothecary and a lakeside inn. Personal use only; no ads or purchases.
+
+See `CHANGELOG.md` for what this iteration changed and `GDD.md` for the design and economy tables.
+
+## 更新部署（中文说明：同一个 Netlify 项目，网址不变）
+
+存档保存在 iPad 的浏览器里，并且**跟网址绑定**。只要网址不变、Home Screen 图标不删，进度就一直在。
+
+**每次更新这样做：**
+
+1. 解压 **Petal-Ferry-Market-Deploy.zip**，确认解压出来的文件夹里直接就有 `index.html`。
+2. 在电脑上登录 Netlify，打开你**已有的**那个站点（Sites → 点进去），进入 **Deploys** 页面。
+3. 把整个文件夹拖到 Deploys 页面上写着 "Drag and drop your site output folder here" 的区域。几秒后状态变成 Published 就完成了，网址和以前一样。
+4. 在 iPad 上打开游戏：如果游戏已经开着，屏幕上方会出现"**新版本可用，点此更新**"，点它就行（会先保存再刷新）；如果没开着，直接从图标启动就是新版本。
+5. 打开 设置，最底下会显示版本号和构建时间，可以核对是否更新成功。
+
+**不要做的事：**
+
+- 不要去 [Netlify Drop](https://app.netlify.com/drop) 首页新建站点：那会得到一个**新网址**，新网址上是空白进度。
+- 不要删除 Home Screen 上的图标再重新添加，也不要在 Safari 里"清除网站数据"：这两样都会清空本地存档。
+- 不要改站点名称或自定义域名（网址一变，旧存档就找不到了）。如果一定要换网址，先在设置里**导出存档码/下载备份文件**，到新网址再导入。
+- **导入存档要在主屏幕图标打开的游戏里做，不要在 Safari 里做**：Safari 和主屏幕图标各有一份独立的存档，在 Safari 里导入不会改变图标里的进度。导出也一样，在你平时玩的那个入口里操作。
+- 更新前顺手导出一份存档码也不错（设置 → 存档与备份 → 导出存档码），虽然不是必须的。
+
+**首次安装：** 在 iPad Safari 打开网址，**分享 → 添加到主屏幕**，横屏从图标启动。第一次点击后才会有声音。游戏需要 HTTPS，直接双击 `index.html` 打不开。
+
+## 用 GitHub + Netlify 自动部署（中文说明）
+
+以后不用再拖 zip：把源码放到 GitHub，Netlify 从源码自动构建、自动上线，**网址不变，存档不变**。源码包里已经带了 `netlify.toml`（构建命令、发布目录、Node 版本）和 `.nvmrc`。
+
+**第一次：把源码传到 GitHub**
+
+1. 在 GitHub 新建一个仓库（Private 即可），例如 `petal-ferry-market`，不要勾选"添加 README"。
+2. 解压 **Petal-Ferry-Market-Source.zip**。方法一（网页）：打开新仓库页面，点 **Add file → Upload files**，把解压出来的 `petal-ferry-market` 文件夹里的**全部内容**（不是外层文件夹本身）拖进去，写一句提交说明，点 **Commit changes**。方法二（GitHub Desktop）：Add → Add existing repository，选解压出来的文件夹（里面已经有一个 git 提交），然后 Publish repository。
+3. 以后每次更新：把新版源码覆盖上传（或在 GitHub Desktop 里 Commit 并 Push）。
+
+**把现有 Netlify 站点连到这个仓库（不要新建站点）**
+
+1. 登录 Netlify，打开你现在的站点 → **Site configuration**（旧版叫 Site settings）→ **Build & deploy** → **Continuous deployment**。
+2. 点 **Link repository**（或 **Link to Git repository**），选 GitHub，授权后选刚才的仓库和 `main` 分支。
+3. 构建设置会自动从 `netlify.toml` 读取：Build command `npm ci && npm run build`，Publish directory `dist`，Node 22。如果页面要求手动填写，就照这三项填。
+4. 保存后 Netlify 立刻构建一次。因为是同一个站点，网址和以前完全一样，iPad 上的存档不受影响。
+
+**怎么确认部署成功**
+
+1. 在 Netlify 站点页面打开 **Deploys**：最上面一条显示 **Published** 并且是绿色就成功了；显示 **Failed** 时点进去看日志（通常是构建命令出错）。
+2. 在 iPad 上打开游戏（已经开着的话，几分钟内上方会出现"新版本可用，点此更新"），进入 设置，最底下的**版本号和构建时间**应该和 `package.json` 里的版本一致。
+3. 部署后第一次打开会照常显示存档，不需要做任何事；如果想保险，更新前在设置里导出一次存档码。
+
+**注意**
+
+- 仍然不要在 Netlify Drop 首页新建站点，不要删除主屏幕图标，不要清除网站数据。
+- 仓库里不要放 `node_modules`、`dist`（`.gitignore` 已排除），Netlify 会自己安装依赖并构建。
+
+## Deploy (English)
+
+Continuous deployment: push the source to a GitHub repository and link it to the **existing** Netlify site (Site configuration → Build & deploy → Link repository). `netlify.toml` sets `npm ci && npm run build`, publish `dist`, Node 22, and no-store caching for `version.json`. The URL stays the same, so the save stays. Manual alternative:
+
+1. Unzip **Petal-Ferry-Market-Deploy.zip**; `index.html` must sit directly inside the folder.
+2. Log in to Netlify, open your **existing** site, go to **Deploys**, and drag the folder onto the page. The URL stays the same, so the save stays with it.
+3. On the iPad, if the game is open, tap **新版本可用** at the top (it saves first, then reloads). Settings shows the version and build time at the bottom.
+4. Never create a new site on Netlify Drop for an update, never delete the Home Screen icon or clear website data: both lose the local save. Export a save code first if you must change the URL.
+
+The game needs HTTPS (or `localhost`); double-clicking `index.html` will not work.
+
+## Playing
+
+- Drag anywhere on the ground to walk (floating joystick). Walk past 花田 to fill your stack, stand by 包花台 to unload, carry bouquets to 货架, then stand at 收银台 to serve the queue. Coins drop on the counter; walk over them.
+- Signs with a price are pads: stand on them to pay gradually, or tap the price button at the bottom of the screen. 招工牌 hires a helper, 建造位 builds a machine, pink signs are decorations, and the broken dock at the end of each scene is the ferry to the next scene once the goal is reached.
+- Top right: map (travel), sound, settings. Bottom right: 伙伴 (staff overview and upgrades), 升级 (stack, walk speed, machines).
+- Everything you unlocked keeps running while you are in another scene or away.
+
+## Save conversion in 1.4.0 (中文见更新说明)
+
+Income grew about 2.5× (sweep harvests, batch piles, bulk buyers, faster processing), so every cost is multiplied by `ECON = 2.5` in `src/data.ts`, and the v4 → v5 migration multiplies cash, pad progress, offline income rate and coin drops by the same factor. Unlocks, staff, machines and upgrade levels carry over unchanged; the stack upgrade keeps its level with the new, larger capacity; the harvest tool starts at level 0. Field stock is capped to the new 40 plants; shelf and crate stock is kept. The player sees a one-time 存档已按新经济换算 toast.
+
+## Backups and save safety
+
+- Autosave every 5 seconds, after every purchase, and immediately on pagehide / visibilitychange / freeze / blur (iPad can close the app abruptly). `navigator.storage.persist()` is requested at launch.
+- Every save carries a schema version (currently 3). Older saves migrate one step at a time (1 → 2 → 3); unknown fields are kept, nothing is reset. `PFM1.` / `PFM2.` codes import fine.
+- Five rolling snapshots (every 2 minutes of play, plus after purchases) live next to the main save. If the main save is missing or corrupted, the newest valid snapshot is restored automatically and a toast says so.
+- **设置 → 存档与备份 → 导出存档码**: copies a `PFM3.` code and offers **下载备份文件** (a `.json` file for the Files app). **导入存档码** accepts a pasted code or **从文件导入**, with a confirmation step. Settings shows "上次备份：N 天前" and reminds you after 3 days.
+- There is no service worker, so an update can never clear IndexedDB. The game polls `version.json` (at launch and when it returns to the foreground, at most every 5 minutes); a newer build shows **新版本可用** after saving, and only reloads when you tap it.
+
+Safari and the Home Screen icon can keep separate data; use the same URL and launch method.
+
+### Keep your real save as a test fixture
+
+Put your exported code in a text file under `tests/fixtures/` (for example `tests/fixtures/my-ipad.txt`, one code per file). `npm test` then checks, on every build, that the code decodes, migrates to the current schema with money, unlocks, staff, machines, upgrades and station state intact, imports through the settings UI in a headless browser, and survives a reload.
+
+## Custom music and sounds
+
+Put MP3s in the deploy folder's `audio/` directory and list them in `audio/audio.json`:
+
+```json
+{ "files": ["music-village.mp3", "music-inn.mp3", "sfx-cash.mp3"], "probe": false }
+```
+
+Names: `music-village`, `music-hill`, `music-inn`, `music-town`, `music-night`, `music-pier`, `music-wind`, `music-tea`, and `sfx-pick`, `sfx-put`, `sfx-cash`, `sfx-unlock`, `sfx-gold`, `sfx-ready`, `sfx-hire`, `sfx-build`, `sfx-sail`, `sfx-pay`, `sfx-sad`, `sfx-rush`, `sfx-tip`, `sfx-region`, `sfx-ship`. Unlisted names keep the built-in synthesized versions. `audio/README.txt` repeats this.
+
+## Game feel (1.4.0, movement retuned in 1.5.0)
+
+- Movement: 3.5 tiles/s base (five +12 % upgrades to 5.6), velocity smoothing with a 9/s chase so starts and stops are gentle; dust puffs while running. Settings → 移动速度 (慢/正常/快) scales it ×0.8/1/1.2. The camera keeps a 70 × 30 px dead zone and eases toward the player; shake is rare (12+ plants in one step), at most 3 px, and Settings → 镜头晃动 turns it off.
+- Staff wear uniforms by job type (farm green, kitchen white with a chef hat, inn blue, shipping orange, shop yellow, craft purple) with a job icon above their head and, when Settings → 显示伙伴名字 is on, their name. Customers wear pastel casual clothes, show the item they want in a thought bubble and carry a bag after buying. The 伙伴 panel's 找到 button glides the camera to a helper.
+- Harvesting: fields are walkable; each has 40 plant slots (bit mask `st.m`). Plants within the tool's radius (1.15 / 1.6 / 2.2 / 3 tiles for 镰刀 / 大镰刀 / 推式割草机 / 收割机) are cut at 14–45 per second, fly onto the stack in arcs, and regrow 2 every 0.5–0.9 s with a pop. Big sweeps shake the camera; quick pickups form a streak with rising pitch and bonuses at 10/25/50/100.
+- Quantities: stack 10 → 120, shelves/crates/landings/benches hold 40, batch sources (eggs ×4, honeycomb ×3, fish ×35 per tide), bulk buyers (2–16 items), coin piles that stream to the player, rolling money counter with 万/亿 formatting.
+- Settings → 特效强度 (低/中/高) scales particles and shake. `tests/feel.mjs` (with `VIDEO=dir`) records the feel as a webm plus screenshots.
+
+## Debug panel
+
+Tap the **top-left coin counter five times within 2.4 seconds**: +500 / +5,000 cash, 解锁全部区域, 召来20位客人, 送所有机器, 模拟离开1小时 (runs offline earnings and the boat's missed trips), 5× speed, frame-rate display, reset (clears the save) and erase. Cash and unlocks from the panel are real in the current save.
+
+## Cross-scene deliveries
+
+Every scene has a 发货箱 crate and a 到货区 landing pile on its pier once the second scene is open. One delivery boat visits all open piers on a schedule (36 s, upgradable in 升级 to 28 s and 20 s; 8/12/16 items per trip). At each pier it unloads imports onto the landing pile, then loads the crate according to its settings. Tap a crate to see contents, destinations, the next load, the boat's cargo and the countdown. Each item has a per-boat limit (不限 / 关 / 5 / 10 / 20) and a mode: 自动分配 scores destinations by room × import premium × demand wave and shares each load in proportion, so no counter is left out; 手动 lets you pick destinations with 1–3 shares each. Tap 详情 on any product row for its info card (price, origin, uses, counters per scene with their price, current demand). 物流总览 (from the map or a crate) draws the eight scenes, the routes of the last five minutes with goods per minute, and the shortage list. Every production station and crate near the player shows a 发往：… sign with the transport method.
+
+Staff and machines on the shore row: 发货员 (hire pad left of the crate) carries finished goods to the crate; 码头搬运工 (hire pad right of the landing pile) carries arrivals to the counters; a 传送带 build pad feeds the crate from the main output pile (it yields to the player standing at that pile); a 码头吊臂 build pad unloads the landing pile by itself. Walking past the landing pile also picks up what the counters need. Shelves that ran out of an imported item show 缺货：需要某地的某物, and the hint bar points to the right dock or landing pile. Deliveries continue while you are elsewhere; while the game is closed, up to 30 boat trips are caught up on return, with staffed crates and landings worked between trips.
+
+## Known issues
+
+- Balance was tuned with an automated player; expect a person to reach scene 2 around 15 minutes, the first conveyor around 20–25, scene 3 around 40–45. Once the night market is automated there is nothing left to buy; a prestige or decoration sink is the next design step.
+- Helpers and customers walk through each other and through the player.
+- The inn's single housekeeper is slow with six rooms until upgraded or the towel rail is built.
+- Headless tests cannot check real iPad audio, the Safari toolbar or sustained frame rate; please confirm on the device.
+
+## Next steps
+
+- Prestige loop or seasonal decorations as a late-game cash sink.
+- Second helper per job (or a helper level that adds an assistant) for the inn and the kitchen.
+- Optional offline start (service worker) so the Home Screen icon launches without a connection.
+- Quests / daily goals that use the competing-task system.
+
+## Developer notes
+
+Node 22.12+. In the source folder run `npm ci`, then `npm run dev` or `npm run build` (output in `dist/`). Set `CHROME` to a Chromium binary and run `npm test` after building:
+
+```bash
+npm run build
+CHROME=/path/to/chromium npm test
+```
+
+- `tests/sim.mjs`: pure-simulation checks (stacking, hires, belts, herb loop, inn loop, 30 simulated minutes).
+- `tests/pace.mjs [minutes]`: pacing bot; prints the unlock timeline and income per 5 minutes (`npm run pace`).
+- `tests/play.mjs`: headless browser checklist (joystick, stack, hires working alone, crowds and queues, conveyor, ferry, herb loop, inn loop, save round-trip, no console errors).
+- `tests/layout.mjs`: HUD bounds at iPad sizes, resize, pagehide/pageshow.
+- `tests/perf.mjs`: frame rate with 40 customers and all machines.
+- `tests/migrate.mjs`: imports a v1 code made by the previous build's encoder, then every fixture in `tests/fixtures/` through the UI.
+- `tests/saves.mjs`: decodes and migrates every fixture, compares progress field by field, keeps unknown fields, runs the result.
+- `tests/update.mjs`: corrupts the main save and checks recovery from a rolling snapshot; mocks a newer `version.json` and checks the update button.
+- `tests/mkfixture.mjs [minutes] [name]`: writes a bot-played fixture with the current encoder.
+- `tests/shot.mjs`: scripted screenshots (`STEPS="dbg;tap #unlockall;..." SHOTS=dir node tests/shot.mjs`).
+
+Text lives in `src/zh-Hans.csv`; `tools/prepare.mjs` (run by the build) regenerates `src/text.json`, `index.html`, the manifest and the version stamps (`src/version.json`, `public/version.json`), and rejects Latin letters in the Chinese column. World data (scenes, stations, jobs, machines, prices) is in `src/data.ts`, rules in `src/game.ts`, art in `src/art.ts` (`npm run icons` regenerates the icons), rendering in `src/scene.ts`, HUD in `src/main.ts`, music in `src/audio.ts`.
