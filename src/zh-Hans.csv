@@ -276,7 +276,7 @@ goal.build,Build {name} ({n}),建造{name}（{n}）
 goal.deco,Place {name} ({n}),摆放{name}（{n}）
 goal.gate,Repair the dock ({n}),修好渡口（{n}）
 goal.gatewait,Reach the dock goal: {name} {n}/{max},达成渡口目标：{name}　{n}/{max}
-goal.save,Save up for {name} ({n} more),再攒{n}就能{name}
+goal.save,Next goal: {name} ({n} more),下一个目标：{name}，还差{n}
 opt.music,Music,音乐
 opt.sound,Sound effects,音效
 opt.motion,Reduce motion,减少动态效果
@@ -726,3 +726,85 @@ ui.staff.carries,Carries: {list},搬：{list}
 ui.staff.at,minds the {place},守在{place}
 ui.staff.tend,cleans up,收拾打扫
 ui.need.unlock,No {item} · first buy {plot} in {place},缺{item} · 先在{place}买下：{plot}
+r.chive,Chives,韭菜
+r.dough,Dough,面团
+r.filling,Dumpling filling,饺子馅
+r.rawdump,Raw dumplings,生饺子
+p.steamdump,Steamed dumplings,蒸饺
+p.frydump,Pan-fried dumplings,煎饺
+p.tangyuan,Sweet rice balls,汤圆
+s.chive,Chive garden,韭菜园
+s.ddough,Dough table,和面台
+s.dfill,Filling table,调馅台
+s.dwrap,Wrapping table,包饺子台
+s.dsteam,Big steamer,大蒸笼
+s.dfry,Frying pan,煎饺锅
+s.dpot,Rice ball pot,汤圆锅
+s.dumpshop,Dumpling counter,饺子铺柜台
+z26,Dumpling house,饺子铺
+z27,Fried dumplings and rice balls,煎饺·汤圆
+job.dough,Dough maker,和面师
+job.steamer,Steamer cook,蒸笼师
+job.runner,Runner,跑堂
+npc.dough,Xiao Mai,小麦团
+npc.steam,A Bao,阿包
+npc.dcash,Tang Tang,汤汤
+npc.drun,Xiao Long,小笼
+mach.dboost,Auto steamer,自动蒸笼
+mach.dserve,Serving conveyor,传菜带
+shop.dumpling,Dumpling house,饺子铺
+ui.tiers,{n}/{max} tiers,{n}/{max}层
+msg.shop,New shop open: {name}!,新店开张：{name}！
+map.shop.open,{name} is open,{name}已开张
+map.shop.goal,New shop: {name} ({n}),新店：{name}（{n}）
+map.shop.later,Later: {name},以后可开：{name}
+r.clay,Clay,陶土
+r.blank,Cup blank,杯坯
+p.cup,Clay cup,陶杯
+p.flowerpot,Flower pot,花盆
+p.vase,Flower vase,插花瓶
+s.clay,Clay pit,陶土坑
+s.wheel,Potter's wheel,拉坯台
+s.kiln,Big kiln,大窑
+s.press,Pot press,塑盆台
+s.vase,Vase table,插花台
+s.potshop,Pottery counter,陶艺坊柜台
+z28,Pottery studio,陶艺坊
+z29,Pots and vases,花盆·插花
+job.potter,Potter,陶工
+job.kilner,Kiln master,窑工
+job.potclerk,Shop hand,店伙计
+npc.potter,Ah Ni,阿泥
+npc.kilner,Lao Huo,老火
+npc.pclerk,Xiao Tao,小陶
+npc.pcash,Ci Ci,瓷瓷
+mach.bellows,Bellows,鼓风箱
+shop.pottery,Pottery studio,陶艺坊
+msg.glaze,Kiln wonder! A collector paid {n} for a rare glaze,开窑出了窑变釉！收藏家出价{n}
+ui.kiln,{n}/{max} in the kiln,窑里{n}/{max}件
+ui.glaze,Kiln wonder!,窑变！
+r.noodle,Hand-pulled noodles,拉面
+r.scallion,Scallions,小葱
+p.plainnoodle,Plain noodle soup,阳春面
+p.scalnoodle,Scallion oil noodles,葱油拌面
+p.eggnoodle,Egg noodles,鸡蛋面
+s.nwheat,Noodle wheat patch,面馆麦田
+s.nmill,Millstone house,磨面坊
+s.npull,Noodle pulling table,拉面台
+s.nsoup,Soup pot,汤面锅
+s.nscpan,Scallion oil pan,葱油锅
+s.negg,Egg noodle pan,鸡蛋面锅
+s.nscal,Scallion patch,葱地
+s.noodleshop,Noodle counter,面馆柜台
+z30,Noodle house,拉面馆
+z31,Scallion and egg noodles,葱油·鸡蛋面
+job.miller,Miller,磨面工
+job.puller,Noodle master,拉面师傅
+npc.nmiller,Mai Sui,麦穗
+npc.npuller,Lao Mian,老面
+npc.nserve,Xiao Wan,小碗
+npc.nclean,Ca Ca,擦擦
+npc.wncash,Mian Mian,面面
+mach.npress,Noodle press,压面机
+shop.noodle,Noodle house,拉面馆
+ui.strands,{n} strands,{n}根

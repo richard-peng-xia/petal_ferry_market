@@ -1,4 +1,4 @@
-import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, type Station } from './data'
+import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, shops, type Station } from './data'
 import { Market, padCost, slots, statOf, LAND_WAIT } from './game'
 // The hint always reflects the current situation, so it recovers after any detour.
 export type Hint = { text: string; id: string }
@@ -9,7 +9,8 @@ export function nextPad(m: Market): Station | undefined {
   const pads = m.active.filter((p) => ['plot', 'hire', 'build', 'deco'].includes(p.kind) && m.canBuy(p))
   pads.sort((a, b) => padCost(a) - m.sta(a.id).paid - (padCost(b) - m.sta(b.id).paid))
   // Prefer the first helper, then plots, over decorations.
-  const weight = (p: Station) => (p.kind === 'deco' ? 1.6 : p.kind === 'build' ? 1.15 : 1)
+  // (1.15.0: a new shop is a goal worth saving up for, so its plot comes a little earlier.)
+  const weight = (p: Station) => (p.kind === 'deco' ? 1.6 : p.kind === 'build' ? 1.15 : shops.some((sh) => sh.plot === p.id) ? 0.6 : 1)
   pads.sort((a, b) => padCost(a) * weight(a) - padCost(b) * weight(b))
   void s
   return pads[0]
@@ -175,8 +176,9 @@ export function guide(m: Market): Hint {
     if (tut && pad.kind === 'hire' && pad.job === 'v.cash' && s.cash >= padCost(pad)) return h('t09', pad.id)
     if (tut && pad.kind === 'hire' && pad.job === 'v.pick' && s.cash >= padCost(pad)) return h('t10', pad.id)
     if (tut && pad.kind === 'plot' && pad.opens === 'v.duck' && s.cash >= padCost(pad)) return h('t08', pad.id)
-    // While saving up, point at something useful to do.
-    if (m.sta(pad.id).paid === 0 && s.cash < padCost(pad)) {
+    // While saving up, point at something useful to do (1.17.0: not in a scene that already runs itself,
+    // where carrying by hand adds little and the goal itself is the better hint).
+    if (m.sta(pad.id).paid === 0 && s.cash < padCost(pad) && !m.automated(r)) {
       const ready = vis.find((p) => p.kind === 'make' && m.sta(p.id).n > 0 && bag.length < m.max)
       if (ready && !s.hired[r === 0 ? 'v.stock' : r === 1 ? 'h.stock' : r === 4 ? 'n.stock' : '']) return to(ready.id)
     }

@@ -336,6 +336,9 @@ export class Sound {
       tip: [1046, 1318, 1568],
       region: [523, 659, 784, 1046, 1318, 1568],
       ship: [587, 784],
+      steam: [784, 659, 523, 392],
+      tier: [659],
+      shop: [523, 659, 784, 1046, 1318, 1568, 2093],
     }
     const seq = (notes[key] || []).map((hz) => hz * Math.pow(2, pitch / 12))
     if (!seq.length) return

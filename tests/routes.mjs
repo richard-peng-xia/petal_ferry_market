@@ -16,7 +16,7 @@ for (const reg of regions) {
   for (const a of from) {
     const items = a.kind === 'land' ? a.items : [m.cargoOf(a)]
     for (const b of here) {
-      if (b.id === a.id || (a.kind === 'land' && b.kind === 'ferry')) continue
+      if (b.id === a.id || (a.kind === 'land' && b.kind === 'ferry') || !G.linked(a, b)) continue
       const take = m.takesList(b)
       for (const g of items) {
         if (!take.includes(g)) continue

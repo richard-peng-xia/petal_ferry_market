@@ -100,7 +100,13 @@ if (process.argv[1].endsWith('sim.mjs')) {
     assert(afloat, 'cargo rode the boat between two calls')
     assert(arrived, 'boat delivered to the landing piles: hill ' + JSON.stringify(m.landing(1)) + ' inn ' + JSON.stringify(m.landing(2)))
     assert.equal(m.sta('v.ferry').i.reduce((a, b) => a + b, 0), 0, 'crate emptied: ' + m.sta('v.ferry').i)
+    // 1.15.0: only once the hill brews tea (the chrysanthemum field) is it reported missing from there.
+    assert(!m.missing(byId['i.cshelf']).some(([g]) => g === 16), 'tea is not reported missing while nothing makes it')
+    s.open.push('h.mum')
+    m.invalidate()
     assert(m.missing(byId['i.cshelf']).some(([g, r]) => g === 16 && r === 1), 'café reports missing tea from the hillside')
+    s.open.splice(s.open.indexOf('h.mum'), 1)
+    m.invalidate()
     // The player can carry arrivals from the landing pile to the counter too.
     s.region = 2
     m.sta('i.land').i[G.landOf(2).items.indexOf(6)] = 3

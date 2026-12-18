@@ -20,12 +20,14 @@ import {
   HEIGHT,
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
-import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches } from './data'
+import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
 type Voyage = { from: number; to: number; t: number; done: boolean }
 const CHUNK = 960
+// The station at a point (effects carry a position, not an id).
+const stationAt = (pos: { x: number; y: number }) => stations.find((q) => (q.batch || q.pull) && Math.abs(q.x - pos.x) < 0.01 && Math.abs(q.y - pos.y) < 0.01)?.id || ''
 export class Island extends Phaser.Scene {
   routeKey = ''
   trail: Point[] = []
@@ -268,6 +270,50 @@ export class Island extends Phaser.Scene {
       if (!(distance(s.player, p) < 4.5)) this.warn(p, x, y - dy - 34, pulse)
       else if (st.p <= 0) this.warn(p, x, y - dy - 62, pulse)
       if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
+      // A batch cooker (1.15.0): its loaded tiers stack up on the stove, a lid on top while it cooks,
+      // and steam pours out.
+      if (p.pull) {
+        // The noodle pulling table (1.17.0): while a dough is on, its strands stretch between two hands and
+        // double with every pull; the count shows in the label.
+        const pulls = st.w && st.p > 0 ? st.m || 0 : -1
+        if (pulls >= 0) {
+          const n = 2 ** pulls,
+            lines = Math.min(16, n),
+            span = 0.35 + 0.1 * pulls,
+            sway = s.motion ? 0 : Math.sin(this.seconds * 10) * 2
+          if (pulls === 0) this.icon('46', x, y - 88, 1.1, depth + 0.6)
+          else
+            for (let k = 0; k < lines; k++) {
+              const yy = y - 90 + (k - lines / 2) * (10 / Math.sqrt(lines)) + sway * (k % 2 ? 1 : -1)
+              this.icon('strand', x, yy, 1, depth + 0.6 + k * 0.001).setScale(span, 1.4)
+            }
+          l = t(p.key) + '  ' + st.n + ' · ' + t('ui.strands', { n })
+        }
+      } else if (p.batch && p.id === 'h.kiln') {
+        // The kiln (1.15.0): the loaded blanks sit in rows in its mouth; while it fires, flames flicker in
+        // the mouth and smoke rises from the chimney.
+        const n = st.m || 0,
+          firing = st.p > 0
+        for (let k = 0; k < n; k++) this.icon(firing ? 'flame' : '53', x - 27 + (k % 4) * 18, y - 40 - Math.floor(k / 4) * 16, firing ? 0.7 + 0.15 * Math.sin(this.seconds * 9 + k) : 0.55, depth + 0.6 + k * 0.01)
+        if (firing && !s.motion)
+          for (let j = 0; j < 4; j++) {
+            const life = (this.seconds * 0.6 + j * 0.25) % 1
+            this.icon('smoke', x + 49 + Math.sin(this.seconds * 2 + j) * 8 + life * 14, y - 160 - life * 80, 0.8 + life * 0.9, 905).setAlpha(0.8 * (1 - life))
+          }
+        if (n && !firing) l = t(p.key) + '  ' + st.n + ' · ' + t('ui.kiln', { n, max: p.batch })
+      } else if (p.batch) {
+        const tiers = st.m || 0,
+          cooking = st.p > 0
+        const shake = cooking && !s.motion ? Math.sin(this.seconds * 30) * 1.2 : 0
+        for (let k = 0; k < tiers; k++) this.icon('steamtier', x + shake, y - 92 - k * 15, 1.05, depth + 0.6 + k * 0.01)
+        if (cooking) this.icon('steamlid', x + shake, y - 100 - tiers * 15, 1.05, depth + 0.7)
+        if (cooking && !s.motion)
+          for (let j = 0; j < 4; j++) {
+            const life = (this.seconds * 0.9 + j * 0.25) % 1
+            this.icon('steam', x - 24 + j * 16 + Math.sin(this.seconds * 3 + j) * 6, y - 110 - tiers * 15 - life * 70, 0.8 + life * 0.6, 905).setAlpha(0.75 * (1 - life))
+          }
+        if (tiers && !cooking) l = t(p.key) + '  ' + st.n + ' · ' + t('ui.tiers', { n: tiers, max: p.batch })
+      }
       if (p.id === 't.griddle' && st.p > 0 && !s.motion) {
         const flip = Math.max(0, 1 - Math.abs(st.p - p.time / 2) * 3)
         this.icon('10', x + 18, y - 75 - flip * 33, 1.14, y - 11).setRotation(flip * Math.PI)
@@ -380,7 +426,9 @@ export class Island extends Phaser.Scene {
       dy = 106
       if (st.t === 2) {
         l = t('ui.eat')
-        this.icon('11', x, y - 61, 0.88, y - 9)
+        // (1.17.0: the diner's own dish, e.g. a bowl of noodles; burgers at the town's tables.)
+        const diner = s.guests.find((g) => g.id === st.n)
+        this.icon(diner && diner.it >= 0 ? String(diner.it) : '11', x, y - 61, 0.88, y - 9)
       } else if (st.t === 3) {
         l = t('ui.dirty')
         this.icon('dirty', x, y - 57, 0.95, y - 9)
@@ -932,7 +980,8 @@ export class Island extends Phaser.Scene {
       cam.setZoom(zoom).centerOn(this.cx + (Math.random() - 0.5) * 2 * this.shakeAmp * k, this.cy + (Math.random() - 0.5) * 2 * this.shakeAmp * k)
     } else cam.setZoom(zoom).centerOn(this.cx, this.cy)
     // Buying a parcel of land (1.13.0) repaints the terrain of the estate.
-    const landKey = r === 0 ? ['v.l1', 'v.l2', 'v.l3'].filter((g) => s.open.includes(g)).join() : ''
+    // (1.15.0: an opened shop repaints its scene too, for its courtyard.)
+    const landKey = [...(r === 0 ? ['v.l1', 'v.l2', 'v.l3'] : []), ...shops.filter((sh) => sh.r === r).map((sh) => sh.group)].filter((g) => s.open.includes(g)).join()
     if (this.lastRegion === r && landKey !== this.landKey) {
       for (let i = 0; i < this.chunkCount; i++) this.textures.remove('field' + r + '_' + this.terrainGen + '_' + i)
       this.chunkCount = 0
@@ -1149,6 +1198,53 @@ export class Island extends Phaser.Scene {
         rr = age / 0.72,
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
+      // A pull: the strand count pops up, bigger with every doubling.
+      if (a.kind === 'pull') {
+        if (rr < 1) this.text('×' + a.g, X0 + 70, Y0 - 60 - rr * 30, true, -1, 952).setScale(0.8 + Math.log2(a.g) * 0.12)
+        for (let j = 0; j < 3 * many; j++) this.icon('dust', X0 - 50 + j * 50, Y0 - 80 - rr * 20, 0.8 + rr, 950).setAlpha(Math.max(0, 0.7 - rr))
+        continue
+      }
+      if (a.kind === 'tier' && stationAt(a.pos) === 'w.npull') {
+        if (rr < 0.5) this.icon('46', X0, Y0 - 96 - (1 - rr * 2) * 40, 0.9, 950).setAlpha(1 - rr)
+        continue
+      }
+      if (a.kind === 'tier' && stationAt(a.pos) === 'h.kiln') {
+        if (rr < 0.5) this.icon('53', X0 - 27 + ((a.g - 1) % 4) * 18, Y0 - 40 - Math.floor((a.g - 1) / 4) * 16 - (1 - rr * 2) * 40, 0.55, 950).setAlpha(1 - rr)
+        continue
+      }
+      if (a.kind === 'steam' && stationAt(a.pos) === 'h.kiln') {
+        for (let j = 0; j < 7 * many; j++) this.icon('flame', X0 - 40 + j * 13, Y0 - 50 - rr * 50, 1 + rr * 0.6, 950).setAlpha(Math.max(0, 0.9 - rr))
+        continue
+      }
+      // A rare glaze out of the kiln: a shining vase rises, sparkles and coins burst around it.
+      if (a.kind === 'glaze') {
+        const rise = Math.min(1, rr * 2)
+        this.icon('glazed', X0, Y0 - 40 - rise * 30, 1.5 + 0.2 * Math.sin(rr * 12), 953).setAlpha(Math.max(0, 1.6 - rr))
+        for (let j = 0; j < 12 * many; j++) {
+          const h = j * 0.52
+          this.icon(j % 2 ? 'coin' : 'spark', X0 + Math.cos(h) * rr * 120, Y0 - 70 - Math.sin(h) * rr * 60, (j % 2 ? 0.9 : 0.7) * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.3 - rr))
+        }
+        if (rr < 1.2) this.text(t('ui.glaze') + ' +' + a.g, X0 + 120, Y0 - 120 - rr * 16, true, -1, 954)
+        continue
+      }
+      if (a.kind === 'tier') {
+        if (rr < 0.5) this.icon('steamtier', X0, Y0 - 92 - (a.g - 1) * 15 - (1 - rr * 2) * 30, 1.05, 950).setAlpha(1 - rr)
+        continue
+      }
+      if (a.kind === 'steam') {
+        for (let j = 0; j < 6 * many; j++) this.icon('steam', X0 - 50 + j * 18, Y0 - 120 - rr * 90, 1 + rr, 950).setAlpha(Math.max(0, 0.8 - rr))
+        continue
+      }
+      if (a.kind === 'batch') {
+        const P0 = P[stationAt(a.pos)]
+        const key = String(P0 ? P0.item : 49)
+        for (let j = 0; j < Math.min(12, 4 + a.g / 3) * many; j++) {
+          const h = j * 0.53 + 0.2
+          this.icon(key, X0 + Math.cos(h) * rr * 110, Y0 - 120 - Math.sin(h) * rr * 70 - rr * 40, 0.7 * (1 - rr * 0.4), 951).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        if (rr < 1) this.text('×' + a.g, X0, Y0 - 190 - rr * 30, true, -1, 952)
+        continue
+      }
       if (a.kind === 'find') {
         const k = findKinds[Math.floor(a.g / 10)],
           key = k === 'wild' ? 'wild' + (a.g % 10) : k === 'shell' ? 'shell' + (a.g % 10) : k === 'fly' ? 'fly0' : k === 'mush' ? 'mush' : 'apple'
