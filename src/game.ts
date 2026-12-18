@@ -297,6 +297,10 @@ export class Market {
   private findId = 0
   rest = 0 // seconds the player has sat on the picnic blanket
   private freed = new Set<number>()
+  // When each request (station:item) last received a delivery from a helper or machine (1.14.2).
+  private fedAt = new Map<string, number>()
+  // When this session first saw each helper hired, so a helper hired a moment ago is not called busy.
+  private seenHired = new Map<string, number>()
   now = () => Date.now()
   forceRain = false // debug: rain now
   // How hard it rains right now (0 none, 1 full), or 0 with the weather option off.
@@ -833,25 +837,104 @@ export class Market {
     this.gapCache.set(r, v)
     return v
   }
-  // Why a station cannot get a product right now: '' (nothing wrong), 'ingredient' (no open scene makes
-  // it), 'carrier' (made here or landed, but nobody carries it) or 'boat' (made abroad, not shipped).
-  blocker(p: Station, g: number): '' | 'ingredient' | 'carrier' | 'boat' {
-    if (this.need(p, g) <= 0) return ''
+  // The routes a helper works right now: the player's assignment if any, else the job's own routes.
+  jobRoutes(j: Job): [string, string][] {
+    const cfg = this.s.staffCfg[j.id]
+    return cfg?.routes?.length ? cfg.routes : j.routes
+  }
+  // Whether helper j would carry item g from station a to station b.
+  carries(j: Job, a: string, b: string, g: number) {
+    const items = this.s.staffCfg[j.id]?.items
+    if (items?.length && !items.includes(g)) return false
+    return this.jobRoutes(j).some(([x, y]) => x === a && y === b)
+  }
+  // Open stations of scene r that make item g.
+  makers(r: number, g: number) {
+    return this.visible(r).filter((q) => (q.kind === 'make' || q.kind === 'source' || q.kind === 'laundry') && this.cargoOf(q) === g)
+  }
+  // The hire pad of a job.
+  padOf(j: Job) {
+    return stations.find((q) => q.kind === 'hire' && q.job === j.id)
+  }
+  // Why a station is waiting for a product (1.14.2), and who could bring it:
+  //   ''           nothing wrong (it has some, or it is on its way, or it is still being made)
+  //   ingredient   no open scene makes it
+  //   hire         made here (or landed here) but no hired helper or machine carries it: hire `job`
+  //   busy         the helper who carries it (`job`) is hired but has not brought any for a while
+  //   abroad       made in scene `r`, but nobody there takes it to the crate: hire `job` there
+  //   boat         on its way by boat
+  //   carrier      nobody at all carries it here (the player has to)
+  //   unlock       made by a station that is not bought yet: buy `plot` (in scene `r`) first
+  why(p: Station, g: number): { kind: '' | 'ingredient' | 'hire' | 'busy' | 'abroad' | 'boat' | 'carrier' | 'unlock'; job?: Job; r?: number; plot?: Station } {
+    const s = this.s
+    if (this.need(p, g) <= 0) return { kind: '' }
     const st = this.sta(p.id)
-    const have = p.kind === 'make' ? st.i[slots(p).indexOf(g)] : p.kind === 'pass' ? st.n : p.kind === 'shelf' ? st.i[p.items.indexOf(g)] : 1
-    if (have > 0) return ''
-    const maker = regions.find((reg) => this.regionOpen(reg.id) && madeIn(reg.id).includes(g))
-    if (!maker) return 'ingredient'
-    if (maker.id !== p.r) {
-      const land = landOf(p.r)
-      const landed = land && land.items.includes(g) && this.sta(land.id).i[land.items.indexOf(g)] > 0
-      if (!landed) return 'boat'
-      const fed = machines.some((mc) => this.s.mach[mc.id] && mc.from === land.id && mc.to.includes(p.id) && this.beltItems(mc).includes(g))
-      return fed || this.dockStaffed(p.r) ? '' : 'carrier'
+    const have = p.kind === 'make' ? st.i[slots(p).indexOf(g)] : p.kind === 'pass' ? st.n : p.kind === 'shelf' || p.kind === 'ferry' ? st.i[p.items.indexOf(g)] : 1
+    if (have > 0) return { kind: '' }
+    const r = p.r,
+      key = p.id + ':' + g,
+      unfed = Math.min(this.reqAge.get(key) || 0, this.clock - (this.fedAt.get(key) ?? -1e9))
+    // Hired helpers among `cover`: one already on the way means all is well; none means hire one.
+    const verdict = (cover: Job[], belt: boolean) => {
+      if (belt) return { kind: '' as const }
+      for (const j of cover) if (!s.hired[j.id]) this.seenHired.delete(j.id)
+      else if (!this.seenHired.has(j.id)) this.seenHired.set(j.id, this.clock)
+      const hired = cover.filter((j) => s.hired[j.id])
+      if (!hired.length) {
+        if (!cover.length) return { kind: 'carrier' as const }
+        const job = cover.find((j) => this.isOpen(j.need)) || cover[0]
+        return { kind: 'hire' as const, job }
+      }
+      if (hired.some((j) => s.hands[j.id]?.ph && s.hands[j.id].to === p.id && s.hands[j.id].cargo === g)) return { kind: '' as const }
+      // Busy: hired for a while, and nothing delivered here for a while either.
+      const settled = hired.filter((j) => this.clock - (this.seenHired.get(j.id) ?? this.clock) >= 20)
+      return !settled.length || unfed < 20 ? { kind: '' as const } : { kind: 'busy' as const, job: settled[0] }
     }
-    const belt = machines.some((mc) => this.s.mach[mc.id] && mc.to.includes(p.id) && this.beltItems(mc).includes(g))
-    const helper = jobs.some((j) => j.r === p.r && this.s.hired[j.id] && (j.kind === 'carry' || j.routes.length))
-    return belt || helper ? '' : 'carrier'
+    const jobsHere = (rr: number, pairs: [string, string][]) => jobs.filter((j) => j.r === rr && pairs.some(([a, b]) => this.carries(j, a, b, g)))
+    const beltFeeds = (from: string[], to: string) => machines.some((mc) => this.s.mach[mc.id] && from.includes(mc.from) && mc.to.includes(to) && this.beltItems(mc).includes(g))
+    const local = this.makers(r, g).filter((q) => q.id !== p.id)
+    if (local.length) {
+      // Still being made: nothing to carry yet.
+      if (local.every((q) => this.supply(q, g) <= 0)) return { kind: '' }
+      return verdict(jobsHere(r, local.map((q) => [q.id, p.id])), beltFeeds(local.map((q) => q.id), p.id))
+    }
+    const maker = regions.find((reg) => reg.id !== r && this.regionOpen(reg.id) && this.makers(reg.id, g).length)
+    if (!maker) {
+      // Made by a station whose plot is not bought yet (in an open scene): name the first plot to buy.
+      const src = stations.find((q) => (q.kind === 'make' || q.kind === 'source') && q.item === g && this.regionOpen(q.r) && !this.isOpen(q.group))
+      let plot = src && stations.find((q) => q.kind === 'plot' && q.opens === src.group)
+      for (let k = 0; plot && !this.exists(plot) && k < 6; k++) plot = stations.find((q) => q.kind === 'plot' && q.opens === plot!.group)
+      return plot && this.exists(plot) ? { kind: 'unlock', plot, r: plot.r } : { kind: 'ingredient' }
+    }
+    const land = landOf(r)
+    if (land && this.exists(land) && land.items.includes(g) && this.sta(land.id).i[land.items.indexOf(g)] > 0) {
+      const crane = machines.some((mc) => mc.r === r && mc.kind === 'crane' && s.mach[mc.id])
+      return verdict(jobsHere(r, [[land.id, p.id]]), crane || beltFeeds([land.id], p.id))
+    }
+    // Not landed yet. On the boat or in the crate abroad: it is coming.
+    const crate = crateOf(maker.id)
+    if (s.boat.cargo.some((c) => c.g === g && (c.to === r || c.to < 0))) return { kind: 'boat' }
+    if (!crate || !crate.items.includes(g)) return { kind: 'boat' }
+    if (this.sta(crate.id).i[crate.items.indexOf(g)] > 0) return { kind: 'boat' }
+    const there = this.makers(maker.id, g)
+    if (there.every((q) => this.supply(q, g) <= 0)) return { kind: 'boat' }
+    const cover = jobsHere(maker.id, there.map((q) => [q.id, crate.id]))
+    if (beltFeeds(there.map((q) => q.id), crate.id) || cover.some((j) => s.hired[j.id])) return { kind: 'boat' }
+    return cover.length ? { kind: 'abroad', job: cover.find((j) => this.isOpen(j.need)) || cover[0], r: maker.id } : { kind: 'boat' }
+  }
+  // Kept for the panels and tests: the kind of why().
+  blocker(p: Station, g: number) {
+    return this.why(p, g).kind
+  }
+  // The line shown above a waiting station, e.g. 缺面包 · 需要雇佣：面包师 ('' when nothing is wrong).
+  needText(p: Station, g: number) {
+    const w = this.why(p, g),
+      item = t(goods[g])
+    if (w.kind === 'hire' && w.job) return t('ui.need.hire', { item, job: t(w.job.key) })
+    if (w.kind === 'busy' && w.job) return t('ui.need.busy', { item, job: t(w.job.key), name: t(w.job.who) })
+    if (w.kind === 'abroad' && w.job) return t('ui.need.abroad', { item, place: t(regions[w.r ?? 0].key), job: t(w.job.key) })
+    if (w.kind === 'unlock' && w.plot) return t('ui.need.unlock', { item, place: t(regions[w.plot.r].key), plot: t(w.plot.key) })
+    return w.kind ? t('ui.block.' + w.kind, { item }) : ''
   }
   // Whether a scene's landing pile has a hired dock worker or a crane.
   dockStaffed(r: number) {
@@ -859,8 +942,17 @@ export class Market {
     return jobs.some((j) => j.r === r && j.id.endsWith('.dock') && s.hired[j.id]) || machines.some((mc) => mc.r === r && mc.kind === 'crane' && s.mach[mc.id])
   }
   // An open counter or workshop in scene r with room for item g (the landing pile itself never counts).
+  // The counter or workshop in scene r that asks most for imported item g (1.14.2: its accepted
+  // products and target stock count, as they do for helpers).
   taker(r: number, g: number) {
-    return this.visible(r).find((q) => q.kind !== 'land' && importsOf(q).includes(g) && this.room(q, g) > 0)
+    let best: Station | undefined,
+      most = 0
+    for (const q of this.visible(r)) {
+      if (q.kind === 'land' || !importsOf(q).includes(g)) continue
+      const n = this.need(q, g)
+      if (n > most) [best, most] = [q, n]
+    }
+    return best
   }
   // Whether any open station in scene r uses item g from abroad.
   uses(r: number, g: number) {
@@ -1407,6 +1499,7 @@ export class Market {
     return k < 0 ? 0 : q.cap - st.i[k]
   }
   private put(q: Station, g: number) {
+    this.fedAt.set(q.id + ':' + g, this.clock)
     const st = this.sta(q.id)
     if (q.kind === 'pass') st.n++
     else if (q.kind === 'make') st.i[slots(q).indexOf(g)]++
@@ -2168,6 +2261,7 @@ export class Market {
   }
   // The most useful carry among some routes: the biggest fillable request, longest-waiting first.
   private pick(j: Job, cfg: StaffCfg | undefined, pairs: [string, string][]) {
+    const h = this.s.hands[j.id]
     let best: { score: number; from: Station; to: Station; g: number } | undefined
     for (const [a, b] of pairs) {
       const from = P[a],
@@ -2179,7 +2273,17 @@ export class Market {
         want = this.need(to, g)
       if (!have || !want) continue
       let score = Math.min(have, want)
-      score += Math.min(20, (this.reqAge.get(to.id + ':' + g) || 0) * 0.5)
+      const key = to.id + ':' + g,
+        age = this.reqAge.get(key) || 0
+      score += Math.min(20, age * 0.5)
+      // Fairness (1.14.2): a request nobody has delivered to for a while climbs above requests that are
+      // fed all the time, so a helper with many routes serves every one in turn. (Before, the village
+      // stocker kept refilling the shelf, which customers empty as fast as it is filled, and never
+      // took anything to the crate.)
+      const unfed = Math.min(age, this.clock - (this.fedAt.get(key) ?? -1e9))
+      score += Math.min(40, Math.max(0, unfed - 15) * 0.8)
+      // Nearby work first: a little less for a long walk.
+      if (h) score -= 0.12 * (distance(h, from) + distance(from, to))
       if (to.kind === 'shelf' && this.sta(to.id).i[to.items.indexOf(g)] === 0) score += 10
       // Feed higher-tier recipes: a brewed tea is worth more than the dried herb sold raw.
       if (to.kind === 'make' && price[to.item] > price[g] * 1.5) score += 8
@@ -2298,6 +2402,7 @@ export class Market {
       if (ok) {
         h.qty--
         h.delay = 0.16 / work
+        this.fedAt.set(p.id + ':' + g, this.clock)
         this.effect('hput', p, g, p.r)
         if (!h.qty) h.ph = 0
       } else {

@@ -739,7 +739,10 @@ const job = (
   extra: Partial<Job> = {},
 ) => jobs.push({ id, r, key, who, kind, routes: [], at: '', targets: [], cost, look, home, need: '', type: jobTypes[key] || 'shop', ...extra })
 job('v.cash', 0, 'job.cash', 'npc.cash', 'attend', 60, 1, { x: 18, y: 11.6 }, { at: 'v.till' })
-job('v.pick', 0, 'job.pick', 'npc.pick', 'carry', 90, 2, { x: 6, y: 11.6 }, { routes: [['v.bed', 'v.wrap']] })
+// 1.14.2: the flower picker also brings flowers from the estate's meadow patches (nearby work first).
+job('v.pick', 0, 'job.pick', 'npc.pick', 'carry', 90, 2, { x: 6, y: 11.6 }, {
+  routes: [['v.bed', 'v.wrap'], ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => ['v.m' + i, 'v.wrap'] as [string, string])],
+})
 job('v.stock', 0, 'job.stock', 'npc.stock', 'carry', 130, 3, { x: 11, y: 11.6 }, {
   routes: [
     ['v.wrap', 'v.shelf'],

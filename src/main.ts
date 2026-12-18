@@ -672,11 +672,37 @@ function locate(id: string) {
   }
 }
 // One helper with three in-place upgrade buttons.
+// What a helper carries, from where to where (1.14.2), e.g. 搬：面包 面包炉→面包铺、果酱面包台 · ...
+function carryText(j: Job) {
+  const groups = new Map<string, string[]>()
+  for (const [a, b] of m.jobRoutes(j)) {
+    const from = P[a],
+      to = P[b]
+    if (!from || !to) continue
+    const items = from.kind === 'land' ? from.items.filter((g) => m.takesList(to).includes(g)) : [m.cargoOf(from)]
+    const allowed = m.s.staffCfg[j.id]?.items
+    const shown = items.filter((g) => g >= 0 && (!allowed?.length || allowed.includes(g)))
+    if (!shown.length) continue
+    const key = shown.map((g) => t(goods[g])).join('/') + ' ' + t(from.key)
+    groups.set(key, [...(groups.get(key) || []), t(to.key)])
+  }
+  const parts = [...groups].map(([k, to]) => k + '→' + [...new Set(to)].join('、'))
+  if (j.at && P[j.at]) parts.push(t('ui.staff.at', { place: t(P[j.at].key) }))
+  if (j.targets.length) parts.push(t('ui.staff.tend'))
+  return parts.length ? t('ui.staff.carries', { list: parts.join(' · ') }) : ''
+}
 function helperRow(j: Job, costs: (() => number)[]) {
   const s = m.s
   const r1 = row(t(j.who) + ' · ' + t(j.key), '', '', icons.get('p' + j.look) || personIcon(j.look))
   const sub = document.createElement('small')
   r1.querySelector('strong')!.after(sub)
+  const what = carryText(j)
+  if (what) {
+    const line = document.createElement('small')
+    line.className = 'carries'
+    line.textContent = what
+    sub.after(line)
+  }
   live.push(() => {
     const lv = s.hired[j.id].lv
     const stat = [helperWalk(lv[0]).toFixed(1), helperCarry(lv[1]), helperWork(lv[2]).toFixed(2)]
@@ -716,7 +742,7 @@ function team(keep = false) {
     heading(t('ui.walkto'))
     for (const j of open) {
       const pad = m.active.find((p) => p.kind === 'hire' && p.job === j.id)
-      const r1 = row(t(j.who) + ' · ' + t(j.key), t(regions[j.r].key) + ' · ' + t('up.hire', { n: j.cost }), '', personIcon(j.look))
+      const r1 = row(t(j.who) + ' · ' + t(j.key), t(regions[j.r].key) + ' · ' + t('up.hire', { n: j.cost }) + (carryText(j) ? ' · ' + carryText(j) : ''), '', personIcon(j.look))
       if (pad) button(r1, t('act.find'), () => pin(pad), '')
     }
   }
@@ -1027,7 +1053,7 @@ function requestRows(p: Station) {
   if (!reqs.length) text(t('ui.reqsNone'))
   for (const q of reqs) {
     const why = m.blocker(p, q.g)
-    row(t('ui.req', { item: t(goods[q.g]), n: q.n }), why ? '⚠ ' + t('ui.block.' + why, { item: t(goods[q.g]) }) : '', 'i' + q.g)
+    row(t('ui.req', { item: t(goods[q.g]), n: q.n }), why ? '⚠ ' + m.needText(q.p, q.g) : '', 'i' + q.g)
   }
 }
 // Per-product choices of a counter or workshop: accept or not, and a target stock (10 / 20 / all).
@@ -1113,7 +1139,7 @@ function beltPanel(mc: Machine, keep = false) {
   if (!reqs.length) text(t('ui.reqsNone'))
   for (const q of reqs) {
     const why = m.blocker(q.p, q.g)
-    row(t(q.p.key) + '：' + t('ui.req', { item: t(goods[q.g]), n: q.n }), why ? '⚠ ' + t('ui.block.' + why, { item: t(goods[q.g]) }) : '', 'i' + q.g)
+    row(t(q.p.key) + '：' + t('ui.req', { item: t(goods[q.g]), n: q.n }), why ? '⚠ ' + m.needText(q.p, q.g) : '', 'i' + q.g)
   }
 }
 function inspect(p: Station, keep = false) {
@@ -1424,7 +1450,8 @@ const miniCanvas = document.createElement('canvas')
 minimap.append(miniCanvas)
 $('hud').append(minimap)
 minimap.addEventListener('click', () => fullMap())
-let miniAt = 0
+let miniAt = 0,
+  needsAt = 0
 function drawMinimap(force = false) {
   const s = m.s,
     thumb = scene?.mapThumb
@@ -1904,6 +1931,19 @@ function run(dt: number, rate: number) {
     d.rain = m.rain().toFixed(2)
     d.shade = scene.shadeAlpha.toFixed(3)
     d.chests = s.chests.join(',')
+    // The warning line above every waiting station of this scene (1.14.2), refreshed twice a second.
+    if (performance.now() - needsAt > 500) {
+      needsAt = performance.now()
+      const lines: string[] = []
+      for (const p of m.active) {
+        if (p.kind !== 'make' && p.kind !== 'shelf' && p.kind !== 'pass') continue
+        const rank = (k: string) => (k === 'hire' || k === 'abroad' ? 0 : k === 'busy' || k === 'unlock' ? 1 : k ? 2 : 3)
+        const first = [...m.takesList(p)].sort((a, b) => rank(m.why(p, a).kind) - rank(m.why(p, b).kind))[0]
+        const line = first === undefined ? '' : m.needText(p, first)
+        if (line) lines.push(p.id + '=' + line)
+      }
+      d.needs = lines.join('|')
+    }
     drawMinimap()
     updateRide()
     // Screen position of every animal in this scene, so a test can pet one.
