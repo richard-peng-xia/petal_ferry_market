@@ -1171,7 +1171,7 @@ function importCode() {
         a.blur()
         confirmImport(s, false)
       } catch {
-        error.textContent = t(/^PFM[3-9]/.test(a.value.trim()) ? 'save.new' : 'save.bad')
+        error.textContent = t(/^PFM(?:[3-9]|\d\d)\./.test(a.value.trim()) ? 'save.new' : 'save.bad')
       }
     },
     'verify',

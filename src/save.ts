@@ -431,7 +431,8 @@ export function encode(s: State) {
 }
 export function decode(txt: string): State {
   const code = txt.replace(/\s/g, '')
-  if (code.length > 262144 || !/^PFM[1-9]\.[\w-]+\.[a-f0-9]{8}$/.test(code)) throw Error()
+  // The schema number has two digits from 10 on.
+  if (code.length > 262144 || !/^PFM\d{1,2}\.[\w-]+\.[a-f0-9]{8}$/.test(code)) throw Error()
   const [head, data, check] = code.split('.')
   const bytes = Uint8Array.from(atob(data.replace(/-/g, '+').replace(/_/g, '/')), (v) => v.charCodeAt(0))
   if (crc(bytes) !== check || bytes.length < 18 || new DataView(bytes.buffer).getUint32(bytes.length - 4, true) > 1048576) throw Error()
