@@ -302,7 +302,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM8\./.test(code), code.slice(0, 8))
+  assert(/^PFM9\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

@@ -195,7 +195,7 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 
 | 果酱吐司 jam toast | bread + jam (inn café) | 1.5 s | 100 |
 
-### 7b. Where every product goes (audit regenerated for 1.8.0)
+### 7b. Where every product goes (audit regenerated for 1.9.0)
 
 `node tests/audit.mjs` walks the data and prints this table (1.8.0: towels now list the laundry as their origin, and the transport column names conveyors, cable cars, the towel rail, helpers, the boat and the landing-pile carry separately); the build fails the delivery if any product has no destination. Prices are the base price; a destination abroad pays `importPremium` × the base (芦苇渡 1.0, 药草坡 1.3, 湖畔客栈 1.6, 河畔镇 1.4, 花灯夜市 1.9, 渔港码头 1.5, 风车面包村 1.4, 茶山梯田 1.5), further scaled by that scene's demand wave.
 
@@ -217,7 +217,7 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 13 | 菊花 | — | 药草坡·菊花田 | 药草坡·茶壶→草本茶 | — | 伙伴，玩家 |
 | 14 | 桂花 | — | 药草坡·桂花林 | 药草坡·熬膏炉→桂花香膏 | — | 伙伴，玩家 |
 | 15 | 干薄荷 | 20 | 药草坡·晒药架 | 药草坡·茶壶→草本茶、药草坡·熬膏炉→桂花香膏 | 药草坡·药铺柜台 | 伙伴，玩家 |
-| 16 | 草本茶 | 44 | 药草坡·茶壶 | — | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 传送带，伙伴，小船→芦苇渡/湖畔客栈/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 16 | 草本茶 | 44 | 药草坡·茶壶 | — | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→芦苇渡/湖畔客栈/渔港码头/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 17 | 桂花香膏 | 80 | 药草坡·熬膏炉 | — | 药草坡·药铺柜台、河畔镇·市集街摊位、茶山梯田·茶摊 | 伙伴，小船→河畔镇/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 18 | 一桶水 | — | 药草坡·水井 | — | 药草坡·薄荷田、药草坡·菊花田、药草坡·桂花林 | 伙伴，玩家 |
 | 19 | 干净毛巾 | — | 湖畔客栈·洗衣房 | — | 湖畔客栈·温泉池、湖畔客栈·客房 | 毛巾索道，伙伴，玩家 |
@@ -226,7 +226,7 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 22 | 瓶装蜂蜜 | 34 | 芦苇渡·装瓶台 | 茶山梯田·蜜茶台→蜜茶 | 芦苇渡·货架、药草坡·药铺柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→茶山梯田/药草坡/河畔镇/花灯夜市/渔港码头/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 23 | 彩纸 | — | 花灯夜市·彩纸架 | 花灯夜市·花灯作坊→花灯 | — | 传送带，伙伴，玩家 |
 | 24 | 蜡烛 | — | 花灯夜市·蜡烛架 | 花灯夜市·花灯作坊→花灯 | — | 伙伴，玩家 |
-| 25 | 花灯 | 66 | 花灯夜市·花灯作坊 | — | 花灯夜市·夜市摊、渔港码头·海鲜摊、茶山梯田·茶摊 | 伙伴，小船→渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 25 | 花灯 | 66 | 花灯夜市·花灯作坊 | — | 芦苇渡·货架、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、茶山梯田·茶摊 | 伙伴，小船→芦苇渡/河畔镇/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 26 | 麦芽糖 | — | 花灯夜市·糖锅 | 花灯夜市·糖画板→糖画 | — | 伙伴，玩家 |
 | 27 | 糖画 | 38 | 花灯夜市·糖画板 | — | 花灯夜市·夜市摊、茶山梯田·茶摊 | 伙伴，小船→茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 28 | 鲜鱼 | — | 渔港码头·渔获筐 | 渔港码头·烤鱼架→烤鱼、渔港码头·晒鱼架→鱼干 | — | 传送带，伙伴，玩家 |
@@ -234,7 +234,7 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 30 | 麦穗 | — | 风车面包村·麦田 | 风车面包村·风车磨坊→面粉 | — | 传送带，伙伴，玩家 |
 | 31 | 面包 | 48 | 风车面包村·面包炉 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、河畔镇·市集街摊位、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 传送带，伙伴，小船→湖畔客栈/芦苇渡/河畔镇/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 32 | 茶青 | — | 茶山梯田·低坡茶园、茶山梯田·高坡茶园 | 茶山梯田·炒茶锅→炒茶 | — | 传送带，缆车，伙伴，玩家 |
-| 33 | 炒茶 | 90 | 茶山梯田·炒茶锅 | 茶山梯田·蜜茶台→蜜茶 | 茶山梯田·茶馆、茶山梯田·茶摊 | 伙伴，玩家 |
+| 33 | 炒茶 | 90 | 茶山梯田·炒茶锅 | 茶山梯田·蜜茶台→蜜茶 | 湖畔客栈·咖啡柜台、花灯夜市·夜市摊、茶山梯田·茶馆、茶山梯田·茶摊 | 伙伴，小船→湖畔客栈/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 34 | 鱼干 | 46 | 渔港码头·晒鱼架 | — | 河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊 | 伙伴，小船→河畔镇/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 35 | 果酱面包 | 90 | 风车面包村·果酱面包台 | — | 药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→药草坡/湖畔客栈/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 36 | 蜜茶 | 120 | 茶山梯田·蜜茶台 | — | 湖畔客栈·咖啡柜台、茶山梯田·茶摊 | 传送带，伙伴，小船→湖畔客栈，到货区→柜台（小推车/搬运工/吊臂），玩家 |
@@ -243,7 +243,8 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 ### 7c. Multi-destination routing
 
 - A product made in one scene can be wanted by several counters and workshops in several other scenes (`importsOf` includes shelves, passes and make-station inputs). Every crate (`*.ferry`) holds a `ShipRule` per product: `limit` (−1 unlimited, 0 off, or 5 / 10 / 20 per boat), `mode` (自动分配 / 手动) and `split` (destination → weight; in manual mode a weight of 1 is one share).
-- 自动分配 scores each destination by `room × importPremium × demandWave` and shares every load in proportion to the scores (capped by each scene's room, leftovers to the best scenes), so the best-paying scene gets the most and no scene with room is left out. 手动 divides the load by weight among the chosen scenes; a scene with no room passes its share on.
+- 自动分配 scores each destination by `room × importPremium × demandWave` and shares every load in proportion to the scores (capped by each scene's room, leftovers to the best scenes), so the best-paying scene gets the most and no scene with room is left out. 手动 divides the load by weight among the chosen scenes (1.9.0: each destination row shows its share as `n份 · pct%`, the demand arrow and the scene's price for the product); a scene with no room passes its share on.
+- Buyers added in 1.9.0: roasted tea (33) at the inn café and the night stall; lanterns (25) at the village market and the market street; herbal tea (16) at the seafood stall. Crates, landing piles and shipping staff routes follow the data automatically.
 - Demand changes gently: `demandWave(r) = 1 + 0.3·sin(t / 240 s + 1.3 r)`, a 4-minute wave per scene with a ↑ / ↓ indicator on crate rows, the item card and the logistics map. Customers in a scene with a high wave buy imported goods in bigger batches.
 - Combinations: strawberry jam + bread → 果酱吐司 (inn café, 100) and 果酱面包 (windmill, 90); honey + roasted tea → 蜜茶; crisps go to the pier, tea to the windmill, honey to the terraces. Make stations fed from abroad show 缺货：需要X的Y until the boat brings the input.
 - Boat cargo is tagged with its destination (`Cargo {g, to}`); `boatTick` unloads cargo bound for the scene onto its landing pile, shows a 到货 toast when the player is there and logs the shipment for the logistics screen (5-minute window, `flowRates` per minute). Offline, `logistics(load)` runs the same trips.
@@ -332,10 +333,10 @@ The dips at minutes 30 and 70 are the arrival in a new scene: the player stops w
 
 ## 12. Save and migration
 
-- Schema v8 state: cash, region, player, stack, open pads, per-station state (with plant masks `m`), hires, machines, guests (with `want`), upgrades [stack, walk, tool], `fx` effects level, `pace` (移动速度), `shake` (镜头晃动), `labels` (伙伴名牌), stats, settings, `exported` (last manual backup), `wind` phase, `boat` {level, countdown, cargo as `{g, to}`}, `ship` (per-crate `ShipRule`s: limit, mode, split), `tidy` (what the last migration moved or refunded, shown once). IndexedDB `petal-ferry-v1`; `PFM8.` backup codes (gzip + CRC).
+- Schema v9 state: cash, region, player, stack, open pads, per-station state (with plant masks `m`), hires, machines, guests (with `want`), upgrades [stack, walk, tool], `fx` effects level, `pace` (移动速度), `shake` (镜头晃动), `labels` (伙伴名牌), stats, settings, `exported` (last manual backup), `wind` phase, `boat` {level, countdown, cargo as `{g, to}`}, `ship` (per-crate `ShipRule`s: limit, mode, split), `tidy` (what the last migration moved or refunded, shown once), `cols` (1.9.0: the slot order, as item ids, of every counted station at save time, stamped by `stampCols` on every write and export). IndexedDB `petal-ferry-v1`; `PFM9.` backup codes (gzip + CRC).
 - Save moments: every 5 s of play, after purchases, on pagehide / visibilitychange / freeze / blur, before an update reload. Persistent storage is requested.
 - Rolling snapshots `auto0..auto4` (every 2 min, plus 20 s after a purchase); `previous` (the save before the last write); `backup` (pre-import). Load order: current → previous → newest valid snapshot → backup, with a toast naming an automatic recovery.
-- Migration chain: v1 → v2 (`up1`: zones to plots, staff to jobs, refunds) → v3 (`up2`: boat from any ferry machines, vectors padded to the scene count, state for removed stations dropped) → v4 (`up3`: empty shipping settings, unknown station/job/machine ids dropped) → v5 (`up4`: cash, pad progress, income rate and coin drops × ECON, upgrades padded with the tool level, effects level, field masks from counts, boat countdown clamped) → v6 (`up5`: pace 1 / shake on / labels on, guests get an empty `want`, boat cargo numbers become `{g, to: −1}` so cargo already at sea unloads at the next scene that wants it, shipping limits become `{limit, mode: 'auto', split: {}}`) → v7 (`up6`, 1.6.0: every station's slot array is padded to today's item list with `repair()`, then goods stranded where nothing can use them are returned to their output pile or refunded at the base price and listed in `tidy`: crate items no open scene uses, landing-pile items no open counter in that scene takes, boat cargo bound for such a scene) → v8 (`up7`, 1.7.0: the harvest tool gains a tier, so a tool level ≥ 1 becomes level + 1 and keeps its reach). Walk-speed upgrade levels are kept as levels, so a save with 3 speed upgrades keeps 3; the new base simply makes each level worth 2.6 × 0.08 tiles/s. Unknown fields are kept at every step; `valid()` accepts extra fields.
+- Migration chain: v1 → v2 (`up1`: zones to plots, staff to jobs, refunds) → v3 (`up2`: boat from any ferry machines, vectors padded to the scene count, state for removed stations dropped) → v4 (`up3`: empty shipping settings, unknown station/job/machine ids dropped) → v5 (`up4`: cash, pad progress, income rate and coin drops × ECON, upgrades padded with the tool level, effects level, field masks from counts, boat countdown clamped) → v6 (`up5`: pace 1 / shake on / labels on, guests get an empty `want`, boat cargo numbers become `{g, to: −1}` so cargo already at sea unloads at the next scene that wants it, shipping limits become `{limit, mode: 'auto', split: {}}`) → v7 (`up6`, 1.6.0: every station's slot array is padded to today's item list with `repair()`, then goods stranded where nothing can use them are returned to their output pile or refunded at the base price and listed in `tidy`: crate items no open scene uses, landing-pile items no open counter in that scene takes, boat cargo bound for such a scene) → v8 (`up7`, 1.7.0: the harvest tool gains a tier, so a tool level ≥ 1 becomes level + 1 and keeps its reach) → v9 (`up8`, 1.9.0: shelf lists grew and some landing-pile orders changed, so every count is moved to the slot of the same item using `src/cols-v8.json`, the order snapshot taken before the change with `tools/cols.mjs`). From v9 on, `repair()` remaps by item whenever a save's recorded `cols` differ from the current lists, so adding or reordering products never needs a positional migration again. Walk-speed upgrade levels are kept as levels, so a save with 3 speed upgrades keeps 3; the new base simply makes each level worth 2.6 × 0.08 tiles/s. Unknown fields are kept at every step; `valid()` accepts extra fields.
 - **Why v7 exists.** 1.5.0 added products to shelves, crates and landing piles, but a save made earlier kept the shorter slot arrays (`st[id].i`). Slots beyond the old length read as `undefined`: `room()` became NaN, so `destinations()` planned `null` loads and the boat never collected the crate; unloading did `undefined++` and arrivals vanished; `need()` was NaN so dock workers, cranes and helpers never carried. `repair()` now runs on every load (not only in the migration), so a future build that lists more products cannot reintroduce the bug, and the runtime accessor `sta()` pads on access as a last line of defence. `tests/fixtures/v5-stale.txt` (made by `tests/mkstale.mjs`) is a 1.4.0-shaped save with short arrays and stranded goods that every test run migrates.
 - Updates: no service worker. `version.json` is polled; a newer build shows 新版本可用 after saving and reloads only on tap. Settings shows version and build time.
 - Fixtures in `tests/fixtures/*.txt` are decoded, migrated, compared and imported through the UI on every `npm test`; the comparison prints what the v7 migration tidied up for each fixture. The player's real iPad save belongs in `tests/fixtures/my-ipad.txt` (not yet received as of 1.6.0).

@@ -1,10 +1,11 @@
 import { gzipSync, gunzipSync } from 'fflate'
-import { fresh, fixSlots, Market, type State, type Tidy } from './game'
+import { fresh, fixSlots, slots, Market, type State, type Tidy } from './game'
 import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod, price, crateOf, landOf, makerOf } from './data'
+import colsV8 from './cols-v8.json'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 8
+export const SCHEMA = 9
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -38,8 +39,11 @@ export function valid(s: State) {
           integer(a.t, 3) &&
           number(a.paid, 1e9) &&
           (a.m === undefined || number(a.m, 2 ** 41)) &&
-          list(a.i, (x) => integer(x, 1000), 8),
+          list(a.i, (x) => integer(x, 1000), 12),
       ) &&
+      !!s.cols &&
+      typeof s.cols === 'object' &&
+      Object.entries(s.cols).every(([id, a]) => Object.hasOwn(byId, id) && list(a, (x) => integer(x, goods.length - 1), 12)) &&
       Object.entries(s.hired).every(([id, a]) => Object.hasOwn(jobById, id) && vector(a.lv, 3, (x) => integer(x, 3))) &&
       Object.entries(s.hands).every(
         ([id, a]) =>
@@ -120,19 +124,43 @@ export function valid(s: State) {
     return false
   }
 }
+// Move saved per-item counts from the slot order they were saved in (`from`) to today's order (`to`),
+// by item id, so a reordered or grown list never shifts stock onto the wrong product.
+function remap(i: unknown, from: number[], to: number[]) {
+  const a = Array.isArray(i) ? i : []
+  return to.map((g) => {
+    const k = from.indexOf(g)
+    const v = k >= 0 ? a[k] : 0
+    return Number.isFinite(v) && (v as number) >= 0 ? Math.floor(v as number) : 0
+  })
+}
+// Record the slot order every counted station was saved with, so a later build can remap by item.
+export function stampCols(s: State) {
+  const cols: Record<string, number[]> = {}
+  for (const id of Object.keys(s.st)) {
+    const p = byId[id]
+    if (p && slots(p).length) cols[id] = slots(p)
+  }
+  s.cols = cols
+  return s
+}
 // Shelves, crates and landing piles gain products between builds, and a save made earlier keeps
 // the shorter slot array. Pad every station's slots to today's item list (keeping the counts that
-// were there) and turn anything that is not a number back into 0. Safe to run on any version.
+// were there; by item id when the save recorded its slot order in `cols`, by position otherwise)
+// and turn anything that is not a number back into 0. Safe to run on any version.
 export function repair<T>(s: T): T {
   const o = s as any
   if (!o || typeof o !== 'object' || !o.st || typeof o.st !== 'object') return s
+  const cols = o.cols && typeof o.cols === 'object' ? o.cols : {}
   for (const [id, a] of Object.entries(o.st) as [string, any][]) {
     const p = byId[id]
     if (!p || !a || typeof a !== 'object') continue
-    a.i = fixSlots(p, a.i)
+    const was = cols[id]
+    a.i = Array.isArray(was) && was.join() !== slots(p).join() ? remap(a.i, was, slots(p)) : fixSlots(p, a.i)
     for (const k of ['n', 'p', 'w', 't', 'paid', 'm'] as const) if (!Number.isFinite(a[k])) a[k] = k === 'w' ? 1 : 0
   }
   if (!Array.isArray(o.tidy)) o.tidy = []
+  stampCols(o)
   return s
 }
 // Version 1 saves (single map, six linear zones) carry over cash, upgrades and helpers.
@@ -341,6 +369,20 @@ function up7(o: any): any {
   s.up = [up[0] | 0, up[1] | 0, tool >= 1 ? tool + 1 : 0]
   return s
 }
+// Version 8 → 9: shelves gained products (炒茶 at the café and the night stall, 花灯 at the village
+// market and the market street, 草本茶 at the seafood stall), which reorders some landing piles. The
+// counts of a v8 save are moved to the new slots by item id using the v8 order snapshot, and from now
+// on every save records its own slot order (`cols`), so no future change can misplace stock.
+function up8(o: any): any {
+  const s: any = { ...o, version: 9, st: { ...(o.st || {}) } }
+  const old = colsV8 as Record<string, number[]>
+  for (const [id, a] of Object.entries(s.st) as [string, any][]) {
+    const p = byId[id]
+    if (!p || !a || !old[id]) continue
+    s.st[id] = { ...a, i: remap(a.i, old[id], slots(p)) }
+  }
+  return s
+}
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
   try {
@@ -353,6 +395,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 5) s = up5(s)
     if (s && s.version === 6) s = up6(s)
     if (s && s.version === 7) s = up7(s)
+    if (s && s.version === 8) s = up8(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {
@@ -368,6 +411,7 @@ function crc(a: Uint8Array) {
   return ((r ^ -1) >>> 0).toString(16).padStart(8, '0')
 }
 export function encode(s: State) {
+  stampCols(s)
   const data = gzipSync(new TextEncoder().encode(JSON.stringify(s)))
   return (
     'PFM' + SCHEMA + '.' +
@@ -458,6 +502,7 @@ export class Archive {
   // Rolling snapshot: overwrite the oldest of the AUTO slots.
   snapshot(s: State) {
     if (!this.db || this.conflict) return Promise.resolve()
+    stampCols(s)
     const snap = structuredClone(s)
     return new Promise<void>((ok) => {
       const tr = this.db!.transaction('snapshots', 'readwrite'),
@@ -485,6 +530,7 @@ export class Archive {
   }
   write(s: State, backup?: State, reset = false) {
     if (!this.db || this.conflict) return Promise.reject(Error())
+    stampCols(s)
     const snap = structuredClone(s),
       before = backup && structuredClone(backup)
     return new Promise<void>((ok, no) => {

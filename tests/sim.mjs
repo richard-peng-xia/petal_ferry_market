@@ -170,6 +170,12 @@ if (process.argv[1].endsWith('sim.mjs')) {
     const openDests = m.destinations(7, 0).length
     assert(openDests < 2 || autoJam.length >= 2, 'auto mode shares jam between scenes: ' + JSON.stringify(autoJam) + ' of ' + openDests)
     assert(autoJam.reduce((a, [, n]) => a + n, 0) === 12, 'auto mode ships the whole crate: ' + JSON.stringify(autoJam))
+    // 1.9.0: more buyers. Roasted tea sells at the café and the night stall, lanterns at the village market
+    // and the market street, herbal tea at the seafood stall; the crates follow the data.
+    assert([2, 4].every((r) => G.shipTargets(33, 7).some((q) => q.r === r)), 'roasted tea has buyers at the inn and the night market')
+    assert([0, 3].every((r) => G.shipTargets(25, 4).some((q) => q.r === r)), 'lanterns have buyers at the village and the town')
+    assert(G.shipTargets(16, 1).some((q) => q.r === 5), 'herbal tea has a buyer at the pier')
+    assert(G.crateOf(7).items.includes(33) && G.landOf(2).items.includes(33), 'crate and landing lists follow the new buyers')
     // Offline: with staff hired, crates fill and landings empty between boats.
     m.sta('v.wrap').n = 8
     s.boat.cargo = []

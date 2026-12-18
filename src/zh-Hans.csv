@@ -559,6 +559,7 @@ ui.ship.mode.auto,Auto allocate,自动分配
 ui.ship.mode.manual,Manual,手动
 ui.ship.split,{place}: {n} share,{place}：{n}份
 ui.ship.off1,off,关
+ui.ship.share,{n} share · {pct}%,{n}份 · {pct}%
 ui.wanted,Most wanted at {place} ↑,最想要：{place} ↑
 ui.item.made,Made at: {places},产地：{places}
 ui.item.used,Used by: {places},用途：{places}

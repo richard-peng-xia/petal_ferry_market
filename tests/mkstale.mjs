@@ -12,6 +12,7 @@ delete s.pace
 delete s.shake
 delete s.labels
 delete s.tidy
+delete s.cols
 s.version = 5
 s.at = 1765999999000
 s.cash = 12345

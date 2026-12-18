@@ -763,10 +763,13 @@ function crateSettings(p: Station, keep = false) {
     if (rule.mode === 'manual') {
       // One share button per scene that can take this product.
       const places = regions.filter((reg) => reg.id !== p.r && m.regionOpen(reg.id) && shipTargets(g, p.r).some((q) => q.r === reg.id && m.isOpen(q.group)))
+      const total = places.reduce((a, reg) => a + (rule.split[reg.id] || 0), 0)
       for (const reg of places) {
-        const share = rule.split[reg.id] || 0
-        const r2 = row(t(reg.key), t('info.price', { n: Math.round(price[g] * importPremium[reg.id]) }) + ' · ' + t('ui.item.demand') + ' ' + ((m.destinations(g, p.r).find((d) => d.r === reg.id)?.room ?? 0) + ''), 'boat')
-        button(r2, share ? t('ui.ship.split', { place: '', n: share }).replace('：', '') : t('ui.ship.off1'), () => {
+        const share = rule.split[reg.id] || 0,
+          wave = demandWave(reg.id)
+        // Each destination: its price for this product, the demand swell and how many it can still take.
+        const r2 = row(t(reg.key) + (wave > 1.15 ? ' ↑' : wave < 0.85 ? ' ↓' : ''), t('info.price', { n: Math.round(price[g] * importPremium[reg.id]) }) + ' · ' + t('ui.item.demand') + ' ' + ((m.destinations(g, p.r).find((d) => d.r === reg.id)?.room ?? 0) + ''), 'boat')
+        button(r2, share ? t('ui.ship.share', { n: share, pct: Math.round((100 * share) / total) }) : t('ui.ship.off1'), () => {
           m.setRule(p.id, g, { split: { ...rule.split, [reg.id]: (share + 1) % 4 } })
           void save()
           crateSettings(p, true)

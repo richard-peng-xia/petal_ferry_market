@@ -85,12 +85,44 @@ const s0 = S.fresh()
 s0.cash = 123
 const s1 = S.decode(S.encode(s0))
 assert.deepEqual(s1, s0)
+// A v8 save: its slot arrays follow the v8 order snapshot; the v9 migration moves every count to the
+// slot of the same item even where the list was reordered (the inn's landing pile gained 炒茶 before 面包).
+{
+  const colsV8 = JSON.parse(fs.readFileSync('src/cols-v8.json', 'utf8'))
+  const v8 = S.fresh()
+  v8.version = 8
+  delete v8.cols
+  const landOld = colsV8['i.land'],
+    shelfOld = colsV8['v.shelf']
+  v8.st['i.land'] = { n: 0, p: 0, i: landOld.map((g) => (g === 31 ? 7 : g === 5 ? 3 : 0)), w: 1, t: 0, paid: 0, m: 0 }
+  v8.st['v.shelf'] = { n: 0, p: 0, i: shelfOld.map((g) => (g === 37 ? 4 : 0)), w: 1, t: 0, paid: 0, m: 0 }
+  const v9 = S.migrate(JSON.parse(JSON.stringify(v8)))
+  assert(v9 && v9.version === S.SCHEMA, 'v8 migrates')
+  const landNow = S.slots(S.byId['i.land']),
+    shelfNow = S.slots(S.byId['v.shelf'])
+  assert.equal(v9.st['i.land'].i[landNow.indexOf(31)], 7, 'bread count followed the bread slot: ' + v9.st['i.land'].i)
+  assert.equal(v9.st['i.land'].i[landNow.indexOf(5)], 3, 'bouquet count followed the bouquet slot')
+  assert.equal(v9.st['i.land'].i[landNow.indexOf(33)], 0, 'the new 炒茶 slot starts empty')
+  assert.equal(v9.st['v.shelf'].i[shelfNow.indexOf(37)], 4, 'toast count followed the toast slot')
+  assert.deepEqual(v9.cols['i.land'], landNow, 'the save now records its slot order')
+  // A v9 save whose recorded order differs from today's is remapped by item on load, whatever the build.
+  const odd = S.fresh()
+  odd.st['t.shelf'] = { n: 0, p: 0, i: [9, 8, 7, 6, 5, 4, 3], w: 1, t: 0, paid: 0, m: 0 }
+  odd.cols = { 't.shelf': [...S.slots(S.byId['t.shelf'])].reverse() }
+  // (encode() stamps the current order, so the planted order is checked through repair(), which is what
+  // every load runs.)
+  const back = S.repair(JSON.parse(JSON.stringify(odd)))
+  assert(S.valid(back), 'repaired state valid')
+  const want = [...S.slots(S.byId['t.shelf'])].reverse()
+  for (const [k, g] of S.slots(S.byId['t.shelf']).entries()) assert.equal(back.st['t.shelf'].i[k], [9, 8, 7, 6, 5, 4, 3][want.indexOf(g)], 'remapped by item ' + g)
+  console.log('PASS slot-order remap: v8 → v9 by snapshot, v9+ by the order recorded in the save')
+}
 // A current save whose shelves grow in a later build is repaired on load without a schema bump.
 const s2 = S.fresh()
 s2.st['v.shelf'] = { n: 0, p: 0, i: [1, 2], w: 1, t: 0, paid: 0, m: 0 }
 s2.st['h.shelf'] = { n: 0, p: 0, i: [0, 0, NaN, 3], w: 1, t: 0, paid: 0, m: 0 }
 const s3 = S.decode(S.encode(s2))
-assert.deepEqual(s3.st['v.shelf'].i, [1, 2, 0, 0, 0, 0, 0])
+assert.deepEqual(s3.st['v.shelf'].i, [1, 2, 0, 0, 0, 0, 0, 0])
 assert.deepEqual(s3.st['h.shelf'].i, [0, 0, 0, 3, 0, 0])
 assert(S.valid(s3))
 console.log('PASS', n, 'fixtures, encode/decode round trip')

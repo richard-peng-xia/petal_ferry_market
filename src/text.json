@@ -559,6 +559,7 @@
   "ui.ship.mode.manual": "手动",
   "ui.ship.split": "{place}：{n}份",
   "ui.ship.off1": "关",
+  "ui.ship.share": "{n}份 · {pct}%",
   "ui.wanted": "最想要：{place} ↑",
   "ui.item.made": "产地：{places}",
   "ui.item.used": "用途：{places}",

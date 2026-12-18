@@ -89,7 +89,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 8,
+  version: 9,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -136,6 +136,7 @@ export const fresh = () => ({
   ship: {} as Record<string, Record<string, ShipRule>>, // crate id → item → shipping rule
   boat: { lv: 0, t: 30, cargo: [] as Cargo[] } as Boat,
   tidy: [] as Tidy[], // what the last migration moved or refunded, shown once
+  cols: {} as Record<string, number[]>, // slot order (item ids) each counted station was saved with
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
