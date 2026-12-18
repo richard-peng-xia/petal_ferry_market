@@ -67,12 +67,14 @@ const fences = (m, g) => stations.filter((p) => p.until === g && m.exists(p))
   assert(m.finds.every((f) => f.kind === 'apple' || zone(f)), 'finds stay in their zones')
   assert(m.finds.some((f) => f.kind === 'apple') || true)
   // Collect one by walking onto it.
-  const f = m.finds.find((x) => x.kind !== 'fly' && x.fall <= 0) || m.finds[0]
+  // (A butterfly moves and an apple may still be falling: take something lying still, or wait out the fall.)
+  const f = m.finds.find((x) => x.kind !== 'fly' && x.fall <= 0) || m.finds.find((x) => x.kind !== 'fly') || m.finds[0]
   const cash = s.cash,
     count = s.found[f.kind] || 0
   s.player = { x: f.x, y: f.y }
-  tick(m, 0.2)
-  assert(s.cash > cash && s.found[f.kind] === count + 1 && !m.finds.includes(f), 'find collected: ' + f.kind)
+  tick(m, f.kind === 'fly' ? 0.2 : 0.8)
+  // (Two apples can lie side by side under one tree; both are collected.)
+  assert(s.cash > cash && s.found[f.kind] >= count + 1 && !m.finds.includes(f), 'find collected: ' + f.kind + ' ' + JSON.stringify({ count, now: s.found[f.kind], left: m.finds.includes(f), f, p: s.player }))
   // Apples fall from the orchard trees.
   const t = fresh(),
     n = new Market(t)
