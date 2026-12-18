@@ -945,7 +945,7 @@ export const ups = ['bag', 'walk', 'tool'] as const
 export const prices = [
   [40, 80, 150, 280, 500, 900, 1600, 2800],
   [60, 120, 240, 480, 900],
-  [150, 600, 2400],
+  [150, 320, 600, 1400],
 ]
 // Plant slots inside a walkable field: 8 columns × 5 rows, each with its own grown/cut bit.
 export const SLOTS = 40
@@ -962,10 +962,13 @@ export const capacity = (u: number) => [10, 16, 24, 34, 46, 60, 76, 94, 120][Mat
 // upgrades add 8% each, so the top speed is 3.6. The settings pace option scales it.
 export const walkSpeed = (u: number) => 2.6 * (1 + u * 0.08)
 export const paceFactor = [0.8, 1, 1.2]
-// Harvest tools: sickle, scythe, push mower, harvester. Radius in tiles, cuts per second.
-export const toolNames = ['tool.0', 'tool.1', 'tool.2', 'tool.3']
-export const cutRadius = (l: number) => [1.15, 1.6, 2.2, 3][Math.min(l, 3)]
-export const cutRate = (l: number) => [14, 20, 30, 45][Math.min(l, 3)]
+// Harvest tools (1.7.0: five tiers): wooden sickle, iron sickle, long scythe, push mower, harvester
+// cart. Radius in tiles, cuts per second. The two pushed tools roll in front of the character.
+export const toolNames = ['tool.0', 'tool.1', 'tool.2', 'tool.3', 'tool.4']
+export const TOOLS = toolNames.length
+export const cutRadius = (l: number) => [1.15, 1.4, 1.7, 2.2, 3][Math.min(l, TOOLS - 1)]
+export const cutRate = (l: number) => [14, 17, 21, 30, 45][Math.min(l, TOOLS - 1)]
+export const pushed = (l: number) => l >= 3
 export const shelfCap = 40
 export const maxGuests = 40
 export const rushEvery = 300

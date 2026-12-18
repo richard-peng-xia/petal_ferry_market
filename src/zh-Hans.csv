@@ -500,10 +500,13 @@ ui.cargoEmpty,The boat is empty.,船上没有货。
 ui.goesto,Goes to {place},送往{place}
 ui.clerkTip,A shipping clerk fills this crate for you; a dock worker carries arrivals to the counters.,发货员会替你装箱，码头搬运工会把到货送到柜台。
 up.tool,Harvest tool,收割工具
-tool.0,Sickle,镰刀
-tool.1,Scythe,大镰刀
-tool.2,Push mower,推式割草机
-tool.3,Harvester,收割机
+tool.0,Wooden sickle,木镰刀
+tool.1,Iron sickle,铁镰刀
+tool.2,Long scythe,长柄大镰刀
+tool.3,Push mower,推式割草机
+tool.4,Harvester cart,小型收割车
+ui.toolnext,Next: {name},下一把：{name}
+msg.tool,New tool: {name}! Try it in the field.,新工具到手：{name}！去田里试一试吧
 info.tool,{name} · cuts {n} tiles around you,{name} · 周围{n}格
 opt.fx,Effects,特效强度
 opt.fx0,Low,低

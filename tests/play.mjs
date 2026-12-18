@@ -274,8 +274,20 @@ try {
   await page.locator('#sortafford').tap()
   await wait(150)
   await shot('upgrades')
+  // The harvest tool row previews the next tier; buying one closes the panel with a celebration and
+  // points at the nearest field.
+  await page.locator('#tab-me').tap()
+  await wait(250)
+  assert.equal(await page.locator('#content .tools img.tool').count(), 2, 'current and next tool previewed')
+  const toolBefore = +(await state()).hired.length // placeholder to keep the state call cheap
+  void toolBefore
+  await page.locator('#up2').tap()
+  await wait(300)
+  assert(await page.locator('#shade').isHidden(), 'panel closed after the tool purchase')
+  const hintText = await page.locator('#hint').textContent()
+  assert(/茶园|花田|麦田|薄荷田|菊花田|桂花林|草莓丛/.test(hintText || ''), 'hint points at a field: ' + hintText)
   await closePanel()
-  console.log('PASS upgrade menu keeps scroll, updates in place, tabs and sorting')
+  console.log('PASS upgrade menu keeps scroll, updates in place, tabs and sorting; tool preview and celebration')
   // 9. Persistence: export code uses the new format, a backup file downloads, a file imports.
   await tap('#settings')
   const version = await page.locator('#content p.dim').last().textContent()
@@ -283,7 +295,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM7\./.test(code), code.slice(0, 8))
+  assert(/^PFM8\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

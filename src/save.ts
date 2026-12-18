@@ -4,7 +4,7 @@ import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod,
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 7
+export const SCHEMA = 8
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -331,6 +331,16 @@ function up6(o: any): any {
   s.tidy = tidy
   return s
 }
+// Version 7 → 8: the harvest tool gains a tier (1.7.0: wooden sickle, iron sickle, long scythe, push
+// mower, harvester cart). A bought tool keeps its stats: the old scythe, mower and harvester move up
+// one tier number, so nothing the player paid for is lost.
+function up7(o: any): any {
+  const s: any = { ...o, version: 8 }
+  const up = Array.isArray(o.up) ? o.up : [0, 0, 0]
+  const tool = integer(up[2], 8) ? up[2] : 0
+  s.up = [up[0] | 0, up[1] | 0, tool >= 1 ? tool + 1 : 0]
+  return s
+}
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
   try {
@@ -342,6 +352,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 4) s = up4(s)
     if (s && s.version === 5) s = up5(s)
     if (s && s.version === 6) s = up6(s)
+    if (s && s.version === 7) s = up7(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

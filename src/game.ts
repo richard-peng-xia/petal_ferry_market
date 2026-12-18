@@ -89,7 +89,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 7,
+  version: 8,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -1328,6 +1328,12 @@ export class Market {
       if (g.st === 0) {
         if (flow.kind === 'till') {
           const shelf = P[flow.use]
+          // Shoppers wander: two in three first drift to a spot along the path before they browse.
+          if (g.w === 0 && g.id % 3 !== 0) {
+            const stroll = { x: clamp(shelf.x - 9 + (g.id % 13) * 1.5, 2.5, regions[r].w - 3), y: 12.1 + (g.id % 4) * 0.3 }
+            if (this.move(g, stroll, speed * g.sp * 0.8, dt, 'g' + g.id, r)) g.w = 1
+            continue
+          }
           const spot = { x: shelf.x + ((g.id % 3) - 1) * 0.6, y: shelf.y + 1.3 + (g.id % 2) * 0.25 }
           if (this.move(g, spot, speed * g.sp, dt, 'g' + g.id, r)) {
             g.st = 1

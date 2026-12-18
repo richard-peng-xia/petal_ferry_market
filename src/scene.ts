@@ -20,8 +20,8 @@ import {
   HEIGHT,
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, type Guest } from './game'
-import { boatPeriod, slotPos, SLOTS, fmt } from './data'
-import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite } from './art'
+import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames } from './data'
+import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
 type Voyage = { from: number; to: number; t: number; done: boolean }
@@ -53,6 +53,10 @@ export class Island extends Phaser.Scene {
   focus: { x: number; y: number; until: number; id: string } | null = null
   squash = 0
   swing = 0
+  roll = 0 // wheel angle of a pushed tool
+  cutAt = -9 // when the tool last cut something
+  sparkAt = 0
+  trailAt = 0
   dustAt = 0
   onMid: (to: number) => void = () => {}
   born = new Map<string, number>()
@@ -759,13 +763,40 @@ export class Island extends Phaser.Scene {
     if (this.squash > 0 && !s.motion) body.setDisplaySize(104 * 1.12 * (1 + this.squash), 120 * 1.12 * (1 - this.squash * 0.8))
     const side = m.axis.x < 0 ? 1 : -1
     this.stack(s.bag, x, y, side, 1)
-    // The harvest tool in hand swings while cutting.
-    const cutting = m.cuts > 0 || m.streak > 0
-    this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
-    const tool = s.up[2] || 0
-    this.icon('tool' + tool, x - side * 26, y - 24 + Math.sin(this.swing) * 3, 0.85 + tool * 0.08, y + 2)
-      .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
-      .setFlipX(m.axis.x < 0)
+    // The harvest tool: sickles and the scythe swing in the hand while cutting; the mower and the cart
+    // roll ahead of the character with turning wheels. A ring on the ground shows the tool's reach.
+    if (m.cuts) this.cutAt = this.seconds
+    const cutting = m.cuts > 0 || this.seconds - this.cutAt < 0.35
+    const tool = s.up[2] || 0,
+      z = 0.85 + tool * 0.08,
+      flip = m.axis.x < 0
+    if (pushed(tool)) {
+      const tx = x - side * 46 * z,
+        ty = y - 8 + (moving && !s.motion ? Math.sin(this.seconds * 16) * 1.5 : 0)
+      this.icon('tool' + tool, tx, ty, z, y + 2).setFlipX(flip)
+      if (!s.motion) this.roll += (Math.abs(m.vel.x) + Math.abs(m.vel.y)) * dt * 2.2
+      const w = toolWheels[tool]
+      for (const dir of [-1, 1]) this.icon('wheel', tx + dir * w.x * z, ty + w.y * z, z * 0.36, y + 3).setRotation(this.roll * (flip ? -1 : 1))
+    } else {
+      this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
+      this.icon('tool' + tool, x - side * 26, y - 24 + Math.sin(this.swing) * 3, z, y + 2)
+        .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
+        .setFlipX(flip)
+    }
+    if (cutting && s.fx && !s.motion) {
+      const rad = cutRadius(tool)
+      // Depth: above the field's bed (drawn at its y − 150) but below the plants and the character.
+      this.image('cutring' + tool, x, y + 2, rad * X * 2.1, rad * Y * 2.1, y - 60).setAlpha(0.3 + 0.08 * Math.sin(this.seconds * 9))
+      // Higher tiers add a little magic: sparks off the blade, and the cart leaves a petal trail.
+      if (tool >= 3 && this.seconds - this.sparkAt > 0.12) {
+        this.sparkAt = this.seconds
+        this.fx.push({ kind: 'sparkle', pos: { x: u.x - side * 0.7 * z, y: u.y - 0.2 }, g: tool, start: this.seconds, r })
+      }
+    }
+    if (tool >= 4 && moving && s.fx && !s.motion && this.seconds - this.trailAt > 0.14) {
+      this.trailAt = this.seconds
+      this.fx.push({ kind: 'trail', pos: { x: u.x + side * 0.4, y: u.y + 0.15 }, g: tool, start: this.seconds, r })
+    }
     if (moving && s.fx && !s.motion && this.seconds - this.dustAt > 0.1) {
       this.dustAt = this.seconds
       this.fx.push({ kind: 'dust', pos: { x: u.x + (Math.random() - 0.5) * 0.3, y: u.y + 0.1 }, g: -1, start: this.seconds, r })
@@ -811,6 +842,25 @@ export class Island extends Phaser.Scene {
       }
       if (a.kind === 'dust') {
         if (lv && rr < 0.5) this.icon('dust', X0, Y0 - 4 - rr * 10, 0.4 + rr * 0.9, 1).setAlpha(0.6 * (1 - rr * 2))
+        continue
+      }
+      if (a.kind === 'sparkle') {
+        if (lv && rr < 0.6) this.icon('spark', X0 + Math.sin(a.start * 7) * 14, Y0 - 30 - rr * 40, 0.7 * (1 - rr), 946).setAlpha(1 - rr * 1.5)
+        continue
+      }
+      if (a.kind === 'trail') {
+        if (lv) this.icon('pink', X0 + Math.sin(a.start * 5 + rr * 6) * 10, Y0 - 6 - rr * 18, 0.45 * (1 - rr * 0.5), 1.6).setRotation(rr * 5).setAlpha(0.8 * (1 - rr))
+        continue
+      }
+      if (a.kind === 'toolup') {
+        // A new tool: it rises above the character with a shine, sparks fly out, and the name floats up.
+        const k = Math.min(1, age / 0.3)
+        this.icon('tool' + a.g, x, y - 90 - k * 30 + Math.sin(age * 6) * 3, (1 + 0.2 * Math.sin(age * 10)) * (0.85 + a.g * 0.1), 958).setAlpha(1 - rr * 0.6)
+        for (let j = 0; j < 10; j++) {
+          const h = (j * 6.283) / 10
+          this.icon(j % 2 ? 'spark' : 'pink', x + Math.cos(h) * rr * 120, y - 100 + Math.sin(h) * rr * 70, (1 - rr) * 1.1, 957)
+        }
+        this.text(t(toolNames[Math.min(a.g, toolNames.length - 1)]), x, y - 160 - rr * 20, true, -1, 959).setAlpha(1 - rr * rr)
         continue
       }
       if (a.kind === 'streak') {

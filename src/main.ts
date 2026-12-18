@@ -30,7 +30,7 @@ import { Archive, encode, decode } from './save'
 import stamp from './version.json'
 import { Island } from './scene'
 import { Sound } from './audio'
-import { glyph } from './art'
+import { glyph, makeSprite } from './art'
 import { guide } from './guide'
 import './style.css'
 
@@ -44,6 +44,12 @@ const gameRoot = $('shell'),
   content = $('content'),
   stick = $('stick')
 const icons = new Map<string, string>()
+// Data URL of a world sprite (tools, wheels) for the menus.
+function spriteUrl(key: string) {
+  const k = 'sprite:' + key
+  if (!icons.has(k)) icons.set(k, makeSprite(key).toDataURL())
+  return icons.get(k)!
+}
 function img(name: string) {
   if (!icons.has(name)) icons.set(name, glyph(name).toDataURL())
   const a = new Image()
@@ -464,17 +470,44 @@ function upgrades(keep = false) {
       r: -1,
       cost: costOf(),
       build: () => {
-        const r = row('', '', ['bag', 'upgrade', 'tool'][i])
+        const r = row('', '', i === 2 ? '' : ['bag', 'upgrade', 'tool'][i])
         const name = r.querySelector('strong')!,
           sub = document.createElement('small')
         name.after(sub)
+        // The harvest tool row previews the next tool beside the current one.
+        let cur: HTMLImageElement | undefined, next: HTMLImageElement | undefined, arrow: HTMLSpanElement | undefined
+        if (i === 2) {
+          const left = r.firstElementChild as HTMLElement
+          const box = document.createElement('span')
+          box.className = 'tools'
+          cur = new Image()
+          next = new Image()
+          arrow = document.createElement('span')
+          arrow.textContent = '→'
+          cur.alt = next.alt = ''
+          cur.className = 'tool'
+          next.className = 'tool next'
+          box.append(cur, arrow, next)
+          left.prepend(box)
+        }
         live.push(() => {
           const l = s.up[i],
             p = prices[i][l]
           name.textContent = t('up.' + k) + '  ' + t('up.lvl', { n: l })
           sub.textContent = p ? t('up.change', { old: effects[i](l), new: effects[i](l + 1) }) : effects[i](l)
+          if (cur && next && arrow) {
+            cur.src = spriteUrl('tool' + l)
+            next.src = spriteUrl('tool' + Math.min(l + 1, toolNames.length - 1))
+            next.hidden = arrow.hidden = !p
+            if (p) next.title = t('ui.toolnext', { name: t(toolNames[l + 1]) })
+          }
         })
-        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'up.buy') : t('up.max')), () => m.upgradePlayer(i), 'up' + i)
+        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'up.buy') : t('up.max')), () => {
+          const before = s.up[i]
+          const ok = m.upgradePlayer(i)
+          if (ok && i === 2) toolBought(before + 1)
+          return ok
+        }, 'up' + i)
       },
     })
   }
@@ -540,6 +573,17 @@ function upgrades(keep = false) {
   }
   if (!shown.length) text(t('ui.nohire'))
 }
+// A new harvest tool: celebrate, then send the player to the nearest field to try it.
+function toolBought(level: number) {
+  const s = m.s
+  close()
+  scene.fx.push({ kind: 'toolup', pos: { ...s.player }, g: level, start: scene.seconds, r: s.region })
+  scene.banners.push({ text: t('msg.tool', { name: t(toolNames[Math.min(level, toolNames.length - 1)]) }), start: scene.seconds })
+  audio.play('unlock')
+  const fields = m.active.filter((p) => p.kind === 'source' && p.sweep)
+  fields.sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y))
+  if (fields[0]) m.pin = fields[0].id
+}
 // Pan the camera to a helper; sail there first if they work in another scene.
 let pendingFocus = ''
 function locate(id: string) {
@@ -587,6 +631,11 @@ function team(keep = false) {
     for (const j of mine) {
       const r1 = helperRow(j, upKinds.map((_, i) => () => (s.hired[j.id].lv[i] < maxLevel ? jobUpCost(j, s.hired[j.id].lv[i]) : 0)))
       button(r1.querySelector('.ups') as HTMLElement, t('act.locate'), () => locate(j.id), 'small', false, 'find-' + j.id)
+      // Tapping anywhere on the row (not a button) also finds the helper.
+      r1.classList.add('tap')
+      r1.addEventListener('click', (ev) => {
+        if (!(ev.target as HTMLElement).closest('button')) locate(j.id)
+      })
     }
   }
   const open = jobs.filter((j) => !s.hired[j.id] && m.regionOpen(j.r) && m.isOpen(j.need))

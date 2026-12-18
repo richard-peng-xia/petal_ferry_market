@@ -1628,16 +1628,16 @@ const shirts = [
   '#d96a8a', '#8aa9d8', '#b0c850', '#ff9b5a', '#7a6fcf', '#5fc8a8', '#e8b04a', '#c86a5a', '#6a8fd8',
   '#9bd08a', '#f0a0c0', '#5aa0b8', '#d8905a', '#8a7ac8', '#f06a6a', '#6ab8d8', '#d8c05a', '#a85a8a', '#58b89a',
 ]
-// Customers wear casual pastels; none of these are uniform colours.
-const casual = ['#f2a7a0', '#f7c88e', '#f6e39a', '#bfe0a8', '#a9dbd8', '#b9c8ee', '#d9b9e6', '#f0b8cf', '#c9d7a5', '#e8c9b0', '#a9cfe6', '#f1d2a0']
-// Uniforms by job type: apron/vest colour, hat colour.
-const uniform: Record<JobType, { apron: string; hat: string; trim: string }> = {
-  farm: { apron: '#4f9d5a', hat: '#e7c66b', trim: '#2f6a3a' },
-  kitchen: { apron: '#fff6ec', hat: '#ffffff', trim: '#b8b0a4' },
-  inn: { apron: '#4a7fd8', hat: '#4a7fd8', trim: '#2b4f9a' },
-  ship: { apron: '#ff8c42', hat: '#ff8c42', trim: '#b85a1a' },
-  shop: { apron: '#ffd23f', hat: '#ffd23f', trim: '#b8921a' },
-  craft: { apron: '#9b6fd0', hat: '#9b6fd0', trim: '#6a3fa0' },
+// Customers wear warm casual pastels (rose, peach, sand, sage); never a saturated uniform colour.
+const casual = ['#f2a7a0', '#f7c88e', '#f1d2a0', '#e8c9b0', '#f0b8cf', '#c9d7a5', '#dcc8b8', '#f5c6a5', '#e9b9b1', '#efd9c6', '#cfd8c0', '#f4b6a6']
+// Uniforms by job type: vest/apron colour (the whole torso), hat colour, trim.
+export const uniform: Record<JobType, { apron: string; hat: string; trim: string }> = {
+  farm: { apron: '#3f9a52', hat: '#e7c66b', trim: '#1f5a30' },
+  kitchen: { apron: '#fffaf2', hat: '#ffffff', trim: '#9a928a' },
+  inn: { apron: '#3b74d6', hat: '#3b74d6', trim: '#1f4590' },
+  ship: { apron: '#ff7f2a', hat: '#ff7f2a', trim: '#a84d12' },
+  shop: { apron: '#ffc81f', hat: '#ffc81f', trim: '#a8820f' },
+  craft: { apron: '#8f5fd0', hat: '#8f5fd0', trim: '#5c3398' },
 }
 const lookType = (k: number): JobType => jobs.find((j) => j.look === k)?.type || 'shop'
 // k: 0 player, 1..n helpers (by job look), guests pick casual looks.
@@ -1660,15 +1660,21 @@ export function person(k: number, frame = 0, guest = false) {
         e(17, -38, 10, 15, ink)
       }
       for (const j of [-1, 1]) e(j * 15, -21 - j * frame * 3, 6, 8, '#ffcc94', ink)
-      b(-14, -35, 28, 27, 9, u ? '#e8e0d2' : f, ink, 2.5)
+      b(-14, -35, 28, 27, 9, u ? u.apron : f, ink, 2.5)
       if (u) {
-        // Apron with a strap and a pocket, in the job colour.
-        b(-11, -31, 22, 23, 4, u.apron, u.trim, 1.8)
-        line(u.trim, 2, -8, -31, -4, -37)
-        line(u.trim, 2, 8, -31, 4, -37)
-        b(-6, -22, 12, 7, 2, u.trim + '66')
+        // The whole torso is the job colour: a vest with a white collar, a pocket and a name badge.
+        b(-14, -35, 28, 27, 9, u.apron, ink, 2.5)
+        poly('#fffdf5', ink, 1.4, -7, -35, 0, -27, 7, -35)
+        b(-7, -20, 14, 7, 2, u.trim + '77')
+        line(u.trim, 1.6, -7, -20, 7, -20)
+        b(3, -31, 8, 5, 1, '#fffdf5', ink, 1.1)
+        for (const d of [-26, -18]) e(0, d, 1.6, 1.6, u.trim)
+      } else if (guest) {
+        // Casual touches: a belt, a scarf or a little backpack, so no two shoppers look alike.
+        if (k % 3 === 0) b(-12, -24, 24, 6, 2, '#ffffff66')
+        if (k % 5 === 0) b(-13, -36, 26, 6, 3, '#f6e3a0', ink, 1.3)
+        if (k % 4 === 2) b(-22, -33, 9, 16, 4, '#d98a6a', ink, 1.4)
       }
-      if (guest && k % 3 === 0) b(-12, -24, 24, 6, 2, '#ffffff66')
       at(0, -45, 1, () => head(k))
       if (k === 0) {
         e(0, -60, 30, 8, honey, ink, 2.4)
@@ -1680,42 +1686,136 @@ export function person(k: number, frame = 0, guest = false) {
       } else if (!guest && u) {
         const type = lookType(k)
         if (type === 'kitchen') {
-          // Chef hat.
-          b(-14, -78, 28, 20, 5, u.hat, '#b8b0a4', 2)
-          e(-10, -80, 9, 8, u.hat, '#b8b0a4', 2)
-          e(0, -83, 10, 9, u.hat, '#b8b0a4', 2)
-          e(10, -80, 9, 8, u.hat, '#b8b0a4', 2)
+          // Tall chef's toque.
+          b(-14, -82, 28, 24, 5, u.hat, '#b8b0a4', 2)
+          e(-11, -84, 10, 9, u.hat, '#b8b0a4', 2)
+          e(0, -88, 11, 10, u.hat, '#b8b0a4', 2)
+          e(11, -84, 10, 9, u.hat, '#b8b0a4', 2)
+          b(-14, -64, 28, 6, 2, '#eae2d6', '#b8b0a4', 1.5)
         } else if (type === 'farm') {
-          e(0, -60, 30, 8, u.hat, ink, 2.4)
-          b(-16, -76, 32, 16, 8, u.hat, ink, 2.4)
-          b(-16, -66, 32, 5, 2, u.apron)
+          // Wide straw hat with a green band.
+          e(0, -60, 34, 9, u.hat, ink, 2.4)
+          b(-17, -78, 34, 18, 9, u.hat, ink, 2.4)
+          b(-17, -67, 34, 6, 2, u.apron)
         } else if (type === 'inn') {
-          // Headscarf.
-          b(-20, -70, 40, 12, 6, u.hat, ink)
-          poly(u.hat, ink, 2, 18, -66, 26, -58, 14, -58)
+          // Bandana with a knot at the side.
+          b(-21, -72, 42, 14, 7, u.hat, ink, 2)
+          poly(u.hat, ink, 2, 20, -68, 30, -58, 16, -58)
+          e(21, -66, 4, 4, u.trim)
         } else if (type === 'ship') {
-          // Cap with a short peak.
-          b(-18, -74, 36, 16, 7, u.hat, ink)
-          b(-6, -62, 28, 6, 3, u.hat, ink, 1.6)
+          // Dock cap with a long peak and an anchor badge.
+          b(-19, -76, 38, 18, 8, u.hat, ink, 2)
+          b(-4, -63, 30, 7, 3, u.hat, ink, 1.6)
+          e(-6, -68, 5, 5, '#fff6d9', ink, 1.2)
+          line(ink, 1.4, -6, -71, -6, -65)
+        } else if (type === 'craft') {
+          // Tilted beret.
+          e(-5, -69, 22, 10, u.hat, ink, 2.2)
+          e(-3, -76, 3, 3, u.trim)
         } else {
-          b(-20, -70, 40, 12, 6, u.hat, ink)
-          e(0, -68, 6, 4, u.trim)
+          // Shop cap with a dark band.
+          b(-20, -72, 40, 14, 7, u.hat, ink, 2)
+          b(-20, -63, 40, 5, 2, u.trim)
         }
       } else if (k % 4 === 1) {
-        e(0, -60, 28, 7, '#f6d9a0', ink, 2)
-        b(-16, -76, 32, 16, 8, '#f6d9a0', ink, 2)
-        b(-16, -66, 32, 5, 2, red)
+        // Sun visor.
+        b(-16, -66, 32, 6, 3, '#fff6ef', ink, 1.6)
+        poly('#ffd9b3', ink, 1.6, -14, -60, 14, -60, 20, -54, -20, -54)
       } else if (k % 4 === 2) {
         e(-15, -63, 8, 8, '#613c33', ink)
         petal(-13, -63, 5, '#ff9f73')
       } else if (k % 4 === 3) {
-        b(-18, -70, 36, 10, 5, '#5a8ad0', ink)
-        poly('#5a8ad0', ink, 2, -18, -64, 0, -58, 18, -64)
+        // Headband with a bow.
+        b(-18, -68, 36, 6, 3, '#f0a7c0', ink, 1.6)
+        e(12, -70, 5, 4, '#ff9fb0', ink, 1.2)
+        e(20, -70, 5, 4, '#ff9fb0', ink, 1.2)
+      } else {
+        // Round glasses.
+        for (const j of [-1, 1]) e(j * 7, -42, 5.5, 5.5, '#ffffff55', ink, 1.6)
+        line(ink, 1.4, -1.5, -42, 1.5, -42)
       }
       if (!k) basket(-21, -23, 0.71)
     },
     1.6,
   )
+}
+// Harvest tools, one painter for all five tiers so the style stays consistent: a soft ink outline,
+// a clear silhouette at 60–100 px, wood → iron → copper → red enamel → enchanted gold. Pushed tools
+// (3, 4) are drawn without wheels; the renderer adds turning wheels at `toolWheels`.
+export const toolWheels: Record<number, { x: number; y: number }> = { 3: { x: 18, y: 21 }, 4: { x: 23, y: 31 } }
+const iron = '#d8dde0',
+  ironShade = '#9ea6ab',
+  copper = '#d9823a',
+  handle = (x1: number, y1: number, x2: number, y2: number, w = 7, col = wood) => {
+    line(ink, w + 3.5, x1, y1, x2, y2)
+    line(col, w, x1, y1, x2, y2)
+    line('#ffffff55', 1.6, x1 + 1.5, y1, x2 + 1.5, y2)
+  },
+  curve = (cx: number, cy: number, r: number, a0: number, a1: number, w: number, col: string, edge: string) => {
+    c.beginPath()
+    c.arc(cx, cy, r, a0, a1)
+    paint('', ink, w + 3.5)
+    c.beginPath()
+    c.arc(cx, cy, r, a0, a1)
+    paint('', col, w)
+    c.beginPath()
+    c.arc(cx, cy, r - w * 0.3, a0 + 0.15, a1 - 0.15)
+    paint('', edge, 1.6)
+  }
+export function tool(level: number) {
+  switch (level) {
+    case 0:
+      // Wooden sickle: a light wooden blade lashed to a short handle.
+      handle(2, 30, 7, 2, 7)
+      line('#6a3f2a', 2, 0, 22, 5, 24)
+      line('#6a3f2a', 2, 0, 17, 5, 19)
+      curve(-6, -6, 18, -0.3, 2.6, 7, '#e8b57a', '#fff0d0')
+      break
+    case 1:
+      // Iron sickle: the same shape in bright iron, a red leather grip and a copper rivet.
+      handle(2, 30, 7, 2, 7)
+      b(-3, 20, 10, 6, 2, red, ink, 1.4)
+      curve(-6, -6, 18, -0.3, 2.6, 7, iron, '#ffffff')
+      e(6, 2, 2.6, 2.6, copper, ink, 1.2)
+      break
+    case 2:
+      // Long scythe: a tall shaft with a cross grip, a copper ferrule and a wide iron blade.
+      handle(12, 42, -8, -26, 6)
+      handle(0, 10, 12, 16, 5, '#a66b3e')
+      e(-8, -26, 5.5, 5.5, copper, ink, 1.8)
+      curve(-4, -24, 26, 0.1, 2.3, 7.5, iron, '#ffffff')
+      line(ironShade, 2, -20, -8, -4, 2)
+      break
+    case 3:
+      // Push mower: a red enamel body on a copper frame, a brass reel, a long push handle.
+      handle(14, -2, 30, -36, 6)
+      b(-26, -6, 52, 26, 7, '#e35a4a', ink, 2.5)
+      b(-24, -12, 48, 10, 4, copper, ink, 2)
+      b(-22, 10, 44, 6, 2, '#ffd166')
+      e(0, 6, 5, 5, gold, ink, 1.4)
+      b(-28, 18, 56, 7, 3, ironShade, ink, 1.6)
+      for (let j = 0; j < 5; j++) line('#fff3c0', 1.5, -22 + j * 11, 19, -18 + j * 11, 24)
+      break
+    default:
+      // Harvester cart: enchanted gold with a glass hopper, a soft glow, sparkles and a petal flag.
+      e(0, 6, 44, 36, '#fff6c855')
+      handle(20, -8, 34, -36, 6)
+      b(-32, -8, 64, 34, 9, '#e3b23a', ink, 2.5)
+      b(-30, -2, 60, 6, 2, '#ffd166')
+      b(-14, -28, 32, 20, 5, '#cfe4f0', ink, 2)
+      line('#ffffffaa', 2.2, -9, -22, -2, -24)
+      b(-36, 24, 72, 8, 3, ironShade, ink, 1.6)
+      for (let j = 0; j < 7; j++) line('#fff3c0', 1.5, -30 + j * 10, 25, -27 + j * 10, 31)
+      line('#7b4f33', 2.5, 24, -28, 24, -44)
+      petal(26, -46, 6, '#ffb3c6', 5)
+      for (const [a, d, k] of [
+        [-34, -14, 0.7],
+        [36, 10, 0.55],
+        [-10, -36, 0.5],
+      ])
+        at(a, d, k, () => poly('#9be6ff', '', 0, 0, -10, 3, -3, 9, 0, 3, 2, 0, 10, -3, 2, -10, 0, -3, -3))
+      break
+  }
 }
 export function makeSprite(key: string) {
   return canvas(
@@ -1729,8 +1829,10 @@ export function makeSprite(key: string) {
         line(ink, 2.5, -7, -8, -7, -18, 7, -18, 7, -8)
         petal(0, 4, 6, '#ff9fb0')
       } else if (key.startsWith('job-')) {
-        const type = key.slice(4)
-        e(0, 0, 20, 20, '#fff6d9', ink, 2.4)
+        const type = key.slice(4) as JobType
+        // The badge ring is the job colour, so the icon reads from across the scene.
+        e(0, 0, 21, 21, '#fff6d9', uniform[type]?.apron || ink, 4)
+        e(0, 0, 21, 21, '', ink, 1.2)
         if (type === 'farm') {
           line('#8a5a3a', 4, -2, 12, 4, 2)
           c.beginPath()
@@ -1789,33 +1891,17 @@ export function makeSprite(key: string) {
         e(9, -2, 6, 5, '#f8ecd088')
       } else if (key === 'piece') {
         leaf(0, 0, 0.7, 1.2, '#6fb95a')
-      } else if (key === 'tool0') {
-        line('#8a5a3a', 6, -2, 30, 6, 4)
-        c.beginPath()
-        c.arc(-6, -6, 18, -0.3, 2.6)
-        paint('', '#d8dde0', 6)
-        c.beginPath()
-        c.arc(-6, -6, 18, -0.3, 2.6)
-        paint('', ink, 2)
-      } else if (key === 'tool1') {
-        line('#8a5a3a', 6, 4, 36, -6, -20)
-        c.beginPath()
-        c.arc(-2, -22, 26, 0.1, 2.3)
-        paint('', '#d8dde0', 7)
-        c.beginPath()
-        c.arc(-2, -22, 26, 0.1, 2.3)
-        paint('', ink, 2)
-      } else if (key === 'tool2') {
-        b(-24, -2, 48, 26, 6, '#e35a4a', ink, 2.5)
-        b(-20, 24, 40, 6, 2, '#4a4d49', ink, 1.5)
-        line('#8a5a3a', 5, 10, -2, 22, -34)
-        for (const a of [-16, 16]) e(a, 26, 7, 7, '#4a4d49', ink, 2)
-      } else if (key === 'tool3') {
-        b(-30, -10, 60, 34, 8, '#e3b23a', ink, 2.5)
-        b(-34, 24, 68, 10, 3, '#4a4d49', ink, 1.5)
-        for (let j = 0; j < 5; j++) line('#b8891f', 2, -28 + j * 14, 28, -22 + j * 14, 34)
-        b(-10, -24, 20, 16, 4, '#cfe4f0', ink, 2)
-        for (const a of [-22, 22]) e(a, 32, 8, 8, '#4a4d49', ink, 2)
+      } else if (key.startsWith('tool')) tool(+key.slice(4))
+      else if (key === 'wheel') {
+        // A wheel drawn apart from the pushed tools, so the renderer can turn it as the cart rolls.
+        e(0, 0, 15, 15, '#4a4d49', ink, 2.2)
+        for (let j = 0; j < 2; j++) at(0, 0, 1, () => line('#c9ccc6', 3, -11, 0, 11, 0), (j * Math.PI) / 2)
+        e(0, 0, 4.5, 4.5, '#e3b23a', ink, 1.4)
+      } else if (key.startsWith('cutring')) {
+        // The reach of the harvest tool, drawn on the ground while cutting, in the tool's colour.
+        const col = ['#c87c45', '#9ea6ab', '#d9823a', '#e35a4a', '#e3b23a'][+key.slice(7)] || '#e3b23a'
+        e(0, 0, 40, 40, col + '22', col + 'cc', 3.5)
+        e(0, 0, 33, 33, '', '#ffffff55', 1.5)
       } else if (key === 'petal') petal(0, 0, 7)
       else if (key === 'pink') petal(0, 0, 7, '#ffb3c6', 5)
       else if (key === 'spark') {

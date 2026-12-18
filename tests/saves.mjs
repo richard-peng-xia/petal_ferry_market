@@ -44,7 +44,9 @@ for (const f of files) {
     assert.deepEqual(Object.keys(s.hired).sort(), Object.keys(before.hired).sort(), f + ' staff')
     const oldMach = Object.keys(before.mach).filter((id) => Object.hasOwn(S.machineById, id)).sort()
     assert.deepEqual(Object.keys(s.mach).sort(), oldMach, f + ' machines')
-    assert.deepEqual(s.up.slice(0, before.up.length), before.up, f + ' upgrades kept (new slots start at 0)')
+    // 1.7.0 (v8) added a tool tier: a bought scythe, mower or harvester moves up one tier number.
+    const wantUp = before.up.map((v, i) => (i === 2 && before.version <= 7 && v >= 1 ? v + 1 : v))
+    assert.deepEqual(s.up.slice(0, before.up.length), wantUp, f + ' upgrades kept (tool tier mapped, new slots start at 0)')
     assert.equal(s.orders, before.orders, f + ' orders')
     assert.equal(s.checkins, before.checkins, f + ' check-ins')
     for (const [id, st] of Object.entries(before.st))

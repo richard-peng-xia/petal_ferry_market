@@ -565,6 +565,27 @@ html.large {
   color: #fff;
   border-color: var(--green);
 }
+#content .row.tap {
+  cursor: pointer;
+}
+#content .tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+#content .tools img.tool {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #eef6e3;
+}
+#content .tools img.tool.next {
+  background: #fff2c4;
+}
+#content .tools span {
+  color: #8a6a4a;
+  font-weight: 800;
+}
 #content .row.afford {
   background: #eef9e6;
   margin: 0 -10px;
