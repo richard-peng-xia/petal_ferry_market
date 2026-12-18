@@ -718,3 +718,11 @@ save.auto,Restore from an automatic backup,从自动备份恢复
 save.autoTip,"The game keeps a copy every few minutes. Pick one to go back to; your current game is kept so you can undo.",游戏每隔几分钟会自动存一份。选一份就能回到那时候；现在的进度会先留着，随时可以撤销。
 save.autoNone,No automatic backups yet.,还没有可用的自动备份。
 save.pick,Restore,恢复这份
+ui.need.hire,No {item} · hire: {job},缺{item} · 需要雇佣：{job}
+ui.need.busy,No {item} · the {job} {name} is busy,缺{item} · {job}{name}在忙
+ui.need.abroad,No {item} · {place} needs a {job},缺{item} · {place}需要雇佣：{job}
+g.hire,{place} needs {item}: hire a {job} at this sign,{place}缺{item}：在这块招工牌雇一位{job}
+ui.staff.carries,Carries: {list},搬：{list}
+ui.staff.at,minds the {place},守在{place}
+ui.staff.tend,cleans up,收拾打扫
+ui.need.unlock,No {item} · first buy {plot} in {place},缺{item} · 先在{place}买下：{plot}

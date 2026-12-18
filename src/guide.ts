@@ -73,6 +73,18 @@ export function guide(m: Market): Hint {
       return to(dest.id)
     }
   }
+  // A station waiting for something only an unhired helper brings (1.14.2): point at the hire pad.
+  // (Goods waiting on the landing pile come first: that nudge is older and about the dock.)
+  const docked = s.open.includes('r1') && vis.some((p) => p.kind === 'land') && m.landWait[r] > LAND_WAIT
+  if (!docked) for (const p of vis) {
+    if (p.kind !== 'make' && p.kind !== 'shelf' && p.kind !== 'pass') continue
+    for (const g of m.takesList(p)) {
+      const w = m.why(p, g)
+      if (w.kind !== 'hire' || !w.job) continue
+      const pad = m.padOf(w.job)
+      if (pad && pad.r === r && m.exists(pad)) return h('g.hire', pad.id, { item: t(goods[g]), place: t(p.key), job: t(w.job.key) })
+    }
+  }
   // Urgent upkeep.
   const bath = vis.find((p) => p.kind === 'bath')
   if (bath && m.sta(bath.id).n === 0 && !s.hired['i.paper']) return bag.includes(20) ? to(bath.id) : h('i03', 'i.paper')

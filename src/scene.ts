@@ -136,13 +136,25 @@ export class Island extends Phaser.Scene {
     if (n > max) this.text('×' + n, x, y - 7 * shown - 24, false, -1, depth + 1)
   }
   // Warning badge above a station whose request cannot be filled, with the reason.
+  // Hire pads a warning points at this frame (1.14.2); drawn with a bobbing marker after the stations.
+  private wanted = new Set<string>()
   private warn(p: Station, x: number, y: number, pulse: number) {
     const m = this.market
-    for (const g of m.takesList(p)) {
-      const why = m.blocker(p, g)
-      if (!why) continue
-      this.icon('bang', x - 70, y - 2 + pulse * 2, 0.8, 803)
-      this.text(t('ui.block.' + why, { item: t(goods[g]) }), x + 12, y, false, -1, 803)
+    const order = m.takesList(p).map((g) => ({ g, why: m.why(p, g) }))
+    const rank = (k: string) => (k === 'hire' || k === 'abroad' ? 0 : k === 'busy' || k === 'unlock' ? 1 : 2)
+    order.sort((a, b) => rank(a.why.kind) - rank(b.why.kind))
+    for (const { g, why } of order) {
+      if (!why.kind) continue
+      const line = m.needText(p, g)
+      this.icon('bang', x - 70 - line.length * 3, y - 2 + pulse * 2, 0.8, 803)
+      this.text(line, x + 12, y, why.kind === 'hire', -1, 803)
+      // 需要雇佣: an arrow beside the line points toward the hire pad, which gets a marker.
+      const pad = why.kind === 'hire' && why.job ? m.padOf(why.job) : undefined
+      if (pad && pad.r === p.r && m.exists(pad)) {
+        const side = pad.x * X >= x ? 1 : -1
+        this.icon('arrow', x + 12 + side * (line.length * 8 + 40) + (this.market.s.motion ? 0 : pulse * 4 * side), y, 0.62, 804).setFlipX(side < 0)
+        this.wanted.add(pad.id)
+      }
       return
     }
   }
@@ -283,8 +295,11 @@ export class Island extends Phaser.Scene {
         // Goods the boat cannot take anywhere right now: say so instead of looking stuck.
         if (total && m.crateWait[p.r] > 8) this.text(t('ui.crateWait'), x, y - dy - 34, false, -1, 802)
       }
+      // 1.14.2: a line that names whom to hire (here or in another scene), or a busy helper, comes before
+      // the plain "缺货：需要某地的某物".
       const lack = p.kind === 'shelf' ? m.missing(p) : []
-      if (lack.length) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
+      const actionable = p.kind === 'shelf' && m.takesList(p).some((g) => ['hire', 'busy', 'abroad', 'unlock'].includes(m.why(p, g).kind))
+      if (lack.length && !actionable) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
       else if (p.kind === 'shelf') this.warn(p, x, y - dy - 34, pulse)
       if (p.kind === 'ferry' && distance(s.player, p) < 4.5) {
         const abroad = m.routesOf(p).abroad
@@ -971,7 +986,16 @@ export class Island extends Phaser.Scene {
     this.belts(r)
     const focus = guide(m).id
     const range = half + 150
+    this.wanted.clear()
     for (const p of vis) if (Math.abs(p.x * X - this.cx) < range) this.pad(p, focus, half)
+    // Hire pads that a waiting station needs (1.14.2): a bobbing marker and a ring.
+    for (const id of this.wanted) {
+      const q = P[id]
+      if (!q || id === focus) continue
+      const bob = this.market.s.motion ? 0 : Math.sin(this.seconds * 5) * 5
+      this.image('glow', q.x * X, q.y * Y + 3, 116, 72, 1)
+      this.icon('point', q.x * X, q.y * Y - 150 + bob, 0.98, 875)
+    }
     const f = P[focus]
     if (f && f.r === r && m.target !== focus && s.walked) {
       const key = [focus, r, Math.round(u.x * 2), Math.round(u.y * 2)].join(',')

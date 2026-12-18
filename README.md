@@ -155,6 +155,9 @@ CHROME=/path/to/chromium npm test
 - `tests/estate.mjs`: the estate (1.12.0): milk → cheese / ice cream / milk tea and wool → yarn → scarf with no player, the farm shop, the bakery and night stall buyers, animals wandering, greeting and petting, the v11 → v12 migration.
 - `tests/explore.mjs`: land parcels and fences, never getting stuck, discoveries, chests and the picnic, riding, rain and the day, the v12 → v13 migration.
 - `tests/scenes.mjs`: every scene grew, docks on the shore, every station, pad, dock, chest and resting place reachable from the landing, the open land pays out, helpers saved inside a landmark step out.
+- `tests/routes.mjs [--table] [--gaps]`: the routing audit: every route between stations in a scene and the jobs and machines that carry it; fails if a route has no job.
+- `tests/delivery.mjs`: on the 240-minute bot save (and `tests/fixtures/my-ipad.txt` when present): bread and jam reach the jam bun table and buns are made; cheese reaches the farm shop and, by boat, the windmill bakery counter; the 需要雇佣 line appears without the helper, names the job and pad, goes away after hiring, and says busy when a hired helper has not come.
+- `tests/hint.mjs` (browser): the same lines on screen after importing modified bot saves, hiring on the pad, the staff overview's 搬： lines; `SHOTS=dir` saves the pictures.
 - `tests/autodiag.mjs [minutes]`: automation diagnostic (full piles, starved stations, idle helpers, blocked belts).
 - `tests/mkstale.mjs`: regenerates `tests/fixtures/v5-stale.txt`.
 - `tests/shots-ship.mjs`, `tests/shots-tools.mjs`, `tests/shots-staff.mjs`, `tests/shots-cart.mjs`, `tests/shots-auto.mjs`, `tests/shots-estate.mjs`, `tests/shots-explore.mjs`, `tests/shots-scenes.mjs`: the pull-request screenshots (`SHOTS=dir`).
