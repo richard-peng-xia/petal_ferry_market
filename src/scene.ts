@@ -19,7 +19,7 @@ import {
   Y,
   HEIGHT,
 } from './data'
-import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, type Guest } from './game'
+import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames } from './data'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
@@ -774,39 +774,56 @@ export class Island extends Phaser.Scene {
     if (this.squash > 0 && !s.motion) body.setDisplaySize(104 * 1.12 * (1 + this.squash), 120 * 1.12 * (1 - this.squash * 0.8))
     const side = m.axis.x < 0 ? 1 : -1
     this.stack(s.bag, x, y, side, 1)
-    // The harvest tool: sickles and the scythe swing in the hand while cutting; the mower and the cart
-    // roll ahead of the character with turning wheels. A ring on the ground shows the tool's reach.
+    // The harvest tool (1.10.0): shown only while the character is in a field by default (Settings →
+    // 显示收割工具). Sickles and the scythe swing in the hand while cutting; the mower is pushed low in
+    // front and the cart trails behind, both drawn small and behind the character, and faded when they
+    // would cover a station or pile. Outside fields a held tool rides small on the back; pushed tools
+    // are put away. None of it touches movement, collisions or taps. A ring shows the tool's reach.
     if (m.cuts) this.cutAt = this.seconds
     const cutting = m.cuts > 0 || this.seconds - this.cutAt < 0.35
     const tool = s.up[2] || 0,
-      z = 0.85 + tool * 0.08,
-      flip = m.axis.x < 0
-    if (pushed(tool)) {
-      const tx = x - side * 46 * z,
-        ty = y - 8 + (moving && !s.motion ? Math.sin(this.seconds * 16) * 1.5 : 0)
-      this.icon('tool' + tool, tx, ty, z, y + 2).setFlipX(flip)
-      if (!s.motion) this.roll += (Math.abs(m.vel.x) + Math.abs(m.vel.y)) * dt * 2.2
-      const w = toolWheels[tool]
-      for (const dir of [-1, 1]) this.icon('wheel', tx + dir * w.x * z, ty + w.y * z, z * 0.36, y + 3).setRotation(this.roll * (flip ? -1 : 1))
-    } else {
-      this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
-      this.icon('tool' + tool, x - side * 26, y - 24 + Math.sin(this.swing) * 3, z, y + 2)
-        .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
-        .setFlipX(flip)
+      flip = m.axis.x < 0,
+      inField = vis.some((p) => p.sweep && near(u, p)),
+      showTool = s.toolShow === 0 || (s.toolShow === 1 && inField),
+      z = (0.62 + tool * 0.05) * (showTool ? 1 : 0.55)
+    // Fade a tool that would sit over a station's piles or tags, so nothing is hidden behind it.
+    const covers = (tx: number, ty: number) => vis.some((p) => !p.sweep && p.kind !== 'plot' && Math.abs(p.x * X - tx) < 80 && ty > p.y * Y - 150 && ty < p.y * Y + 10)
+    if (s.toolShow !== 2) {
+      if (pushed(tool)) {
+        if (showTool) {
+          // Mower: pushed low in front. Cart: trailing behind on the stack side. Both behind the character.
+          const ahead = tool === 3
+          const tx = ahead ? x - side * 30 * z : x + side * 34 * z,
+            ty = y - 2 + (moving && !s.motion ? Math.sin(this.seconds * 16) * 1.2 : 0)
+          const a = covers(tx, ty) ? 0.5 : 1
+          this.icon('tool' + tool, tx, ty - 10 * z, z, y - 1).setFlipX(ahead ? flip : !flip).setAlpha(a)
+          if (!s.motion) this.roll += (Math.abs(m.vel.x) + Math.abs(m.vel.y)) * dt * 2.6
+          const w = toolWheels[tool]
+          for (const dir of [-1, 1]) this.icon('wheel', tx + dir * w.x * z, ty - 10 * z + w.y * z, z * 0.36, y - 0.5).setRotation(this.roll * (flip ? -1 : 1)).setAlpha(a)
+        }
+      } else if (showTool) {
+        this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
+        this.icon('tool' + tool, x - side * 24, y - 26 + Math.sin(this.swing) * 3, z, y + 2)
+          .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
+          .setFlipX(flip)
+      } else if (s.toolShow === 1) {
+        // Carried on the back, small, under the stack.
+        this.icon('tool' + tool, x + side * 12, y - 44, z, y + 0.5).setRotation(side * 0.7).setFlipX(!flip).setAlpha(0.9)
+      }
     }
-    if (cutting && s.fx && !s.motion) {
+    if (cutting && s.fx && !s.motion && showTool) {
       const rad = cutRadius(tool)
       // Depth: above the field's bed (drawn at its y − 150) but below the plants and the character.
-      this.image('cutring' + tool, x, y + 2, rad * X * 2.1, rad * Y * 2.1, y - 60).setAlpha(0.3 + 0.08 * Math.sin(this.seconds * 9))
+      this.image('cutring' + tool, x, y + 2, rad * X * 2.1, rad * Y * 2.1, y - 60).setAlpha(0.22 + 0.06 * Math.sin(this.seconds * 9))
       // Higher tiers add a little magic: sparks off the blade, and the cart leaves a petal trail.
       if (tool >= 3 && this.seconds - this.sparkAt > 0.12) {
         this.sparkAt = this.seconds
-        this.fx.push({ kind: 'sparkle', pos: { x: u.x - side * 0.7 * z, y: u.y - 0.2 }, g: tool, start: this.seconds, r })
+        this.fx.push({ kind: 'sparkle', pos: { x: u.x - side * 0.5, y: u.y - 0.2 }, g: tool, start: this.seconds, r })
       }
     }
-    if (tool >= 4 && moving && s.fx && !s.motion && this.seconds - this.trailAt > 0.14) {
+    if (tool >= 4 && moving && inField && showTool && s.fx && !s.motion && this.seconds - this.trailAt > 0.14) {
       this.trailAt = this.seconds
-      this.fx.push({ kind: 'trail', pos: { x: u.x + side * 0.4, y: u.y + 0.15 }, g: tool, start: this.seconds, r })
+      this.fx.push({ kind: 'trail', pos: { x: u.x + side * 0.6, y: u.y + 0.15 }, g: tool, start: this.seconds, r })
     }
     if (moving && s.fx && !s.motion && this.seconds - this.dustAt > 0.1) {
       this.dustAt = this.seconds

@@ -297,6 +297,11 @@ function settings(keep = false) {
     void save()
     settings(true)
   }, m.s.labels ? 'primary' : '', false, 'opt-labels')
+  button(row(t('opt.toolshow')), t('opt.toolshow' + m.s.toolShow), () => {
+    m.s.toolShow = (m.s.toolShow + 1) % 3
+    void save()
+    settings(true)
+  }, m.s.toolShow === 1 ? '' : 'primary', false, 'opt-toolshow')
   wide('save.menu', backup, 'backups')
   text(backupAge(), 'dim')
   text(t('opt.version', { v: stamp.version, d: stamp.built }), 'dim')

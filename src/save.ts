@@ -5,7 +5,7 @@ import colsV8 from './cols-v8.json'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 9
+export const SCHEMA = 10
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -28,6 +28,7 @@ export function valid(s: State) {
       integer(s.pace, 2) &&
       typeof s.shake === 'boolean' &&
       typeof s.labels === 'boolean' &&
+      integer(s.toolShow, 2) &&
       list(s.bag, (g) => integer(g, goods.length - 1), 130) &&
       list(s.open, (g) => str(g), 400) &&
       Object.entries(s.st).every(
@@ -383,6 +384,10 @@ function up8(o: any): any {
   }
   return s
 }
+// Version 9 → 10: the harvest-tool display option (shown only while harvesting by default).
+function up9(o: any): any {
+  return { ...o, version: 10, toolShow: 1 }
+}
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
   try {
@@ -396,6 +401,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 6) s = up6(s)
     if (s && s.version === 7) s = up7(s)
     if (s && s.version === 8) s = up8(s)
+    if (s && s.version === 9) s = up9(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

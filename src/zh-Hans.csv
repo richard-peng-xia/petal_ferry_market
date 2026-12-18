@@ -521,6 +521,10 @@ opt.pace1,Normal,正常
 opt.pace2,Fast,快
 opt.shake,Camera shake,镜头晃动
 opt.labels,Show staff names,显示伙伴名字
+opt.toolshow,Show harvest tool,显示收割工具
+opt.toolshow0,Always,总是显示
+opt.toolshow1,Only while harvesting,只在收割时
+opt.toolshow2,Hidden,隐藏
 act.locate,Find,找到
 msg.focus,{name} is in {place}.,{name}在{place}。
 job.type.farm,Farm,农活

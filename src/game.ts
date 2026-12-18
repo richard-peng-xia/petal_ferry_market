@@ -89,7 +89,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 9,
+  version: 10,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -133,6 +133,7 @@ export const fresh = () => ({
   pace: 1, // movement speed option 0 slow 1 normal 2 fast
   shake: true, // camera shake on big moments
   labels: false, // names above staff
+  toolShow: 1, // harvest tool: 0 always shown, 1 only while harvesting in a field, 2 hidden
   ship: {} as Record<string, Record<string, ShipRule>>, // crate id → item → shipping rule
   boat: { lv: 0, t: 30, cargo: [] as Cargo[] } as Boat,
   tidy: [] as Tidy[], // what the last migration moved or refunded, shown once
