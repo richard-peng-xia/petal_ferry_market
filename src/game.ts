@@ -890,9 +890,9 @@ export class Market {
         if (q.id === p.id) continue
         const takes = q.kind === 'make' ? slots(q).includes(g) : q.kind === 'shelf' || q.kind === 'ferry' ? q.items.includes(g) : q.kind === 'pass' ? q.item === g : false
         if (!takes) continue
-        const belt = machines.some((mc) => mc.from === p.id && mc.to.includes(q.id) && s.mach[mc.id])
+        const belt = machines.find((mc) => mc.from === p.id && mc.to.includes(q.id) && s.mach[mc.id])
         const helper = jobs.some((j) => s.hired[j.id] && j.routes.some(([a, b]) => a === p.id && b === q.id))
-        local.push({ name: q.kind === 'ferry' ? t('s.crate') : t(q.key), via: belt ? 'ui.via.belt' : helper ? 'ui.via.staff' : 'ui.via.you' })
+        local.push({ name: q.kind === 'ferry' ? t('s.crate') : t(q.key), via: belt ? (belt.kind === 'cable' ? 'ui.via.cable' : 'ui.via.belt') : helper ? 'ui.via.staff' : 'ui.via.you' })
       }
     }
     const crate = crateOf(p.r)
@@ -900,6 +900,25 @@ export class Market {
     const items = p.kind === 'ferry' ? p.items : crate && g >= 0 && crate.items.includes(g) ? [g] : []
     for (const item of items) for (const q of shipTargets(item, p.r)) if (this.regionOpen(q.r) && this.isOpen(q.group) && !abroad.includes(q.r)) abroad.push(q.r)
     return { local, abroad }
+  }
+  // How arrivals leave a scene's landing pile: by crane, by the dock worker, or by the free dock hand's cart.
+  landVia(r: number) {
+    const s = this.s
+    if (machines.some((mc) => mc.r === r && mc.kind === 'crane' && s.mach[mc.id])) return 'ui.via.crane'
+    if (jobs.some((j) => j.r === r && j.id.endsWith('.dock') && s.hired[j.id])) return 'ui.via.staff'
+    return 'ui.via.cart'
+  }
+  // Where the goods on a landing pile go (or, when it is empty, where its imports would go): counter names.
+  landRoutes(r: number): string[] {
+    const land = landOf(r)
+    if (!land) return []
+    const items = this.landing(r).map(([g]) => g)
+    const out: string[] = []
+    for (const g of items.length ? items : land.items) {
+      const q = this.visible(r).find((q) => q.kind !== 'land' && importsOf(q).includes(g))
+      if (q && !out.includes(t(q.key))) out.push(t(q.key))
+    }
+    return out
   }
   // Where an item from one scene can go: open scenes with an open counter or workshop that imports it,
   // scored by free room, the scene's import price and its current demand swell. Room is what those

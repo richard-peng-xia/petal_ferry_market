@@ -536,6 +536,24 @@ ui.via.boat,by boat,小船
 ui.via.belt,by conveyor,传送带
 ui.via.staff,by staff,伙伴搬运
 ui.via.you,carried by you,你来搬
+ui.via.cable,by cable car,缆车
+ui.via.crane,by dock crane,吊臂
+ui.via.cart,by the dock hand's cart,码头小推车
+ui.land.sendto,Goes to: {places},送往：{places}
+ui.item.via,Transport: {ways},运输：{ways}
+ui.item.viaboat,by boat to {places},小船运到{places}
+ui.item.viabelt,by conveyor,传送带
+ui.item.viacable,by cable car,缆车
+ui.item.viastaff,carried by staff,伙伴搬运
+ui.item.viayou,carried by you,你来搬
+ui.item.vialand,from the landing pile to the counter (cart / dock worker / crane),到货区→柜台（小推车/搬运工/吊臂）
+ui.flow.surplus,Surplus,盈余与积压
+ui.flow.surplusNone,Nothing is piling up.,目前没有积压。
+ui.surplus.nodest,No open scene needs it; it stays home,没有地方需要，留在产地
+ui.surplus.full,Counters here are full; waiting at the dock,这里的柜台已满，在码头等着
+ui.surplus.pile,Output pile nearly full; nobody is taking it,成品堆快满了，没人来取
+ui.flow.legend,Solid lines: goods actually shipped in the last 5 minutes. Dotted lines: planned for the next boat.,实线：最近5分钟实际运量；虚线：下一班的计划。
+ui.flow.map,Routes map,航线图
 ui.local,here,本地
 ui.ship.mode.auto,Auto allocate,自动分配
 ui.ship.mode.manual,Manual,手动

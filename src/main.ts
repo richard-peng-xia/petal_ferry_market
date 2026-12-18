@@ -710,6 +710,7 @@ function inventory() {
   counts.forEach((n, i) => {
     if (!n) return
     const r = row(t(goods[i]) + ' × ' + n, price[i] ? t('info.price', { n: price[i] }) : '', 'i' + i)
+    button(r, t('act.detail'), () => itemCard(i), 'small', false, 'detail-' + i)
     const options = m.active.filter((p) => {
       if (p.kind === 'make') return slots(p).includes(i)
       if (p.kind === 'shelf' || p.kind === 'ferry') return p.items.includes(i)
@@ -803,6 +804,16 @@ function itemCard(g: number) {
   if (used.length) text(t('ui.item.used', { places: [...new Set(used)].join('、') }))
   const sold = stations.filter((q) => (q.kind === 'shelf' || q.kind === 'pass') && (q.kind === 'pass' ? q.item === g : q.items.includes(g)) && m.regionOpen(q.r) && m.isOpen(q.group))
   if (sold.length) text(t('ui.item.sold', { places: sold.map((q) => t(regions[q.r].key) + '·' + t(q.key)).join('、') }))
+  // How it travels: conveyors or cable cars that carry it, helpers whose routes include it, the boat, you.
+  const ways: string[] = []
+  const carriers = machines.filter((mc) => (mc.kind === 'belt' || mc.kind === 'cable') && mc.from && P[mc.from]?.item === g && m.regionOpen(mc.r))
+  if (carriers.some((mc) => mc.kind === 'belt')) ways.push(t('ui.item.viabelt'))
+  if (carriers.some((mc) => mc.kind === 'cable')) ways.push(t('ui.item.viacable'))
+  if (jobs.some((j) => m.regionOpen(j.r) && j.routes.some(([a]) => P[a]?.item === g))) ways.push(t('ui.item.viastaff'))
+  const abroad = [...new Set(regions.filter((reg) => m.regionOpen(reg.id) && crateOf(reg.id)?.items.includes(g)).flatMap((reg) => m.takers(g, reg.id)))]
+  if (abroad.length) ways.push(t('ui.item.viaboat', { places: abroad.map((r) => t(regions[r].key)).join('·') }), t('ui.item.vialand'))
+  ways.push(t('ui.item.viayou'))
+  text(t('ui.item.via', { ways: ways.join('，') }))
   heading(t('ui.item.demand'))
   const takers = stations
     .filter((q) => (q.kind === 'shelf' || q.kind === 'pass' || q.kind === 'make') && m.regionOpen(q.r) && m.isOpen(q.group) && (q.kind === 'make' ? q.recipe.includes(g) : q.kind === 'pass' ? q.item === g : q.items.includes(g)))
@@ -845,11 +856,24 @@ function logisticsPanel() {
       b = pos(route.to)
     const mx = (a.x + b.x) / 2,
       my = (a.y + b.y) / 2 - (route.from < route.to ? 34 : -34)
+    const d = 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y
     const path = document.createElementNS(svgNS, 'path')
-    path.setAttribute('d', 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y)
+    path.setAttribute('d', d)
     path.setAttribute('class', 'route' + (route.planned ? ' planned' : ''))
     path.setAttribute('stroke-width', String(route.planned ? 2 : Math.min(8, 2 + route.perMin / 4)))
     svg.append(path)
+    // A marker travels along every live route, so the flow direction is obvious at a glance.
+    if (!route.planned && !s.motion) {
+      const dot = document.createElementNS(svgNS, 'circle')
+      dot.setAttribute('r', '5')
+      dot.setAttribute('class', 'dot')
+      const mo = document.createElementNS(svgNS, 'animateMotion')
+      mo.setAttribute('dur', (2.2 + ((route.from * 7 + route.to) % 5) * 0.3).toFixed(1) + 's')
+      mo.setAttribute('repeatCount', 'indefinite')
+      mo.setAttribute('path', d)
+      dot.append(mo)
+      svg.append(dot)
+    }
     const label = document.createElementNS(svgNS, 'text')
     label.setAttribute('x', String(mx))
     label.setAttribute('y', String((a.y + my * 2 + b.y) / 4 - 6))
@@ -883,6 +907,7 @@ function logisticsPanel() {
     }
   }
   content.append(svg)
+  text(t('ui.flow.legend'), 'dim')
   const nextStop = regions.find((r) => m.regionOpen(r.id) && s.boat.cargo.some((c) => c.to === r.id))
   text(nextStop ? t('ui.flow.boat', { place: t(nextStop.key), n: Math.ceil(Math.max(0, s.boat.t)) }) : t('ui.nextboat', { n: Math.ceil(Math.max(0, s.boat.t)) }), 'dim')
   heading(t('ui.flow.routes'))
@@ -900,6 +925,30 @@ function logisticsPanel() {
     }
   }
   if (!shortages) text(t('ui.flow.shortNone'))
+  // Surplus: goods with nowhere to go right now, so the player can see where stock is piling up.
+  heading(t('ui.flow.surplus'))
+  let surplus = 0
+  for (const r of regions) {
+    if (!m.regionOpen(r.id)) continue
+    const crate = crateOf(r.id),
+      cs = m.sta(crate.id)
+    for (const [k, g] of crate.items.entries())
+      if (cs.i[k] > 0 && !m.destinations(g, r.id).length) {
+        surplus++
+        row(t(r.key) + '·' + t(crate.key) + '  ' + t(goods[g]) + ' ×' + cs.i[k], t(m.takers(g, r.id).length ? 'ui.crateWait' : 'ui.surplus.nodest'), 'i' + g)
+      }
+    for (const [g, n] of m.landing(r.id))
+      if (!m.taker(r.id, g)) {
+        surplus++
+        row(t(r.key) + '·' + t(landOf(r.id).key) + '  ' + t(goods[g]) + ' ×' + n, t('ui.surplus.full'), 'i' + g)
+      }
+    for (const q of m.visible(r.id))
+      if (q.kind === 'make' && m.sta(q.id).n >= q.cap * 0.8) {
+        surplus++
+        row(t(r.key) + '·' + t(q.key) + '  ' + t(goods[q.item]) + ' ×' + m.sta(q.id).n, t('ui.surplus.pile'), 'i' + q.item)
+      }
+  }
+  if (!surplus) text(t('ui.flow.surplusNone'))
 }
 function inspect(p: Station) {
   const s = m.s,
@@ -921,10 +970,16 @@ function inspect(p: Station) {
     const parts = rt.local.map((l) => l.name + '（' + t(l.via) + '）')
     if (rt.abroad.length) parts.push(rt.abroad.map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
     if (parts.length) text(t('ui.sendto', { places: parts.join(' ') }))
-    slots(p).forEach((a, k) => row(t('info.needs', { item: t(goods[a]), n: p.recipe.filter((z) => z === a).length }), t('info.stock', { n: st.i[k], max: p.cap }), 'i' + a))
+    slots(p).forEach((a, k) => {
+      const ri = row(t('info.needs', { item: t(goods[a]), n: p.recipe.filter((z) => z === a).length }), t('info.stock', { n: st.i[k], max: p.cap }), 'i' + a)
+      button(ri, t('act.detail'), () => itemCard(a), 'small', false, 'detail-' + a)
+    })
     if (price[p.item]) text(t('info.price', { n: price[p.item] }))
   } else if (p.kind === 'source') {
-    row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }) + ' · ' + t('info.time', { n: p.time }) + (p.water ? ' · ' + t('info.water', { n: Math.round(st.w * 100) }) : ''), 'i' + p.item)
+    const r0 = row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }) + ' · ' + t('info.time', { n: p.time }) + (p.water ? ' · ' + t('info.water', { n: Math.round(st.w * 100) }) : ''), 'i' + p.item)
+    button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
+    const rt = m.routesOf(p)
+    if (rt.local.length) text(t('ui.sendto', { places: rt.local.map((l) => l.name + '（' + t(l.via) + '）').join(' ') }))
     text(t(p.id === 'h.well' ? 'ui.well.info' : 'ui.source'))
   } else if (p.kind === 'shelf') {
     text(t('ui.shelf'))
@@ -976,7 +1031,11 @@ function inspect(p: Station) {
     }
     return
   } else if (p.kind === 'till') text(t('ui.till') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
-  else if (p.kind === 'pass') text(t('ui.bell') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+  else if (p.kind === 'pass') {
+    text(t('ui.bell') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+    const r0 = row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }), 'i' + p.item)
+    button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
+  }
   else if (p.kind === 'desk') text(t('ui.desk.info') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
   else if (p.kind === 'room') text(t('ui.room.info') + ' ' + t(st.t === 1 ? 'ui.stay' : st.t === 2 ? 'ui.dirty' : st.w ? 'ui.clean' : 'ui.towel'))
   else if (p.kind === 'bath') text(t('ui.bath.info') + ' ' + t('info.stock', { n: st.n, max: p.cap }))

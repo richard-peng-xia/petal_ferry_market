@@ -195,50 +195,50 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 
 | 果酱吐司 jam toast | bread + jam (inn café) | 1.5 s | 100 |
 
-### 7b. Where every product goes (1.5.0 audit)
+### 7b. Where every product goes (audit regenerated for 1.8.0)
 
-`node tests/audit.mjs` walks the data and prints this table; the build fails the delivery if any product has no destination. Prices are the base price; a destination abroad pays `importPremium` × the base (芦苇渡 1.0, 药草坡 1.3, 湖畔客栈 1.6, 河畔镇 1.4, 花灯夜市 1.9, 渔港码头 1.5, 风车面包村 1.4, 茶山梯田 1.5), further scaled by that scene's demand wave.
+`node tests/audit.mjs` walks the data and prints this table (1.8.0: towels now list the laundry as their origin, and the transport column names conveyors, cable cars, the towel rail, helpers, the boat and the landing-pile carry separately); the build fails the delivery if any product has no destination. Prices are the base price; a destination abroad pays `importPremium` × the base (芦苇渡 1.0, 药草坡 1.3, 湖畔客栈 1.6, 河畔镇 1.4, 花灯夜市 1.9, 渔港码头 1.5, 风车面包村 1.4, 茶山梯田 1.5), further scaled by that scene's demand wave.
 
 | # | 产品 | 基础价 | 产地 | 用途（加工） | 销售/使用 | 运输 |
 |---|------|--------|------|--------------|-----------|------|
-| 0 | 小雏菊 | — | 芦苇渡·花田 | 芦苇渡·包花台→雏菊花束 | — | 传送带/缆车，伙伴，玩家 |
-| 1 | 鸭蛋 | — | 芦苇渡·鸭窝 | 芦苇渡·装盒台→盒装鸭蛋 | — | 传送带/缆车，伙伴，玩家 |
-| 2 | 草莓 | — | 芦苇渡·草莓丛 | 芦苇渡·果酱锅→草莓酱 | — | 传送带/缆车，伙伴，玩家 |
-| 3 | 莲藕 | — | 河畔镇·采藕台 | 河畔镇·煎台→香煎藕饼、河畔镇·炸锅→脆藕片 | — | 传送带/缆车，伙伴，玩家 |
-| 4 | 面粉 | — | 河畔镇·磨坊、风车面包村·风车磨坊 | 河畔镇·面包炉→小圆面包、风车面包村·面包炉→面包 | — | 传送带/缆车，伙伴，玩家 |
-| 5 | 雏菊花束 | 12 | 芦苇渡·包花台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、花灯夜市·夜市摊 | 伙伴，小船→湖畔客栈/花灯夜市，玩家 |
-| 6 | 盒装鸭蛋 | 16 | 芦苇渡·装盒台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→湖畔客栈/风车面包村，玩家 |
-| 7 | 草莓酱 | 22 | 芦苇渡·果酱锅 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→湖畔客栈/风车面包村/药草坡/河畔镇/花灯夜市/渔港码头/茶山梯田，玩家 |
-| 8 | 脆藕片 | 26 | 河畔镇·炸锅 | — | 河畔镇·市集街摊位、渔港码头·海鲜摊 | 伙伴，小船→渔港码头，玩家 |
+| 0 | 小雏菊 | — | 芦苇渡·花田 | 芦苇渡·包花台→雏菊花束 | — | 传送带，伙伴，玩家 |
+| 1 | 鸭蛋 | — | 芦苇渡·鸭窝 | 芦苇渡·装盒台→盒装鸭蛋 | — | 传送带，伙伴，玩家 |
+| 2 | 草莓 | — | 芦苇渡·草莓丛 | 芦苇渡·果酱锅→草莓酱 | — | 传送带，伙伴，玩家 |
+| 3 | 莲藕 | — | 河畔镇·采藕台 | 河畔镇·煎台→香煎藕饼、河畔镇·炸锅→脆藕片 | — | 传送带，伙伴，玩家 |
+| 4 | 面粉 | — | 河畔镇·磨坊、风车面包村·风车磨坊 | 河畔镇·面包炉→小圆面包、风车面包村·面包炉→面包 | — | 传送带，伙伴，玩家 |
+| 5 | 雏菊花束 | 12 | 芦苇渡·包花台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、花灯夜市·夜市摊 | 伙伴，小船→湖畔客栈/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 6 | 盒装鸭蛋 | 16 | 芦苇渡·装盒台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→湖畔客栈/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 7 | 草莓酱 | 22 | 芦苇渡·果酱锅 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→湖畔客栈/风车面包村/药草坡/河畔镇/花灯夜市/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 8 | 脆藕片 | 26 | 河畔镇·炸锅 | — | 河畔镇·市集街摊位、渔港码头·海鲜摊 | 伙伴，小船→渔港码头，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 9 | 小圆面包 | — | 河畔镇·面包炉 | 河畔镇·汉堡台→藕饼汉堡 | — | 伙伴，玩家 |
 | 10 | 香煎藕饼 | — | 河畔镇·煎台 | 河畔镇·汉堡台→藕饼汉堡 | — | 伙伴，玩家 |
-| 11 | 藕饼汉堡 | 52 | 河畔镇·汉堡台 | — | 河畔镇·出餐台、花灯夜市·夜市摊 | 传送带/缆车，伙伴，小船→花灯夜市，玩家 |
-| 12 | 薄荷 | — | 药草坡·薄荷田 | 药草坡·晒药架→干薄荷 | — | 传送带/缆车，伙伴，玩家 |
+| 11 | 藕饼汉堡 | 52 | 河畔镇·汉堡台 | — | 河畔镇·出餐台、花灯夜市·夜市摊 | 传送带，伙伴，小船→花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 12 | 薄荷 | — | 药草坡·薄荷田 | 药草坡·晒药架→干薄荷 | — | 传送带，伙伴，玩家 |
 | 13 | 菊花 | — | 药草坡·菊花田 | 药草坡·茶壶→草本茶 | — | 伙伴，玩家 |
 | 14 | 桂花 | — | 药草坡·桂花林 | 药草坡·熬膏炉→桂花香膏 | — | 伙伴，玩家 |
 | 15 | 干薄荷 | 20 | 药草坡·晒药架 | 药草坡·茶壶→草本茶、药草坡·熬膏炉→桂花香膏 | 药草坡·药铺柜台 | 伙伴，玩家 |
-| 16 | 草本茶 | 44 | 药草坡·茶壶 | — | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 传送带/缆车，伙伴，小船→芦苇渡/湖畔客栈/风车面包村，玩家 |
-| 17 | 桂花香膏 | 80 | 药草坡·熬膏炉 | — | 药草坡·药铺柜台、河畔镇·市集街摊位、茶山梯田·茶摊 | 伙伴，小船→河畔镇/茶山梯田，玩家 |
+| 16 | 草本茶 | 44 | 药草坡·茶壶 | — | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 传送带，伙伴，小船→芦苇渡/湖畔客栈/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 17 | 桂花香膏 | 80 | 药草坡·熬膏炉 | — | 药草坡·药铺柜台、河畔镇·市集街摊位、茶山梯田·茶摊 | 伙伴，小船→河畔镇/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 18 | 一桶水 | — | 药草坡·水井 | — | 药草坡·薄荷田、药草坡·菊花田、药草坡·桂花林 | 伙伴，玩家 |
-| 19 | 干净毛巾 | — | — | — | 湖畔客栈·温泉池、湖畔客栈·客房 | 伙伴，玩家 |
+| 19 | 干净毛巾 | — | 湖畔客栈·洗衣房 | — | 湖畔客栈·温泉池、湖畔客栈·客房 | 毛巾索道，伙伴，玩家 |
 | 20 | 卫生纸 | — | 湖畔客栈·备品架 | — | 湖畔客栈·公共洗手间 | 伙伴，玩家 |
 | 21 | 蜂巢蜜 | — | 芦苇渡·蜂箱 | 芦苇渡·装瓶台→瓶装蜂蜜 | — | 伙伴，玩家 |
-| 22 | 瓶装蜂蜜 | 34 | 芦苇渡·装瓶台 | 茶山梯田·蜜茶台→蜜茶 | 芦苇渡·货架、药草坡·药铺柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带/缆车，伙伴，小船→茶山梯田/药草坡/河畔镇/花灯夜市/渔港码头/风车面包村，玩家 |
-| 23 | 彩纸 | — | 花灯夜市·彩纸架 | 花灯夜市·花灯作坊→花灯 | — | 传送带/缆车，伙伴，玩家 |
+| 22 | 瓶装蜂蜜 | 34 | 芦苇渡·装瓶台 | 茶山梯田·蜜茶台→蜜茶 | 芦苇渡·货架、药草坡·药铺柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→茶山梯田/药草坡/河畔镇/花灯夜市/渔港码头/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 23 | 彩纸 | — | 花灯夜市·彩纸架 | 花灯夜市·花灯作坊→花灯 | — | 传送带，伙伴，玩家 |
 | 24 | 蜡烛 | — | 花灯夜市·蜡烛架 | 花灯夜市·花灯作坊→花灯 | — | 伙伴，玩家 |
-| 25 | 花灯 | 66 | 花灯夜市·花灯作坊 | — | 花灯夜市·夜市摊、渔港码头·海鲜摊、茶山梯田·茶摊 | 伙伴，小船→渔港码头/茶山梯田，玩家 |
+| 25 | 花灯 | 66 | 花灯夜市·花灯作坊 | — | 花灯夜市·夜市摊、渔港码头·海鲜摊、茶山梯田·茶摊 | 伙伴，小船→渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 26 | 麦芽糖 | — | 花灯夜市·糖锅 | 花灯夜市·糖画板→糖画 | — | 伙伴，玩家 |
-| 27 | 糖画 | 38 | 花灯夜市·糖画板 | — | 花灯夜市·夜市摊、茶山梯田·茶摊 | 伙伴，小船→茶山梯田，玩家 |
-| 28 | 鲜鱼 | — | 渔港码头·渔获筐 | 渔港码头·烤鱼架→烤鱼、渔港码头·晒鱼架→鱼干 | — | 传送带/缆车，伙伴，玩家 |
-| 29 | 烤鱼 | 70 | 渔港码头·烤鱼架 | — | 湖畔客栈·咖啡柜台、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带/缆车，伙伴，小船→湖畔客栈/花灯夜市/风车面包村，玩家 |
-| 30 | 麦穗 | — | 风车面包村·麦田 | 风车面包村·风车磨坊→面粉 | — | 传送带/缆车，伙伴，玩家 |
-| 31 | 面包 | 48 | 风车面包村·面包炉 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、河畔镇·市集街摊位、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 传送带/缆车，伙伴，小船→湖畔客栈/芦苇渡/河畔镇/渔港码头/茶山梯田，玩家 |
-| 32 | 茶青 | — | 茶山梯田·低坡茶园、茶山梯田·高坡茶园 | 茶山梯田·炒茶锅→炒茶 | — | 传送带/缆车，伙伴，玩家 |
+| 27 | 糖画 | 38 | 花灯夜市·糖画板 | — | 花灯夜市·夜市摊、茶山梯田·茶摊 | 伙伴，小船→茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 28 | 鲜鱼 | — | 渔港码头·渔获筐 | 渔港码头·烤鱼架→烤鱼、渔港码头·晒鱼架→鱼干 | — | 传送带，伙伴，玩家 |
+| 29 | 烤鱼 | 70 | 渔港码头·烤鱼架 | — | 湖畔客栈·咖啡柜台、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→湖畔客栈/花灯夜市/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 30 | 麦穗 | — | 风车面包村·麦田 | 风车面包村·风车磨坊→面粉 | — | 传送带，伙伴，玩家 |
+| 31 | 面包 | 48 | 风车面包村·面包炉 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、河畔镇·市集街摊位、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 传送带，伙伴，小船→湖畔客栈/芦苇渡/河畔镇/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 32 | 茶青 | — | 茶山梯田·低坡茶园、茶山梯田·高坡茶园 | 茶山梯田·炒茶锅→炒茶 | — | 传送带，缆车，伙伴，玩家 |
 | 33 | 炒茶 | 90 | 茶山梯田·炒茶锅 | 茶山梯田·蜜茶台→蜜茶 | 茶山梯田·茶馆、茶山梯田·茶摊 | 伙伴，玩家 |
-| 34 | 鱼干 | 46 | 渔港码头·晒鱼架 | — | 河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊 | 伙伴，小船→河畔镇/花灯夜市，玩家 |
-| 35 | 果酱面包 | 90 | 风车面包村·果酱面包台 | — | 药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→药草坡/湖畔客栈/茶山梯田，玩家 |
-| 36 | 蜜茶 | 120 | 茶山梯田·蜜茶台 | — | 湖畔客栈·咖啡柜台、茶山梯田·茶摊 | 传送带/缆车，伙伴，小船→湖畔客栈，玩家 |
-| 37 | 果酱吐司 | 100 | 湖畔客栈·果酱吐司台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→芦苇渡/风车面包村，玩家 |
+| 34 | 鱼干 | 46 | 渔港码头·晒鱼架 | — | 河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊 | 伙伴，小船→河畔镇/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 35 | 果酱面包 | 90 | 风车面包村·果酱面包台 | — | 药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→药草坡/湖畔客栈/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 36 | 蜜茶 | 120 | 茶山梯田·蜜茶台 | — | 湖畔客栈·咖啡柜台、茶山梯田·茶摊 | 传送带，伙伴，小船→湖畔客栈，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 37 | 果酱吐司 | 100 | 湖畔客栈·果酱吐司台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→芦苇渡/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 
 ### 7c. Multi-destination routing
 
@@ -247,8 +247,8 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 - Demand changes gently: `demandWave(r) = 1 + 0.3·sin(t / 240 s + 1.3 r)`, a 4-minute wave per scene with a ↑ / ↓ indicator on crate rows, the item card and the logistics map. Customers in a scene with a high wave buy imported goods in bigger batches.
 - Combinations: strawberry jam + bread → 果酱吐司 (inn café, 100) and 果酱面包 (windmill, 90); honey + roasted tea → 蜜茶; crisps go to the pier, tea to the windmill, honey to the terraces. Make stations fed from abroad show 缺货：需要X的Y until the boat brings the input.
 - Boat cargo is tagged with its destination (`Cargo {g, to}`); `boatTick` unloads cargo bound for the scene onto its landing pile, shows a 到货 toast when the player is there and logs the shipment for the logistics screen (5-minute window, `flowRates` per minute). Offline, `logistics(load)` runs the same trips.
-- Signs: every production station, source and crate within a few tiles of the player shows 发往：… with the transport method (传送带 / 伙伴 / 小船 / 自己). Tapping a product row anywhere (crate, shelf, workshop) opens its card: price, where it is made, what it is used for, which counters sell it, and the current demand per destination.
-- 物流总览 (from the map or a crate): the eight scenes as nodes with their demand arrows, animated route lines for the last five minutes with goods per minute, the next boat countdown and the shortage list.
+- Signs (1.8.0: within 4.5 tiles): every production station, source field, crate and landing pile near the player shows 发往：… / 送往：… with the transport method (传送带 / 缆车 / 伙伴搬运 / 你来搬 / 小船; for the landing pile 码头小推车 / 伙伴搬运 / 吊臂 from `landVia`). Tapping a product row anywhere (crate, landing pile, shelf, workshop output and inputs, source, serving counter, the stack) opens its card: price, where it is made, what it is used for, which counters sell it, how it travels (`ui.item.via`), and the current demand per destination.
+- 物流总览 (from the map or a crate): the eight scenes as nodes with their demand arrows, animated route lines for the last five minutes with goods per minute and a travelling marker per live route (SVG `animateMotion`, off with 减少动态效果), a legend, the next boat countdown, the shortage list and (1.8.0) the surplus list: crate goods with no destination or with full destinations, landing goods whose counters are full, and output piles at 80 % or more.
 
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 

@@ -191,6 +191,12 @@ export class Island extends Phaser.Scene {
         const sprinkler = machines.find((q) => q.kind === 'sprinkler' && q.to.includes(p.id) && s.mach[q.id])
         if (sprinkler && !s.motion) for (let j = 0; j < 3; j++) this.icon('drip', x - 40 + j * 40, y - 100 - ((this.seconds * 60 + j * 23) % 50), 0.4, 820).setAlpha(0.7)
       }
+      // Sign: where this harvest goes and how (belt, cable car, helper or you), when the player is near.
+      if (p.item >= 0 && distance(s.player, p) < 4.5) {
+        const rt = m.routesOf(p)
+        const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
+        if (parts.length) this.text(t('ui.sendto', { places: parts.join('  ') }), x, y - dy - 34, false, -1, 802)
+      }
     } else if (p.kind === 'make') {
       l += '  ' + st.n
       dy = p.id === 'h.rack' || p.id === 'n.lamp' || p.id === 'h.stove' ? 150 : 130
@@ -199,7 +205,7 @@ export class Island extends Phaser.Scene {
         bar = 1 - st.p / (p.time / (boost ? 2 + 0.5 * s.mach[boost.id].lv : 1))
       }
       // Sign: where this product goes and how; shown when the player is close, to keep the view tidy.
-      if (distance(s.player, p) < 3.4) {
+      if (distance(s.player, p) < 4.5) {
         const rt = m.routesOf(p)
         const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
         if (rt.abroad.length) parts.push(rt.abroad.slice(0, 2).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
@@ -263,6 +269,11 @@ export class Island extends Phaser.Scene {
         this.image('crane', x + 84, y - 70, 107, 113, depth + 0.6, () => craneSprite()).setRotation(swing)
       }
       if (total && !s.motion) this.icon('point', x, y - 120 + pulse * 3, 0.7, 801)
+      // Sign: which counters the arrivals go to and who carries them (crane, dock worker or the cart).
+      if (distance(s.player, p) < 4.5 && !(total && !m.dockStaffed(p.r) && m.landWait[p.r] > LAND_WAIT)) {
+        const places = m.landRoutes(p.r).slice(0, 2)
+        if (places.length) this.text(t('ui.land.sendto', { places: places.join('·') + '（' + t(m.landVia(p.r)) + '）' }), x, y - dy - 34, false, -1, 802)
+      }
       // The free dock hand (before a dock worker or crane): a small cart that bobs while it works, and
       // a gentle note once goods have waited a while.
       if (total && !m.dockStaffed(p.r)) {

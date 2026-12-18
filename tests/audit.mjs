@@ -7,16 +7,17 @@ const scene = (r) => t(regions[r].key)
 const rows = []
 let gaps = 0
 for (let g = 0; g < goods.length; g++) {
-  const made = stations.filter((p) => (p.kind === 'make' || p.kind === 'source') && p.item === g)
+  const made = stations.filter((p) => ((p.kind === 'make' || p.kind === 'source') && p.item === g) || (p.kind === 'laundry' && g === 19))
   const used = stations.filter((p) => p.kind === 'make' && p.recipe.includes(g))
   const sold = stations.filter((p) => (p.kind === 'shelf' && p.items.includes(g)) || (p.kind === 'pass' && p.item === g))
   const other = stations.filter((p) => (p.kind === 'bath' || p.kind === 'spring') && p.items[0] === g) .concat(stations.filter((p) => p.kind === 'room' && g === 19), stations.filter((p) => p.kind === 'source' && p.water && g === 18))
   const exportedFrom = regions.filter((r) => crateOf(r.id)?.items.includes(g)).map((r) => scene(r.id))
   const importedTo = [...new Set([...used, ...sold].filter((p) => !madeIn(p.r).includes(g)).map((p) => scene(p.r)))]
   const transport = []
-  if (machines.some((mc) => (mc.kind === 'belt' || mc.kind === 'cable') && mc.from && stations.find((p) => p.id === mc.from)?.item === g)) transport.push('传送带/缆车')
-  if (jobs.some((j) => j.routes.some(([a]) => stations.find((p) => p.id === a)?.item === g))) transport.push('伙伴')
-  if (exportedFrom.length) transport.push('小船→' + importedTo.join('/'))
+  const kinds = new Set(machines.filter((mc) => (mc.kind === 'belt' || mc.kind === 'cable' || mc.kind === 'rail') && mc.from && (stations.find((p) => p.id === mc.from)?.item === g || (mc.kind === 'rail' && g === 19))).map((mc) => (mc.kind === 'cable' ? '缆车' : mc.kind === 'rail' ? '毛巾索道' : '传送带')))
+  for (const k of kinds) transport.push(k)
+  if (jobs.some((j) => j.routes.some(([a]) => stations.find((p) => p.id === a)?.item === g || (a === 'i.laundry' && g === 19)))) transport.push('伙伴')
+  if (exportedFrom.length) transport.push('小船→' + importedTo.join('/') + '，到货区→柜台（小推车/搬运工/吊臂）')
   transport.push('玩家')
   const dest = used.length + sold.length + other.length
   if (!dest) gaps++

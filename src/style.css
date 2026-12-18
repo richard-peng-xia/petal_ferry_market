@@ -641,6 +641,11 @@ html.large {
   stroke: #9bbf8a;
   stroke-dasharray: 4 8;
 }
+.logi .dot {
+  fill: #d9542f;
+  stroke: #fff;
+  stroke-width: 2;
+}
 .logi .flow {
   font-size: 11px;
   text-anchor: middle;
