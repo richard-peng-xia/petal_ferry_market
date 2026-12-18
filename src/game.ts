@@ -1129,6 +1129,7 @@ export class Market {
   // stacking up), and when all tiers are full, or a moment after the last one with nothing more coming,
   // it cooks them all at once and puts out tiers × yield together. The tier count is kept in `m`.
   private batchWait = new Map<string, number>()
+  private sinceRare = new Map<string, number>()
   private batchStep(p: Station, st: Sta, r: number, dt: number) {
     const s = this.s
     const boost = machines.find((m) => m.kind === 'boost' && m.at === p.id && s.mach[m.id])
@@ -1141,6 +1142,19 @@ export class Market {
         st.n = Math.min(p.cap, st.n + made)
         st.m = 0
         this.effect('batch', p, made, r)
+        // The kiln's 窑变 (1.15.0): now and then (and at least every seventh firing) a piece comes out with
+        // a rare glaze, and a collector buys it on the spot for what two full kilns are worth.
+        if (p.rare) {
+          const since = (this.sinceRare.get(p.id) || 0) + 1
+          const lucky = Math.random() < p.rare || since >= 7
+          this.sinceRare.set(p.id, lucky ? 0 : since)
+          if (lucky) {
+            const bonus = Math.round(price[p.item] * p.batch * p.yield * 2)
+            this.earn(bonus, p, r, false)
+            if (r === s.region) this.notice('msg.glaze', { n: bonus })
+            this.effect('glaze', p, bonus, r)
+          }
+        }
       }
       return
     }

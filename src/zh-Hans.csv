@@ -758,3 +758,28 @@ msg.shop,New shop open: {name}!,新店开张：{name}！
 map.shop.open,{name} is open,{name}已开张
 map.shop.goal,New shop: {name} ({n}),新店：{name}（{n}）
 map.shop.later,Later: {name},以后可开：{name}
+r.clay,Clay,陶土
+r.blank,Cup blank,杯坯
+p.cup,Clay cup,陶杯
+p.flowerpot,Flower pot,花盆
+p.vase,Flower vase,插花瓶
+s.clay,Clay pit,陶土坑
+s.wheel,Potter's wheel,拉坯台
+s.kiln,Big kiln,大窑
+s.press,Pot press,塑盆台
+s.vase,Vase table,插花台
+s.potshop,Pottery counter,陶艺坊柜台
+z28,Pottery studio,陶艺坊
+z29,Pots and vases,花盆·插花
+job.potter,Potter,陶工
+job.kilner,Kiln master,窑工
+job.potclerk,Shop hand,店伙计
+npc.potter,Ah Ni,阿泥
+npc.kilner,Lao Huo,老火
+npc.pclerk,Xiao Tao,小陶
+npc.pcash,Ci Ci,瓷瓷
+mach.bellows,Bellows,鼓风箱
+shop.pottery,Pottery studio,陶艺坊
+msg.glaze,Kiln wonder! A collector paid {n} for a rare glaze,开窑出了窑变釉！收藏家出价{n}
+ui.kiln,{n}/{max} in the kiln,窑里{n}/{max}件
+ui.glaze,Kiln wonder!,窑变！

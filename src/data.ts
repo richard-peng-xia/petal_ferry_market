@@ -67,6 +67,11 @@ export const goods = [
   'p.steamdump', // 49
   'p.frydump', // 50
   'p.tangyuan', // 51
+  'r.clay', // 52 (1.15.0: the pottery studio)
+  'r.blank', // 53
+  'p.cup', // 54
+  'p.flowerpot', // 55
+  'p.vase', // 56
 ]
 // Base sale price per item (0 = not sold directly).
 export const price: number[] = []
@@ -98,6 +103,9 @@ for (const [i, v] of Object.entries({
   49: 20,
   50: 24,
   51: 18,
+  54: 14,
+  55: 18,
+  56: 40,
 }))
   price[+i] = v
 for (let i = 0; i < goods.length; i++) price[i] ||= 0
@@ -288,6 +296,7 @@ export type Station = {
   quiet: boolean // no label of its own (one patch of a meadow)
   until: string // exists only until this group opens (the fence of a land parcel)
   batch: number // a batch cooker (1.15.0): loads up to this many tiers, then cooks them all at once
+  rare: number // a batch cooker's chance per batch of a rare piece that sells for a bonus (the kiln's 窑变)
   index: number
 }
 const base = (
@@ -329,6 +338,7 @@ const base = (
   quiet: false,
   until: '',
   batch: 0,
+  rare: 0,
   index: 0,
   ...extra,
 })
@@ -655,6 +665,26 @@ build('n.b.dbelt', 4, 58.9, 7.6, 'n.dbelt', { group: 'n.dump' })
 build('n.b.dboost', 4, 59.2, 10.0, 'n.dboost', { group: 'n.dump' })
 build('n.b.dselfpay', 4, 41.8, 13.2, 'n.dselfpay', { group: 'n.dump' })
 build('n.b.dserve', 4, 55.2, 13.2, 'n.dserve', { group: 'n.dump' })
+// The pottery studio (1.15.0), in the herb hillside's open land on both banks of the stream. Clay is dug
+// by the stream; the wheel throws cup blanks; the big kiln fires eight at once, and now and then a firing
+// turns out a rare 窑变 glaze that a collector buys on the spot. Flower pots are pressed from clay; the
+// vase table puts a bouquet from the village (by boat) into a cup.
+plot('h.p.pot', 1, 52.6, 9.6, 'z28', 7000, 'h.pot')
+source('h.clay', 1, 48.8, 5.35, 's.clay', 52, 0.45, { group: 'h.pot', cap: 40, sweep: true, flat: true })
+make('h.wheel', 1, 52.0, 5.35, 's.wheel', 53, [52], 0.7, { group: 'h.pot', yield: 4 })
+make('h.kiln', 1, 59.0, 5.35, 's.kiln', 54, [53], 4.5, { group: 'h.pot', yield: 2, batch: 8, cap: 80, rare: 0.12 })
+till('h.ptill', 1, 58.0, 10.2, 'h.pshelf', { group: 'h.pot' })
+shelf('h.pshelf', 1, 61.4, 10.2, [54, 55, 56], { group: 'h.pot', key: 's.potshop' })
+plot('h.p.pot2', 1, 49.6, 10.2, 'z29', 4000, 'h.pot2', { group: 'h.pot' })
+make('h.press', 1, 49.6, 10.2, 's.press', 55, [52, 52], 1.0, { group: 'h.pot2', yield: 3 })
+make('h.vase', 1, 62.6, 5.35, 's.vase', 56, [54, 5], 1.2, { group: 'h.pot2', yield: 4 })
+hire('h.h.potter', 1, 50.6, 7.7, 'h.potter', { group: 'h.pot' })
+hire('h.h.kilner', 1, 57.4, 7.7, 'h.kilner', { group: 'h.pot' })
+hire('h.h.pclerk', 1, 63.0, 13.2, 'h.pclerk', { group: 'h.pot' })
+hire('h.h.pcash', 1, 59.4, 13.2, 'h.pcash', { group: 'h.pot' })
+build('h.b.pbelt', 1, 47.0, 7.7, 'h.pbelt', { group: 'h.pot' })
+build('h.b.bellows', 1, 61.0, 7.7, 'h.bellows', { group: 'h.pot' })
+build('h.b.pselfpay', 1, 65.0, 9.6, 'h.pselfpay', { group: 'h.pot' })
 scenery('f.castle', 5, 62, 13.0, 'sc.rock')
 scenery('f.rocks', 5, 68, 5.35, 'sc.rock')
 scenery('w.mill2', 6, 60, 5.35, 'sc.windmill')
@@ -764,6 +794,7 @@ const jobTypes: Record<string, JobType> = {
   'job.cash': 'shop', 'job.apoth': 'shop', 'job.stock': 'shop',
   'job.lamp': 'craft', 'job.sugar': 'craft',
   'job.dough': 'kitchen', 'job.steamer': 'kitchen', 'job.runner': 'shop',
+  'job.potter': 'craft', 'job.kilner': 'craft', 'job.potclerk': 'shop',
 }
 const job = (
   id: string,
@@ -926,6 +957,31 @@ job('n.drun', 4, 'job.runner', 'npc.drun', 'carry', 2200, 61, { x: 48.6, y: 12.4
   need: 'n.dump',
 })
 job('n.dcash', 4, 'job.cash', 'npc.dcash', 'attend', 2000, 60, { x: 44.5, y: 11.6 }, { at: 'n.dtill', need: 'n.dump' })
+// The pottery studio (1.15.0): the potter digs and throws, the kiln master loads and unloads the kiln, the
+// shop hand stocks the counter, a cashier at the till.
+job('h.potter', 1, 'job.potter', 'npc.potter', 'carry', 1400, 62, { x: 50.6, y: 7.2 }, {
+  routes: [
+    ['h.clay', 'h.wheel'],
+    ['h.clay', 'h.press'],
+  ],
+  need: 'h.pot',
+})
+job('h.kilner', 1, 'job.kilner', 'npc.kilner', 'carry', 1600, 63, { x: 57.4, y: 7.2 }, {
+  routes: [
+    ['h.wheel', 'h.kiln'],
+    ['h.kiln', 'h.vase'],
+  ],
+  need: 'h.pot',
+})
+job('h.pclerk', 1, 'job.potclerk', 'npc.pclerk', 'carry', 1300, 64, { x: 63.0, y: 12.6 }, {
+  routes: [
+    ['h.kiln', 'h.pshelf'],
+    ['h.press', 'h.pshelf'],
+    ['h.vase', 'h.pshelf'],
+  ],
+  need: 'h.pot',
+})
+job('h.pcash', 1, 'job.cash', 'npc.pcash', 'attend', 1200, 65, { x: 58.6, y: 11.6 }, { at: 'h.ptill', need: 'h.pot' })
 job('f.fish', 5, 'job.fisher', 'npc.fisher', 'carry', 2000, 28, { x: 6, y: 7 }, {
   routes: [
     ['f.net', 'f.grill'],
@@ -1054,7 +1110,10 @@ export const zones: Zone[] = [
 // New shops (1.15.0): each its own place with a mechanic of its own. The plot opens it; the till's
 // customers come in from the east edge of the scene, and an open shop brings more customers to the scene.
 export type Shop = { id: string; r: number; key: string; plot: string; group: string; till: string; more: string[] }
-export const shops: Shop[] = [{ id: 'dumpling', r: 4, key: 'shop.dumpling', plot: 'n.p.dump', group: 'n.dump', till: 'n.dtill', more: ['n.p.dump2'] }]
+export const shops: Shop[] = [
+  { id: 'dumpling', r: 4, key: 'shop.dumpling', plot: 'n.p.dump', group: 'n.dump', till: 'n.dtill', more: ['n.p.dump2'] },
+  { id: 'pottery', r: 1, key: 'shop.pottery', plot: 'h.p.pot', group: 'h.pot', till: 'h.ptill', more: ['h.p.pot2'] },
+]
 // Where small birds peck about in the open land of each scene (only drawn; they fly off when the
 // player comes near).
 export const perches: Point[][] = [
@@ -1222,6 +1281,14 @@ belt('n.dbelt', 4, 'n.dwrap', 'n.dsteam', 3200, 18, [
 machine('n.dboost', 4, 'mach.dboost', 'boost', 4000, 18, { at: 'n.dsteam' })
 // The serving conveyor: steamed dumplings ride from the steamer to the counter behind the cookers.
 machine('n.dserve', 4, 'mach.dserve', 'belt', 3600, 18, { from: 'n.dsteam', to: ['n.dshelf'], path: [{ x: 55.4, y: 8.8 }, { x: 48.2, y: 8.8 }] })
+// The pottery studio's machines: a conveyor over the stream from the wheel to the kiln, the bellows (the
+// kiln fires twice as fast) and self-pay at its till.
+belt('h.pbelt', 1, 'h.wheel', 'h.kiln', 1800, 12, [
+  { x: 53.3, y: 6.9 },
+  { x: 57.7, y: 6.9 },
+])
+machine('h.bellows', 1, 'mach.bellows', 'boost', 2400, 12, { at: 'h.kiln' })
+machine('h.pselfpay', 1, 'mach.selfpay', 'selfpay', 2000, 12, { at: 'h.ptill' })
 machine('n.dselfpay', 4, 'mach.selfpay', 'selfpay', 3600, 18, { at: 'n.dtill' })
 belt('f.belt1', 5, 'f.net', 'f.grill', 6000, 22, [
   { x: 5.15, y: 4.8 },

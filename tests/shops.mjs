@@ -127,9 +127,15 @@ for (const shop of shops) {
         last = {}
       let batches = 0,
         biggest = 0,
+        glazes = 0,
+        glazeCash = 0,
         customers = new Set()
       m.effect = (kind, pos, g, r) => {
         if (r !== shop.r) return
+        if (kind === 'glaze') {
+          glazes++
+          glazeCash += g
+        }
         if (kind === 'batch') {
           batches++
           biggest = Math.max(biggest, g)
@@ -158,7 +164,7 @@ for (const shop of shops) {
       const show = (o) => Object.entries(o).map(([g, n]) => t(G.goods[g]) + '×' + n).join(' ')
       log(f + ': ' + name + ' alone for 15 minutes (hired: ' + team.join(' ') + ')')
       log('  arrived: ' + show(arrived))
-      log('  made: ' + show(made) + (batches ? ' · ' + batches + ' batches, biggest ×' + biggest : ''))
+      log('  made: ' + show(made) + (batches ? ' · ' + batches + ' batches, biggest ×' + biggest : '') + (glazes ? ' · ' + glazes + ' rare glazes sold for ' + glazeCash : ''))
       log('  bought: ' + show(bought) + ' · ' + customers.size + ' customers at the counter · cash +' + (s.cash - cash0))
       const imports = [...new Set(all.flatMap((p) => (p.kind === 'make' ? importsOf(p) : [])))].filter((g) => !stations.some((q) => q.r === shop.r && (q.kind === 'make' || q.kind === 'source') && q.item === g))
       for (const g of imports) assert((arrived[g] || 0) > 0, f + ': ' + name + ': ' + G.goods[g] + ' arrives by boat')
@@ -166,6 +172,8 @@ for (const shop of shops) {
       for (const sh of shelves) for (const g of sh.items) assert((bought[g] || 0) >= 10, f + ': ' + name + ': customers buy ' + G.goods[g] + ' (' + (bought[g] || 0) + ')')
       assert(customers.size >= 30, f + ': ' + name + ': the counter is busy (' + customers.size + ' customers)')
       assert(s.cash > cash0, f + ': ' + name + ': earns money')
+      // The kiln's rare glaze comes at least every seventh firing.
+      if (all.some((p) => p.rare)) assert(glazes >= Math.floor(batches / 7) && glazeCash > 0, f + ': ' + name + ': rare glazes come out (' + glazes + ' in ' + batches + ' firings)')
       if (all.some((p) => p.batch)) assert(batches > 0 && biggest >= 8, f + ': ' + name + ': big batches come out (' + batches + ', ×' + biggest + ')')
       for (const p of all)
         for (const g of p.kind === 'make' ? slots(p) : p.kind === 'shelf' ? p.items : []) {

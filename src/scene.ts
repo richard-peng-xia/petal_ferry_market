@@ -272,7 +272,19 @@ export class Island extends Phaser.Scene {
       if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
       // A batch cooker (1.15.0): its loaded tiers stack up on the stove, a lid on top while it cooks,
       // and steam pours out.
-      if (p.batch) {
+      if (p.batch && p.id === 'h.kiln') {
+        // The kiln (1.15.0): the loaded blanks sit in rows in its mouth; while it fires, flames flicker in
+        // the mouth and smoke rises from the chimney.
+        const n = st.m || 0,
+          firing = st.p > 0
+        for (let k = 0; k < n; k++) this.icon(firing ? 'flame' : '53', x - 27 + (k % 4) * 18, y - 40 - Math.floor(k / 4) * 16, firing ? 0.7 + 0.15 * Math.sin(this.seconds * 9 + k) : 0.55, depth + 0.6 + k * 0.01)
+        if (firing && !s.motion)
+          for (let j = 0; j < 4; j++) {
+            const life = (this.seconds * 0.6 + j * 0.25) % 1
+            this.icon('smoke', x + 49 + Math.sin(this.seconds * 2 + j) * 8 + life * 14, y - 160 - life * 80, 0.8 + life * 0.9, 905).setAlpha(0.8 * (1 - life))
+          }
+        if (n && !firing) l = t(p.key) + '  ' + st.n + ' · ' + t('ui.kiln', { n, max: p.batch })
+      } else if (p.batch) {
         const tiers = st.m || 0,
           cooking = st.p > 0
         const shake = cooking && !s.motion ? Math.sin(this.seconds * 30) * 1.2 : 0
@@ -1167,6 +1179,25 @@ export class Island extends Phaser.Scene {
         rr = age / 0.72,
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
+      if (a.kind === 'tier' && stationAt(a.pos) === 'h.kiln') {
+        if (rr < 0.5) this.icon('53', X0 - 27 + ((a.g - 1) % 4) * 18, Y0 - 40 - Math.floor((a.g - 1) / 4) * 16 - (1 - rr * 2) * 40, 0.55, 950).setAlpha(1 - rr)
+        continue
+      }
+      if (a.kind === 'steam' && stationAt(a.pos) === 'h.kiln') {
+        for (let j = 0; j < 7 * many; j++) this.icon('flame', X0 - 40 + j * 13, Y0 - 50 - rr * 50, 1 + rr * 0.6, 950).setAlpha(Math.max(0, 0.9 - rr))
+        continue
+      }
+      // A rare glaze out of the kiln: a shining vase rises, sparkles and coins burst around it.
+      if (a.kind === 'glaze') {
+        const rise = Math.min(1, rr * 2)
+        this.icon('glazed', X0, Y0 - 40 - rise * 30, 1.5 + 0.2 * Math.sin(rr * 12), 953).setAlpha(Math.max(0, 1.6 - rr))
+        for (let j = 0; j < 12 * many; j++) {
+          const h = j * 0.52
+          this.icon(j % 2 ? 'coin' : 'spark', X0 + Math.cos(h) * rr * 120, Y0 - 70 - Math.sin(h) * rr * 60, (j % 2 ? 0.9 : 0.7) * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.3 - rr))
+        }
+        if (rr < 1.2) this.text(t('ui.glaze') + ' +' + a.g, X0 + 120, Y0 - 120 - rr * 16, true, -1, 954)
+        continue
+      }
       if (a.kind === 'tier') {
         if (rr < 0.5) this.icon('steamtier', X0, Y0 - 92 - (a.g - 1) * 15 - (1 - rr * 2) * 30, 1.05, 950).setAlpha(1 - rr)
         continue

@@ -197,6 +197,9 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 蒸饺 steamed dumplings | raw dumplings, 6-basket steamer (饺子铺) | 3.5 s per stack | 20 each, 24 per stack |
 | 煎饺 fried dumplings | raw dumplings (饺子铺) | 1.2 s | 24 each, 4 per pan |
 | 汤圆 sweet rice balls | dough + malt sugar (饺子铺) | 1.4 s | 18 each, 5 per pot |
+| 陶杯 clay cup | cup blank, 8-place kiln (陶艺坊) | 4.5 s per firing | 14 each, 16 per full kiln |
+| 花盆 flower pot | 2 clay (陶艺坊) | 1.0 s | 18 each, 3 per press |
+| 插花瓶 flower vase | cup + bouquet (陶艺坊) | 1.2 s | 40 each, 4 per bouquet |
 
 ### 7b. Where every product goes (audit regenerated for 1.9.0)
 
@@ -362,7 +365,7 @@ Proposal (six ideas, the first three built):
 | # | Shop | Scene | Sells | Ingredients | One special mechanic | Built |
 |---|------|-------|-------|-------------|----------------------|-------|
 | 1 | 饺子铺 Dumpling House | 花灯夜市, a new lantern-lit courtyard behind the moon gate | 蒸饺, 煎饺, 汤圆 | flour by boat (河畔镇 / 风车村), duck eggs by boat (芦苇渡), chives grown on site, malt sugar from the sugar stall | assembly line (dough + filling → wrap) into a 6-tier batch steamer: baskets stack up one by one, then the whole stack steams at once and 24 dumplings pop out | 1.15.0 |
-| 2 | 陶艺坊 Pottery Studio | 药草坡, by the stream in the open land | 陶杯, 花盆, 插花瓶 | clay dug from the stream bank on site; bouquets by boat (芦苇渡) | kiln firing: a full kiln fires at once, and each firing can turn out a rare glazed piece (worth about 3×) with a reveal | next stage |
+| 2 | 陶艺坊 Pottery Studio | 药草坡, by the stream in the open land | 陶杯, 花盆, 插花瓶 | clay dug from the stream bank on site; bouquets by boat (芦苇渡) | kiln firing: a full kiln fires at once, and each firing can turn out a rare glazed piece (worth about 3×) with a reveal | 1.16.0 |
 | 3 | 拉面馆 Noodle House | 风车面包村, the second windmill becomes a working mill | 阳春面, 葱油拌面, 鸡蛋面 | flour from the mill on site, scallions grown on site, eggs by boat | pull streak: every pull doubles the strands (1 → 2 → … → 64), so one dough becomes a big batch of bowls; diners sit at tables and leave bowls for a busser | next stage |
 | 4 | 花店 Florist | 芦苇渡 estate | 花篮, 花环, 胸花 | flowers from the meadows | mixed orders: a customer wants a basket of three different flowers | no: bouquets already sell at the village; needs several flower kinds per order |
 | 5 | 冰淇淋车 Ice Cream Cart | 渔港码头 beach | cones, sundaes | milk by boat (estate), berries | a cart that drives to where the crowd is; hot days sell double | no: ice cream already sells at the estate (one product in at most two places) |
@@ -405,6 +408,35 @@ Routing audit (`node tests/routes.mjs --table`): 123 routes in all, none without
 | 花灯夜市 | 面粉 | 到货区 | 和面台 | 码头搬运工 | 码头吊臂、码头小推车 |
 | 花灯夜市 | 鸭蛋 | 到货区 | 调馅台 | 码头搬运工 | 码头吊臂、码头小推车 |
 
+**陶艺坊 Pottery Studio** (1.16.0; 药草坡, plot 陶艺坊 7,000, then 花盆·插花 4,000; base values, 17,500 and 10,000 in game). It spans both banks of the hillside stream: a packed-earth yard on the west with the clay pit and the wheel, flagstones on the east with the kiln and the counter, a conveyor over the water between them, pots drying on reed mats. Its customers come in from the east edge, cross nothing, and queue at the till beside the bridge.
+
+| Station | Recipe | Time | Out |
+|---------|--------|------|-----|
+| 陶土坑 clay pit | (dug by the stream, cap 40, walk through to dig) | 0.45 s | 1 clay |
+| 拉坯台 potter's wheel | 1 clay | 0.7 s | 4 cup blanks |
+| 大窑 big kiln | 1 blank per place, up to 8 | 4.5 s per firing (2.25 s with the bellows) | 2 cups per place, 16 per full kiln |
+| 塑盆台 pot press | 2 clay | 1.0 s | 3 flower pots |
+| 插花台 vase table | 1 cup + 1 bouquet | 1.2 s | 4 vases |
+
+Products (per piece): 陶杯 14, 花盆 18, 插花瓶 40. **窑变 (the kiln's mechanic):** every firing has a 12 % chance, and at least every seventh firing is sure, to turn out a rare glaze: a deep blue and gold vase rises out of the kiln in a shower of coins and sparkles with "窑变！+448", a fanfare plays, and a collector pays twice the value of a full kiln on the spot (the sale needs no player). The kiln shows the blanks in rows in its mouth (窑里 5/8件), flames while it fires and smoke from the chimney.
+
+Staff: 陶工 阿泥 (craft colour; clay → wheel and press), 窑工 老火 (craft; blanks → kiln, cups → vase table), 店伙计 小陶 (shop colour; cups, pots and vases → counter), cashier 瓷瓷. The hillside dock worker brings bouquets from the landing pile to the vase table; the village clerk ships them. Machines: the conveyor from the wheel to the kiln (1,800), the bellows (2,400: the kiln fires twice as fast) and self-pay (2,000).
+
+Measured (`tests/shops.mjs`, no player, 15 minutes on the 90-minute bot save): about 590 clay, 430 blanks, 760 cups in 87 firings (at most 12 cups a firing: the kiln fires once nothing more has come for 2.5 s), 730 pots, 200 vases (bouquets by boat are the limit); customers buy about 620 cups, 690 pots and 200 vases, 440 customers at the counter; 15 rare glazes. The island earns 193,000 instead of 157,000: the pottery counter about 29,500, the glazes 6,700. Plots and staff cost about 41,000 in game coins.
+
+Routing (132 routes in all, none without a job); the pottery's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 药草坡 | 陶土 | 陶土坑 | 拉坯台 | 陶工 | — |
+| 药草坡 | 陶土 | 陶土坑 | 塑盆台 | 陶工 | — |
+| 药草坡 | 杯坯 | 拉坯台 | 大窑 | 窑工 | 传送带 |
+| 药草坡 | 陶杯 | 大窑 | 陶艺坊柜台 | 店伙计 | — |
+| 药草坡 | 陶杯 | 大窑 | 插花台 | 窑工 | — |
+| 药草坡 | 花盆 | 塑盆台 | 陶艺坊柜台 | 店伙计 | — |
+| 药草坡 | 插花瓶 | 插花台 | 陶艺坊柜台 | 店伙计、码头搬运工 | — |
+| 药草坡 | 雏菊花束 | 到货区 | 插花台 | 码头搬运工 | 码头吊臂、码头小推车 |
+
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
 Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, honeycomb 2 per 6 s, mint 2 per 4 s, mum 2 per 6 s, osm 2 per 8 s (herbs grow at 0.3× when dry; water lasts 75 s), well 2 per 0.6 s, lotus 3 per 4 s (cap 16), flour 1 per 4 s, paper 1 per 2.4 s, coloured paper 2 per 3.5 s, candle 1 per 5 s, sugar 2 per 4 s.
@@ -414,7 +446,7 @@ Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, hone
 | Scene | Pad | Cost |
 |-------|-----|------|
 | 芦苇渡 | 鸭舍 48 · 莓果园 160 · 蜜蜂花园 420 · 花盆 120 · 长椅 200 · 灯柱 360 | |
-| 药草坡 | 菊花田 450 · 桂花林 1,100 · 小鸟水盆 350 · 花盆 500 · 长椅 700 | |
+| 药草坡 | 菊花田 450 · 桂花林 1,100 · 小鸟水盆 350 · 花盆 500 · 长椅 700 · **陶艺坊 7,000 · 花盆·插花 4,000** | |
 | 湖畔客栈 | 客房3–6: 900 / 1,500 / 2,400 / 3,600 · 湖畔小咖啡 2,000 · 温泉池 3,200 · 灯柱 800 · 花盆 1,000 · 长椅 1,300 | |
 | 河畔镇 | 水磨面包房 3,000 · 餐桌3 2,200 · 餐桌4 3,200 · 彩旗 1,500 · 小喷泉 2,400 · 灯柱 1,800 · 长椅 1,600 | |
 | 花灯夜市 | 糖画摊 4,000 · 花灯树 3,000 · 彩旗 2,400 · 长椅 2,000 · **饺子铺 9,000 · 煎饺·汤圆 5,000** | |
@@ -483,7 +515,7 @@ The dips at minutes 30 and 70 are the arrival in a new scene: the player stops w
 
 - `src/audio.ts` composes one loop per scene (village, hill, inn, town, night, pier, wind, tea) from a seed: chord pad, bass, melody, arpeggio, hats, soft kick, 8 bars at 66–104 BPM (the inn track is a waltz), scheduled with look-ahead. Tracks crossfade (1.5 s) when the scene changes. SFX are short synthesised notes.
 - Settings: separate 音乐 / 音效 sliders and 静音, saved with the game. Audio unlocks on the first touch.
-- Shops (1.15.0): a basket landing on the steamer plays a short tick, the steam a falling hiss of notes, a finished stack the gold chime, and a shop opening a rising seven-note fanfare.
+- Shops (1.15.0): a basket landing on the steamer plays a short tick, the steam a falling hiss of notes, a finished stack the gold chime, and a shop opening a rising seven-note fanfare. The kiln (1.16.0) uses the same tick and hiss, and a rare glaze the fanfare.
 - Custom tracks: `audio/audio.json` lists MP3s in `/audio/` (`music-village.mp3` … `sfx-cash.mp3`); listed files replace the synthesized ones.
 
 ## 12. Save and migration

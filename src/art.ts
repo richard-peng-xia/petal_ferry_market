@@ -679,6 +679,40 @@ function item(i: number) {
       e(0, 1, 11, 4, '#ffe8c8')
       for (const [a, d] of [[-5, 0], [1, -1], [6, 1], [-1, 3]]) e(a, d, 3.4, 3.2, '#ffffff', '#d8d0c0', 0.8)
       break
+    case 52:
+      // Clay: a wet reddish lump with finger marks.
+      e(0, 4, 13, 9, '#b8643a', ink, 1.8)
+      e(-3, 0, 7, 4, '#d0804e')
+      for (const a of [-4, 1, 6]) line('#8a4a2a', 1.2, a, 2, a + 1, 8)
+      break
+    case 53:
+      // A cup blank: unfired, pale and matte.
+      b(-8, -6, 16, 16, [2, 2, 6, 6], '#d8ccb8', ink, 1.6)
+      e(0, -6, 8, 3, '#c8bca8', ink, 1.2)
+      break
+    case 54:
+      // A clay cup: fired, a glossy celadon glaze and a darker rim.
+      b(-8, -6, 16, 16, [2, 2, 6, 6], '#8fc8b8', ink, 1.6)
+      e(0, -6, 8, 3, '#5a9a8a', ink, 1.2)
+      line('#ffffffaa', 1.5, -5, -2, -5, 6)
+      b(-8, 6, 16, 4, 2, '#c87a4a', ink, 1)
+      break
+    case 55:
+      // A terracotta flower pot with a rim.
+      poly('#d0703a', ink, 1.8, -10, -4, 10, -4, 7, 11, -7, 11)
+      b(-12, -8, 24, 6, 2, '#e0844a', ink, 1.6)
+      line('#a85a2a', 1.2, -6, 2, 6, 2)
+      break
+    case 56:
+      // A vase of flowers: a blue vase with a little bouquet.
+      for (const [a, col] of [[-6, '#ff8fb0'], [0, '#ffd166'], [6, '#ffffff']] as [number, string][]) {
+        line('#4f9a4a', 1.5, a * 0.4, -2, a, -10)
+        e(a, -12, 3.6, 3.6, col, ink, 0.8)
+      }
+      e(0, 6, 8, 8, '#5f8fd0', ink, 1.6)
+      b(-4, -4, 8, 6, 2, '#5f8fd0', ink, 1.2)
+      line('#ffffffaa', 1.5, -4, 2, -4, 9)
+      break
   }
 }
 const j2 = (x: number) => (x < 0 ? '#7fb6d8' : x > 20 ? '#9fc8e0' : '#6fa8cf')
@@ -1516,6 +1550,22 @@ function wilds(r: number, random: () => number, far: number, right: number, pal:
   }
   if (r === 1) {
     e(E + 700, 400, 560, 200, '#c8dc7a55')
+    // 1.15.0: the pottery studio's yards on both banks of the stream, packed earth on the west (clay
+    // pit, wheel) and flagstones on the east (kiln, counter), with pots drying on reed mats.
+    if (open.includes('h.pot')) {
+      b(46.6 * X, 160, 7.8 * X, 400, 40, '#c8a07a')
+      b(46.6 * X + 8, 168, 7.8 * X - 16, 384, 36, '#d8b48a')
+      for (let j = 0; j < 40; j++) e(46.8 * X + random() * 7.4 * X, 180 + random() * 360, 6, 3, '#c09068')
+      b(55.8 * X, 160, 9.6 * X, 400, 40, '#c8bca8')
+      b(55.8 * X + 8, 168, 9.6 * X - 16, 384, 36, '#dcd2c0')
+      for (let x = 55.8 * X + 40; x < 65.4 * X; x += 48) line('#c4b8a2', 1.5, x, 176, x, 552)
+      for (let y = 200; y < 560; y += 44) line('#c4b8a2', 1.5, 55.8 * X + 16, y, 65.4 * X - 16, y)
+      for (const [x, y] of [[47.6 * X, 548], [64.6 * X, 200]] as [number, number][]) {
+        b(x - 50, y - 14, 100, 22, 4, '#d8c07a', '#a8904a', 2)
+        for (let k = 0; k < 4; k++) at(x - 36 + k * 24, y - 10, 1.1, () => item(k % 2 ? 55 : 53))
+      }
+      for (let k = 0; k < 3; k++) at(54.0 * X - 8 + k * 10, 552 - k * 14, 1.3, () => item(55))
+    }
     way([[far - 60, 457], [E + 260, 420], [E + 540, 400], [E + 760, 430], [E + 1060, 520], [E + 1260, 470], [end, 440]])
     river(55 * X, false)
     // A little waterfall where the stream comes down from the rocks at the top.
@@ -1992,6 +2042,15 @@ export function station(p: Station, state = 0) {
         }
         return
       }
+      if (k === 'source' && id === 'h.clay') {
+        // The clay pit: wet reddish earth in a plank frame, a spade stuck in it.
+        bedFrame('#b8643a')
+        const r = rng(57)
+        for (let j = 0; j < 26; j++) e(-62 + r() * 124, -44 - r() * 50, 5 + r() * 6, 3 + r() * 2, j % 2 ? '#a05430' : '#c8744a')
+        line('#7a5a3a', 4, 52, -96, 60, -132)
+        poly('#9aa4a8', ink, 1.5, 46, -100, 58, -92, 54, -82, 44, -88)
+        return
+      }
       if (k === 'source' && p.sweep) {
         // A meadow patch (v.m*) has no frame: the terrain paints one flowing meadow under all of them.
         if (!id.startsWith('v.m')) bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : id.startsWith('w') ? '#a67a3a' : id.startsWith('c') ? '#7a6a4a' : '#926139')
@@ -2149,9 +2208,43 @@ export function station(p: Station, state = 0) {
         for (let j = 0; j < 2; j++) b(-56, -112 + j * 26, 112, 8, 2, '#c98a4a', ink, 1.5)
         for (let j = 0; j < 6; j++)
           at(-45 + (j % 3) * 45, -118 + Math.floor(j / 3) * 26, 0.8, () => item(id === 'i.paper' ? 20 : id === 'n.cpaper' ? 23 : id === 'n.candle' ? 24 : 26))
+      } else if (k === 'make' && id === 'h.kiln') {
+        // The big kiln: a brick dome with an arched mouth (the pieces inside and the fire are drawn by the
+        // renderer) and a chimney.
+        e(0, -16, 92, 16, '#71492730')
+        b(-78, -48, 156, 34, 6, '#a8583a', ink, 2.5)
+        c.beginPath()
+        c.ellipse(0, -48, 72, 70, 0, Math.PI, 0)
+        c.closePath()
+        paint('#c0683e', ink, 2.5)
+        for (const [y, w] of [[-62, 66], [-82, 58], [-100, 44]] as [number, number][]) line('#9a4a2a', 1.5, -w, y, w, y)
+        for (const a of [-50, -20, 20, 50]) line('#9a4a2a', 1.5, a, -48, a, -16)
+        c.beginPath()
+        c.ellipse(0, -30, 34, 30, 0, Math.PI, 0)
+        c.closePath()
+        paint('#3a2420', ink, 2)
+        b(38, -150, 22, 56, 3, '#a04a32', ink, 2)
+        b(34, -156, 30, 10, 2, '#7a3a2a', ink, 1.6)
       } else if (k === 'make') {
-        counter(id.startsWith('n.d') ? '#f4d4a8' : '#fbd488', id === 'v.wrap' ? '#eb8c75' : id.startsWith('n.d') ? '#c8584a' : '#e4a254')
-        if (id === 'n.ddough') {
+        const clay = id === 'h.wheel' || id === 'h.press' || id === 'h.vase'
+        counter(id.startsWith('n.d') ? '#f4d4a8' : clay ? '#e8c8a0' : '#fbd488', id === 'v.wrap' ? '#eb8c75' : id.startsWith('n.d') ? '#c8584a' : clay ? '#b8643a' : '#e4a254')
+        if (id === 'h.wheel') {
+          // Potter's wheel: a round wheel with a cup rising on it, a bowl of water.
+          e(-14, -74, 40, 11, '#8a6a4a', ink, 2)
+          e(-14, -78, 34, 8, '#a8845a')
+          b(-26, -102, 24, 24, [3, 3, 8, 8], '#d8ccb8', ink, 1.8)
+          e(-14, -102, 12, 4, '#c8bca8', ink, 1.2)
+          e(40, -76, 18, 8, '#e8eef2', ink, 1.6)
+          e(40, -78, 14, 5, '#9fd8f0')
+        } else if (id === 'h.press') {
+          // Pot press: rows of terracotta pots drying on the bench.
+          for (let k = 0; k < 4; k++) at(-42 + k * 28, -78, 1.1, () => item(55))
+        } else if (id === 'h.vase') {
+          // Vase table: vases with flowers and a bouquet waiting to be split.
+          at(-30, -80, 1.4, () => item(56))
+          at(6, -78, 1.2, () => item(54))
+          at(40, -78, 1.2, () => item(5))
+        } else if (id === 'n.ddough') {
           // Dough table: a big flour bowl, a ball of dough and a rolling pin.
           e(-28, -84, 30, 14, '#e8eef2', ink, 2)
           e(-28, -88, 26, 8, '#fffaf0')
@@ -2343,6 +2436,13 @@ export function station(p: Station, state = 0) {
             else root(4, -98)
           }
         }
+      } else if (k === 'shelf' && id === 'h.pshelf') {
+        // The pottery counter: a terracotta awning and stepped shelves of cups, pots and vases.
+        counter('#e8c8a0', '#b8643a')
+        canopy('#c0683e')
+        b(-58, -92, 116, 8, 2, '#a8784a', ink, 1.5)
+        for (let k = 0; k < 4; k++) at(-45 + k * 30, -100, 0.95, () => item([54, 55, 56, 54][k]))
+        for (let k = 0; k < 3; k++) at(-30 + k * 30, -74, 1, () => item([55, 54, 55][k]))
       } else if (k === 'shelf' && id === 'n.dshelf') {
         // The dumpling house counter: a red awning with lanterns and a stack of steamer baskets.
         counter('#f4d4a8', '#c8584a')
@@ -2751,6 +2851,31 @@ export function makeSprite(key: string) {
         at(0, 12, 1.5, () => item(30))
       } else if (key === 'plant45') {
         for (const a of [-5, -1, 3, 7]) line(a % 2 ? '#4f9a4a' : '#6fbe5a', 2.4, a * 0.5, 30, a, 2 + Math.abs(a))
+      } else if (key === 'plant52') {
+        // A clay mound, dug from the pit.
+        e(0, 22, 20, 9, '#a05430', ink, 1.6)
+        e(-2, 17, 13, 7, '#c8744a')
+        e(-5, 15, 5, 2.5, '#d8946a')
+      } else if (key === 'flame') {
+        // Kiln fire.
+        poly('#ff8a3a', '', 0, -10, 10, -4, -12, 0, -2, 5, -16, 10, 10)
+        poly('#ffd166', '', 0, -5, 10, -1, -4, 3, 2, 6, 10)
+      } else if (key === 'smoke') {
+        e(0, 0, 16, 11, '#8a7a7a66')
+      } else if (key === 'glazed') {
+        // The rare glaze: a tall vase in deep blue and gold with a shine.
+        e(0, 22, 22, 6, '#00000022')
+        c.beginPath()
+        c.moveTo(-8, -26)
+        c.bezierCurveTo(-26, -6, -24, 18, -10, 22)
+        c.lineTo(10, 22)
+        c.bezierCurveTo(24, 18, 26, -6, 8, -26)
+        c.closePath()
+        paint('#2f5fb0', ink, 2.5)
+        b(-9, -32, 18, 8, 2, '#e8b83a', ink, 1.8)
+        for (const y of [-10, 4]) line('#f0c84a', 3, -18, y, 18, y)
+        e(0, -3, 8, 5, '#ffd166', ink, 1)
+        line('#ffffffcc', 3, -12, -14, -14, 8)
       } else if (key === 'steamtier') {
         // One bamboo steamer tier (stacked by the renderer).
         e(0, 8, 34, 9, '#a8783a', ink, 2)
