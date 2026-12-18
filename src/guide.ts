@@ -1,4 +1,4 @@
-import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, type Station } from './data'
+import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, shops, type Station } from './data'
 import { Market, padCost, slots, statOf, LAND_WAIT } from './game'
 // The hint always reflects the current situation, so it recovers after any detour.
 export type Hint = { text: string; id: string }
@@ -9,7 +9,8 @@ export function nextPad(m: Market): Station | undefined {
   const pads = m.active.filter((p) => ['plot', 'hire', 'build', 'deco'].includes(p.kind) && m.canBuy(p))
   pads.sort((a, b) => padCost(a) - m.sta(a.id).paid - (padCost(b) - m.sta(b.id).paid))
   // Prefer the first helper, then plots, over decorations.
-  const weight = (p: Station) => (p.kind === 'deco' ? 1.6 : p.kind === 'build' ? 1.15 : 1)
+  // (1.15.0: a new shop is a goal worth saving up for, so its plot comes a little earlier.)
+  const weight = (p: Station) => (p.kind === 'deco' ? 1.6 : p.kind === 'build' ? 1.15 : shops.some((sh) => sh.plot === p.id) ? 0.6 : 1)
   pads.sort((a, b) => padCost(a) * weight(a) - padCost(b) * weight(b))
   void s
   return pads[0]

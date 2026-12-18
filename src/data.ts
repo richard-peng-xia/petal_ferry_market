@@ -60,6 +60,13 @@ export const goods = [
   'r.wool', // 42
   'p.yarn', // 43
   'p.scarf', // 44
+  'r.chive', // 45 (1.15.0: the dumpling house)
+  'r.dough', // 46
+  'r.filling', // 47
+  'r.rawdump', // 48
+  'p.steamdump', // 49
+  'p.frydump', // 50
+  'p.tangyuan', // 51
 ]
 // Base sale price per item (0 = not sold directly).
 export const price: number[] = []
@@ -88,6 +95,9 @@ for (const [i, v] of Object.entries({
   41: 110,
   43: 40,
   44: 120,
+  49: 20,
+  50: 24,
+  51: 18,
 }))
   price[+i] = v
 for (let i = 0; i < goods.length; i++) price[i] ||= 0
@@ -277,6 +287,7 @@ export type Station = {
   sweep: boolean // a walkable field of many plants, cut in an arc around the player
   quiet: boolean // no label of its own (one patch of a meadow)
   until: string // exists only until this group opens (the fence of a land parcel)
+  batch: number // a batch cooker (1.15.0): loads up to this many tiers, then cooks them all at once
   index: number
 }
 const base = (
@@ -317,6 +328,7 @@ const base = (
   sweep: false,
   quiet: false,
   until: '',
+  batch: 0,
   index: 0,
   ...extra,
 })
@@ -616,8 +628,33 @@ for (const [k, x] of [58, 60.2, 62.4, 64.6].entries()) scenery('i.lake' + k, 2, 
 scenery('i.gazebo', 2, 54, 5.35, 'sc.pavilion')
 stream('t.s.', 3, 61)
 scenery('t.band', 3, 71, 5.35, 'sc.pavilion')
-for (const [k, x] of [49, 51.2, 53.4].entries()) scenery('n.pond' + k, 4, x, 13.0, 'sc.lake')
-scenery('n.pav', 4, 58, 5.35, 'sc.pavilion')
+// 1.15.0: the lantern pond and pavilion moved east to make room for the dumpling house.
+for (const [k, x] of [59.8, 62.0].entries()) scenery('n.pond' + k, 4, x, 13.0, 'sc.lake')
+scenery('n.pav', 4, 62.6, 5.35, 'sc.pavilion')
+// The dumpling house (1.15.0), behind the moon gate of the night market. Flour comes by boat (windmill
+// village or river town), fish by boat from the fishing harbour; chives grow in its own little garden
+// and the sugar is the night market's own. Dough and filling are wrapped into raw dumplings, which go
+// up into a big bamboo steamer tier by tier: six tiers steam at once and come out as eighteen plates.
+// A second plot adds the pan for fried dumplings and the pot for sweet rice balls.
+plot('n.p.dump', 4, 51, 9.6, 'z26', 9000, 'n.dump')
+source('n.chive', 4, 47.6, 5.35, 's.chive', 45, 0.5, { group: 'n.dump', cap: 40, sweep: true, flat: true })
+make('n.ddough', 4, 50.6, 5.35, 's.ddough', 46, [4], 0.8, { group: 'n.dump', yield: 4 })
+make('n.dfill', 4, 53.6, 5.35, 's.dfill', 47, [1, 45], 0.8, { group: 'n.dump', yield: 4 })
+make('n.dwrap', 4, 56.6, 5.35, 's.dwrap', 48, [46, 47], 0.6, { group: 'n.dump', yield: 3 })
+make('n.dsteam', 4, 56.8, 10.2, 's.dsteam', 49, [48], 3.5, { group: 'n.dump', yield: 4, batch: 6, cap: 60 })
+shelf('n.dshelf', 4, 46.8, 10.2, [49, 50, 51], { group: 'n.dump', key: 's.dumpshop' })
+till('n.dtill', 4, 43.4, 10.2, 'n.dshelf', { group: 'n.dump' })
+plot('n.p.dump2', 4, 51.6, 10.2, 'z27', 5000, 'n.dump2', { group: 'n.dump' })
+make('n.dpot', 4, 50.2, 10.2, 's.dpot', 51, [46, 26], 1.4, { group: 'n.dump2', yield: 5 })
+make('n.dfry', 4, 53.5, 10.2, 's.dfry', 50, [48], 1.2, { group: 'n.dump2', yield: 4 })
+hire('n.h.dough', 4, 52.1, 7.6, 'n.dough', { group: 'n.dump' })
+hire('n.h.steam', 4, 55.1, 7.6, 'n.steam', { group: 'n.dump' })
+hire('n.h.dcash', 4, 45.2, 13.2, 'n.dcash', { group: 'n.dump' })
+hire('n.h.drun', 4, 48.6, 13.2, 'n.drun', { group: 'n.dump' })
+build('n.b.dbelt', 4, 58.9, 7.6, 'n.dbelt', { group: 'n.dump' })
+build('n.b.dboost', 4, 59.2, 10.0, 'n.dboost', { group: 'n.dump' })
+build('n.b.dselfpay', 4, 41.8, 13.2, 'n.dselfpay', { group: 'n.dump' })
+build('n.b.dserve', 4, 55.2, 13.2, 'n.dserve', { group: 'n.dump' })
 scenery('f.castle', 5, 62, 13.0, 'sc.rock')
 scenery('f.rocks', 5, 68, 5.35, 'sc.rock')
 scenery('w.mill2', 6, 60, 5.35, 'sc.windmill')
@@ -726,6 +763,7 @@ const jobTypes: Record<string, JobType> = {
   'job.clerk': 'ship', 'job.docker': 'ship',
   'job.cash': 'shop', 'job.apoth': 'shop', 'job.stock': 'shop',
   'job.lamp': 'craft', 'job.sugar': 'craft',
+  'job.dough': 'kitchen', 'job.steamer': 'kitchen', 'job.runner': 'shop',
 }
 const job = (
   id: string,
@@ -855,9 +893,39 @@ job('n.stock', 4, 'job.stock', 'npc.nstock', 'carry', 1600, 25, { x: 10, y: 11.6
 })
 job('n.cash', 4, 'job.cash', 'npc.ncash', 'attend', 1300, 26, { x: 18, y: 11.6 }, { at: 'n.till' })
 job('n.sugar', 4, 'job.sugar', 'npc.sugar', 'carry', 1800, 27, { x: 19, y: 7 }, {
-  routes: [['n.sugar', 'n.tang']],
+  // 1.15.0: also takes malt sugar to the dumpling house's rice-ball pot (as the dough maker does).
+  routes: [['n.sugar', 'n.tang'], ['n.sugar', 'n.dpot']],
   need: 'n.sweet',
 })
+// The dumpling house (1.15.0): one makes dough and filling and wraps, one feeds the steamer and pan, a
+// runner stocks the counter, one minds the till.
+job('n.dough', 4, 'job.dough', 'npc.dough', 'carry', 2400, 58, { x: 52.1, y: 7 }, {
+  routes: [
+    ['n.chive', 'n.dfill'],
+    ['n.ddough', 'n.dwrap'],
+    ['n.dfill', 'n.dwrap'],
+    ['n.ddough', 'n.dpot'],
+    ['n.sugar', 'n.dpot'],
+  ],
+  need: 'n.dump',
+})
+job('n.steam', 4, 'job.steamer', 'npc.steam', 'carry', 2600, 59, { x: 55.1, y: 7 }, {
+  routes: [
+    ['n.dwrap', 'n.dsteam'],
+    ['n.dwrap', 'n.dfry'],
+  ],
+  need: 'n.dump',
+})
+// The runner takes everything cooked to the counter, so the steamer cook only feeds the steamer and pan.
+job('n.drun', 4, 'job.runner', 'npc.drun', 'carry', 2200, 61, { x: 48.6, y: 12.4 }, {
+  routes: [
+    ['n.dsteam', 'n.dshelf'],
+    ['n.dfry', 'n.dshelf'],
+    ['n.dpot', 'n.dshelf'],
+  ],
+  need: 'n.dump',
+})
+job('n.dcash', 4, 'job.cash', 'npc.dcash', 'attend', 2000, 60, { x: 44.5, y: 11.6 }, { at: 'n.dtill', need: 'n.dump' })
 job('f.fish', 5, 'job.fisher', 'npc.fisher', 'carry', 2000, 28, { x: 6, y: 7 }, {
   routes: [
     ['f.net', 'f.grill'],
@@ -957,7 +1025,7 @@ export const spots: Spot[] = [
   { id: 't.chest', r: 3, kind: 'chest', x: 80, y: 14.3, group: '', reward: 440 },
   { id: 't.rest', r: 3, kind: 'picnic', x: 68, y: 12.8, group: '', reward: 50 },
   { id: 'n.chest', r: 4, kind: 'chest', x: 64, y: 14.4, group: '', reward: 500 },
-  { id: 'n.rest', r: 4, kind: 'picnic', x: 58, y: 6.9, group: '', reward: 55 },
+  { id: 'n.rest', r: 4, kind: 'picnic', x: 62.6, y: 6.9, group: '', reward: 55 },
   { id: 'f.chest', r: 5, kind: 'chest', x: 70, y: 14.5, group: '', reward: 560 },
   { id: 'f.rest', r: 5, kind: 'picnic', x: 55, y: 12.8, group: '', reward: 60 },
   { id: 'w.chest', r: 6, kind: 'chest', x: 68, y: 14.2, group: '', reward: 620 },
@@ -983,6 +1051,10 @@ export const zones: Zone[] = [
   { r: 6, group: '', x0: 47, y0: 6.4, x1: 70.2, y1: 15, kinds: ['wild', 'fly'] },
   { r: 7, group: '', x0: 51, y0: 6.4, x1: 74.2, y1: 15, kinds: ['wild', 'fly', 'mush'] },
 ]
+// New shops (1.15.0): each its own place with a mechanic of its own. The plot opens it; the till's
+// customers come in from the east edge of the scene, and an open shop brings more customers to the scene.
+export type Shop = { id: string; r: number; key: string; plot: string; group: string; till: string; more: string[] }
+export const shops: Shop[] = [{ id: 'dumpling', r: 4, key: 'shop.dumpling', plot: 'n.p.dump', group: 'n.dump', till: 'n.dtill', more: ['n.p.dump2'] }]
 // Where small birds peck about in the open land of each scene (only drawn; they fly off when the
 // player comes near).
 export const perches: Point[][] = [
@@ -1141,6 +1213,16 @@ belt('n.belt1', 4, 'n.cpaper', 'n.lamp', 4500, 18, [
   { x: 4.9, y: 9.6 },
 ])
 machine('n.selfpay', 4, 'mach.selfpay', 'selfpay', 5000, 18, { at: 'n.till' })
+// The dumpling house (1.15.0): a conveyor from the wrapping table up to the steamer, an automatic
+// steamer that steams twice as fast, and a self-checkout.
+belt('n.dbelt', 4, 'n.dwrap', 'n.dsteam', 3200, 18, [
+  { x: 57.9, y: 5.9 },
+  { x: 57.9, y: 8.6 },
+])
+machine('n.dboost', 4, 'mach.dboost', 'boost', 4000, 18, { at: 'n.dsteam' })
+// The serving conveyor: steamed dumplings ride from the steamer to the counter behind the cookers.
+machine('n.dserve', 4, 'mach.dserve', 'belt', 3600, 18, { from: 'n.dsteam', to: ['n.dshelf'], path: [{ x: 55.4, y: 8.8 }, { x: 48.2, y: 8.8 }] })
+machine('n.dselfpay', 4, 'mach.selfpay', 'selfpay', 3600, 18, { at: 'n.dtill' })
 belt('f.belt1', 5, 'f.net', 'f.grill', 6000, 22, [
   { x: 5.15, y: 4.8 },
   { x: 7.85, y: 4.8 },

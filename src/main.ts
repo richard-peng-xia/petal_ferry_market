@@ -26,6 +26,7 @@ import {
   walkSpeed,
   clamp,
   type Job,
+  shops,
   HEIGHT,
   mounts,
   pens,
@@ -36,7 +37,7 @@ import { Archive, encode, decode } from './save'
 import stamp from './version.json'
 import { Island } from './scene'
 import { Sound } from './audio'
-import { glyph, makeSprite } from './art'
+import { glyph, makeSprite, person } from './art'
 import { guide } from './guide'
 import './style.css'
 
@@ -753,11 +754,10 @@ function personIcon(k: number) {
     const c = document.createElement('canvas')
     c.width = c.height = 80
     const g = c.getContext('2d')!
-    import('./art').then(({ person }) => {
-      g.drawImage(person(k, 0), -12, -40, 104, 120)
-    })
+    // (1.15.0: drawn right away; the portrait used to be read out before the drawing, so it stayed blank.)
+    g.drawImage(person(k, 0), -12, -40, 104, 120)
     icons.set(key, c.toDataURL())
-    return c.toDataURL()
+    return icons.get(key)!
   }
   return icons.get(key)!
 }
@@ -793,6 +793,11 @@ function map() {
       const got = prevOpen ? statOf(s, prev.id) : 0
       detail = (got >= r.goal.n && prevOpen ? t('map.ready', { n: r.cost }) : t('map.goal', { name: t('goal.' + r.goal.stat), n: got, max: r.goal.n }) + ' ' + t('map.fee', { n: r.cost })) + ' · ' + t(prev.key)
     } else if (m.automated(r.id)) detail = t('ui.auto') + ' · ' + detail
+    // New shops (1.15.0): open, or a goal to save up for, or still to come.
+    for (const sh of shops.filter((x) => x.r === r.id)) {
+      const cost = P[sh.plot].cost
+      detail += ' · ' + (m.isOpen(sh.group) ? t('map.shop.open', { name: t(sh.key) }) : t(open ? 'map.shop.goal' : 'map.shop.later', { name: t(sh.key), n: fmt(cost) }))
+    }
     const r1 = row(t(r.key) + (open ? '' : ' · ' + t('map.locked')), detail, open ? (here ? 'map' : 'boat') : 'lock')
     if (open && !here) button(r1, t('act.sail'), () => sail(r.id), 'primary', false, 'sail' + r.id)
     else if (!open && r.id > 0 && m.regionOpen(r.id - 1)) {
@@ -1931,6 +1936,7 @@ function run(dt: number, rate: number) {
     d.rain = m.rain().toFixed(2)
     d.shade = scene.shadeAlpha.toFixed(3)
     d.chests = s.chests.join(',')
+    d.banner = scene.banners.length ? scene.banners[scene.banners.length - 1].text : ''
     // The warning line above every waiting station of this scene (1.14.2), refreshed twice a second.
     if (performance.now() - needsAt > 500) {
       needsAt = performance.now()
@@ -2054,11 +2060,12 @@ async function launch() {
     else if (kind === 'region') banner('msg.region', { name: t(regions[g].key) })
     else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
     else if (kind === 'rush') banner('msg.rush')
+    else if (kind === 'shop') banner('msg.shop', { name: t(shops[g].key) })
     else if (kind === 'land') {
       banner('msg.land')
       scene.focusOn(p, '', 3.2)
     }
-    const sound: Record<string, string> = { find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)

@@ -20,12 +20,14 @@ import {
   HEIGHT,
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
-import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches } from './data'
+import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
 type Voyage = { from: number; to: number; t: number; done: boolean }
 const CHUNK = 960
+// The station at a point (effects carry a position, not an id).
+const stationAt = (pos: { x: number; y: number }) => stations.find((q) => q.batch && Math.abs(q.x - pos.x) < 0.01 && Math.abs(q.y - pos.y) < 0.01)?.id || ''
 export class Island extends Phaser.Scene {
   routeKey = ''
   trail: Point[] = []
@@ -268,6 +270,21 @@ export class Island extends Phaser.Scene {
       if (!(distance(s.player, p) < 4.5)) this.warn(p, x, y - dy - 34, pulse)
       else if (st.p <= 0) this.warn(p, x, y - dy - 62, pulse)
       if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
+      // A batch cooker (1.15.0): its loaded tiers stack up on the stove, a lid on top while it cooks,
+      // and steam pours out.
+      if (p.batch) {
+        const tiers = st.m || 0,
+          cooking = st.p > 0
+        const shake = cooking && !s.motion ? Math.sin(this.seconds * 30) * 1.2 : 0
+        for (let k = 0; k < tiers; k++) this.icon('steamtier', x + shake, y - 92 - k * 15, 1.05, depth + 0.6 + k * 0.01)
+        if (cooking) this.icon('steamlid', x + shake, y - 100 - tiers * 15, 1.05, depth + 0.7)
+        if (cooking && !s.motion)
+          for (let j = 0; j < 4; j++) {
+            const life = (this.seconds * 0.9 + j * 0.25) % 1
+            this.icon('steam', x - 24 + j * 16 + Math.sin(this.seconds * 3 + j) * 6, y - 110 - tiers * 15 - life * 70, 0.8 + life * 0.6, 905).setAlpha(0.75 * (1 - life))
+          }
+        if (tiers && !cooking) l = t(p.key) + '  ' + st.n + ' · ' + t('ui.tiers', { n: tiers, max: p.batch })
+      }
       if (p.id === 't.griddle' && st.p > 0 && !s.motion) {
         const flip = Math.max(0, 1 - Math.abs(st.p - p.time / 2) * 3)
         this.icon('10', x + 18, y - 75 - flip * 33, 1.14, y - 11).setRotation(flip * Math.PI)
@@ -932,7 +949,8 @@ export class Island extends Phaser.Scene {
       cam.setZoom(zoom).centerOn(this.cx + (Math.random() - 0.5) * 2 * this.shakeAmp * k, this.cy + (Math.random() - 0.5) * 2 * this.shakeAmp * k)
     } else cam.setZoom(zoom).centerOn(this.cx, this.cy)
     // Buying a parcel of land (1.13.0) repaints the terrain of the estate.
-    const landKey = r === 0 ? ['v.l1', 'v.l2', 'v.l3'].filter((g) => s.open.includes(g)).join() : ''
+    // (1.15.0: an opened shop repaints its scene too, for its courtyard.)
+    const landKey = [...(r === 0 ? ['v.l1', 'v.l2', 'v.l3'] : []), ...shops.filter((sh) => sh.r === r).map((sh) => sh.group)].filter((g) => s.open.includes(g)).join()
     if (this.lastRegion === r && landKey !== this.landKey) {
       for (let i = 0; i < this.chunkCount; i++) this.textures.remove('field' + r + '_' + this.terrainGen + '_' + i)
       this.chunkCount = 0
@@ -1149,6 +1167,24 @@ export class Island extends Phaser.Scene {
         rr = age / 0.72,
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
+      if (a.kind === 'tier') {
+        if (rr < 0.5) this.icon('steamtier', X0, Y0 - 92 - (a.g - 1) * 15 - (1 - rr * 2) * 30, 1.05, 950).setAlpha(1 - rr)
+        continue
+      }
+      if (a.kind === 'steam') {
+        for (let j = 0; j < 6 * many; j++) this.icon('steam', X0 - 50 + j * 18, Y0 - 120 - rr * 90, 1 + rr, 950).setAlpha(Math.max(0, 0.8 - rr))
+        continue
+      }
+      if (a.kind === 'batch') {
+        const P0 = P[stationAt(a.pos)]
+        const key = String(P0 ? P0.item : 49)
+        for (let j = 0; j < Math.min(12, 4 + a.g / 3) * many; j++) {
+          const h = j * 0.53 + 0.2
+          this.icon(key, X0 + Math.cos(h) * rr * 110, Y0 - 120 - Math.sin(h) * rr * 70 - rr * 40, 0.7 * (1 - rr * 0.4), 951).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        if (rr < 1) this.text('×' + a.g, X0, Y0 - 190 - rr * 30, true, -1, 952)
+        continue
+      }
       if (a.kind === 'find') {
         const k = findKinds[Math.floor(a.g / 10)],
           key = k === 'wild' ? 'wild' + (a.g % 10) : k === 'shell' ? 'shell' + (a.g % 10) : k === 'fly' ? 'fly0' : k === 'mush' ? 'mush' : 'apple'

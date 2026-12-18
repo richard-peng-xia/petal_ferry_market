@@ -622,6 +622,63 @@ function item(i: number) {
       for (const a of [-7, -1, 5]) b(a, -5, 3, 10, 0, '#f6e9b0')
       for (const a of [-12, 12]) for (const d of [-3, 0, 3]) line(ink, 1.2, a, d, a + (a < 0 ? -4 : 4), d + 1)
       break
+    case 45:
+      // Chives: a bunch of long green blades tied with string.
+      for (const a of [-6, -2, 2, 6]) line(a % 4 ? '#4f9a4a' : '#6fbe5a', 2.6, a * 0.6, 12, a, -14)
+      b(-6, 2, 12, 4, 1, '#d8b06a', ink, 1)
+      break
+    case 46:
+      // Dough: a soft pale ball dusted with flour.
+      e(0, 3, 12, 9, '#fff4dc', ink, 1.8)
+      e(-4, -1, 4, 2.5, '#ffffff')
+      for (const [a, d] of [[6, 4], [-2, 7], [3, -2]]) e(a, d, 1.2, 1.2, '#e8d8b0')
+      break
+    case 47:
+      // Filling: a bowl of green-flecked filling.
+      e(0, 5, 13, 7, '#e8eef2', ink, 1.6)
+      e(0, 1, 11, 4.5, '#c98a6a')
+      for (const [a, d] of [[-5, 0], [2, 2], [6, -1], [-1, -2]]) e(a, d, 2, 1.2, '#4f9a4a')
+      break
+    case 48:
+      // Raw dumplings: two pale crescents with pleats.
+      for (const a of [-6, 6]) {
+        c.beginPath()
+        c.ellipse(a, 4, 9, 7, 0, Math.PI, 0)
+        c.closePath()
+        paint('#fffaf0', ink, 1.5)
+        for (let k = -2; k <= 2; k++) line('#d8d0c0', 1, a + k * 3, -1, a + k * 3.4, -3)
+      }
+      break
+    case 49:
+      // Steamed dumplings in a little bamboo basket.
+      e(0, 6, 13, 6, '#c8964a', ink, 1.6)
+      b(-13, 0, 26, 7, 2, '#d8a85a', ink, 1.4)
+      for (const a of [-6, 0, 6]) {
+        c.beginPath()
+        c.ellipse(a, 0, 5, 5, 0, Math.PI, 0)
+        c.closePath()
+        paint('#fffcf2', ink, 1.2)
+      }
+      line('#ffffffaa', 1.5, -4, -10, -2, -16)
+      line('#ffffffaa', 1.5, 3, -9, 5, -15)
+      break
+    case 50:
+      // Pan-fried dumplings: golden bottoms on a plate.
+      e(0, 6, 14, 6, '#ffffff', ink, 1.4)
+      for (const a of [-7, 0, 7]) {
+        e(a, 4, 5, 3, '#d89a3a')
+        c.beginPath()
+        c.ellipse(a, 3, 5, 6, 0, Math.PI, 0)
+        c.closePath()
+        paint('#fff4dc', ink, 1.2)
+      }
+      break
+    case 51:
+      // Tangyuan: white rice balls in a bowl of sweet soup.
+      e(0, 5, 13, 7, '#e86a5a', ink, 1.6)
+      e(0, 1, 11, 4, '#ffe8c8')
+      for (const [a, d] of [[-5, 0], [1, -1], [6, 1], [-1, 3]]) e(a, d, 3.4, 3.2, '#ffffff', '#d8d0c0', 0.8)
+      break
   }
 }
 const j2 = (x: number) => (x < 0 ? '#7fb6d8' : x > 20 ? '#9fc8e0' : '#6fa8cf')
@@ -1290,7 +1347,7 @@ export function terrain(r: number, open: string[] = []) {
     // Clouds over the water beyond the east end, and the open land of every other scene (1.14.0).
     if (r !== 0) {
       for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
-      wilds(r, random, far, right, pal)
+      wilds(r, random, far, right, pal, open)
     }
     if (r === 0) estate(random, right, pal, open)
   })
@@ -1406,7 +1463,7 @@ function moongate(x: number, y: number) {
 }
 // The open land east of each working core (1.14.0): a winding path through it, a landmark the player
 // walks around, flowers, rocks and trees. Pixel coordinates: tile x × 60, tile y × 43.
-function wilds(r: number, random: () => number, far: number, right: number, pal: Palette) {
+function wilds(r: number, random: () => number, far: number, right: number, pal: Palette, open: string[] = []) {
   const end = right - 70,
     E = far + 58
   const sandy = r === 5
@@ -1509,18 +1566,33 @@ function wilds(r: number, random: () => number, far: number, right: number, pal:
     b(68 * X - 36, 540, 72, 12, 4, '#b8763a', ink, 2)
     flowers(E + 80, end, 250, 640, 140, [white, '#ffd166', '#ff9fb0'])
   } else if (r === 4) {
-    way([[far - 60, 457], [44 * X, 300], [E + 500, 420], [E + 900, 410], [E + 1200, 380], [end, 440]])
-    moongate(44 * X, 330)
-    e(51.2 * X, 506, 220, 62, '#2a3a5a')
-    e(51.2 * X, 506, 208, 54, '#1f4a6a', '#2a6a8a', 3)
-    for (let j = 0; j < 9; j++) {
-      const x = 51.2 * X - 170 + random() * 340,
+    // 1.15.0: the dumpling house courtyard behind the moon gate (x 42–59), the lantern pond and the
+    // pavilion further east. The courtyard is paved once the shop is open.
+    if (open.includes('n.dump')) {
+      b(42 * X, 150, 17.6 * X, 420, 40, '#d8c8b0')
+      b(42 * X + 8, 158, 17.6 * X - 16, 404, 36, '#e8dcc8')
+      for (let x = 42 * X + 40; x < 59.4 * X; x += 46) line('#cfc0a8', 1.5, x, 170, x, 552)
+      for (let y = 190; y < 560; y += 40) line('#cfc0a8', 1.5, 42 * X + 20, y, 59.4 * X - 20, y)
+      for (let k = 0; k < 2; k++) {
+        const y = 140 + k * 190
+        line('#6a3a2a', 2, 42.4 * X, y, 59.2 * X, y + 10)
+        for (let x = 42.8 * X; x < 59 * X; x += 70) lantern(x, y + 12 + ((x / 70) % 2) * 4, 0.55, (x / 70) % 2 ? '#ff6b4a' : '#ffa33a')
+      }
+    }
+    way([[far - 60, 457], [43 * X, 318], [E + 500, 420], [E + 900, 410], [E + 1200, 380], [end, 440]])
+    moongate(43 * X, 300)
+    const pond = 60.9 * X
+    e(pond, 506, 150, 62, '#2a3a5a')
+    e(pond, 506, 140, 54, '#1f4a6a', '#2a6a8a', 3)
+    for (let j = 0; j < 7; j++) {
+      const x = pond - 110 + random() * 220,
         y = 480 + random() * 50
       e(x, y, 16, 10, '#ffb34733')
       lantern(x, y, 0.45, j % 2 ? '#ff6b4a' : '#ffa33a')
     }
-    pavilion(58 * X, 236, 0.85, '#8a2a3a', '#c8584a')
+    pavilion(62.6 * X, 236, 0.85, '#8a2a3a', '#c8584a')
     for (let x = E + 160; x < end; x += 150) {
+      if (x > 46 * X && x < 59.5 * X) continue
       e(x, 300, 46, 32, '#ffb34722')
       lantern(x, 300, 0.9, x % 300 ? '#ff6b4a' : '#ffa33a')
     }
@@ -2078,8 +2150,43 @@ export function station(p: Station, state = 0) {
         for (let j = 0; j < 6; j++)
           at(-45 + (j % 3) * 45, -118 + Math.floor(j / 3) * 26, 0.8, () => item(id === 'i.paper' ? 20 : id === 'n.cpaper' ? 23 : id === 'n.candle' ? 24 : 26))
       } else if (k === 'make') {
-        counter('#fbd488', id === 'v.wrap' ? '#eb8c75' : '#e4a254')
-        if (id === 'v.cheese') {
+        counter(id.startsWith('n.d') ? '#f4d4a8' : '#fbd488', id === 'v.wrap' ? '#eb8c75' : id.startsWith('n.d') ? '#c8584a' : '#e4a254')
+        if (id === 'n.ddough') {
+          // Dough table: a big flour bowl, a ball of dough and a rolling pin.
+          e(-28, -84, 30, 14, '#e8eef2', ink, 2)
+          e(-28, -88, 26, 8, '#fffaf0')
+          e(22, -86, 22, 15, '#fff4dc', ink, 2)
+          line('#a8783a', 6, 0, -70, 52, -62)
+          for (const [a, d] of [[-40, -94], [-20, -92], [10, -98]]) e(a, d, 3, 2, '#ffffff')
+        } else if (id === 'n.dfill') {
+          // Filling table: a chopping board with chives, a few eggs, a bowl of filling.
+          b(-58, -84, 60, 14, 4, '#d8b88a', ink, 1.8)
+          for (let k = 0; k < 6; k++) line('#4f9a4a', 2, -52 + k * 8, -82, -50 + k * 8, -74)
+          for (const [a, d] of [[-20, -90], [-8, -92], [-14, -98]]) e(a, d, 6, 7.5, '#fff6e6', ink, 1.4)
+          at(32, -80, 1.6, () => item(47))
+        } else if (id === 'n.dwrap') {
+          // Wrapping table: rows of fresh dumplings on a floured board.
+          b(-58, -86, 116, 18, 4, '#f4ead8', ink, 1.8)
+          for (let k = 0; k < 6; k++) at(-46 + k * 18, -80, 0.8, () => item(48))
+        } else if (id === 'n.dsteam') {
+          // The big steamer: a brick stove with a pot of boiling water; baskets stack up on top (drawn
+          // by the renderer, one tier per load).
+          b(-48, -60, 96, 22, 4, '#b8584a', ink, 2)
+          for (const a of [-30, 0, 30]) b(a - 12, -56, 24, 10, 2, '#a04a3a')
+          e(0, -64, 40, 10, '#6a6a6a', ink, 2)
+          e(0, -66, 34, 7, '#9fd8f0')
+        } else if (id === 'n.dfry') {
+          // Frying pan with a row of golden dumplings.
+          e(0, -72, 46, 16, '#3a3a3a', ink, 2.5)
+          e(0, -74, 40, 12, '#5a5a5a')
+          line('#6a4a2a', 6, 44, -72, 74, -82)
+          for (let k = 0; k < 5; k++) at(-28 + k * 14, -76, 0.6, () => item(50))
+        } else if (id === 'n.dpot') {
+          // A pot of sweet soup with white rice balls bobbing.
+          b(-34, -96, 68, 38, [6, 6, 14, 14], '#5a5a5a', ink, 2.5)
+          e(0, -96, 34, 9, '#e86a5a', ink, 2)
+          for (const [a, d] of [[-14, -98], [0, -95], [14, -98], [-6, -100], [8, -101]]) e(a, d, 5, 4, '#ffffff', '#d8d0c0', 1)
+        } else if (id === 'v.cheese') {
           // Cheese dairy: a wheel of cheese with a wedge cut out, on a board.
           b(-40, -84, 80, 12, 5, '#d9a24a', ink, 2)
           e(0, -84, 40, 14, '#f4c95a', ink, 2)
@@ -2236,6 +2343,16 @@ export function station(p: Station, state = 0) {
             else root(4, -98)
           }
         }
+      } else if (k === 'shelf' && id === 'n.dshelf') {
+        // The dumpling house counter: a red awning with lanterns and a stack of steamer baskets.
+        counter('#f4d4a8', '#c8584a')
+        canopy('#c8384a')
+        for (const a of [-62, 62]) lantern(a, -118, 0.55, '#ff6b4a')
+        for (let k = 0; k < 3; k++) {
+          e(-30, -62 - k * 12, 20, 6, '#a8783a', ink, 1.4)
+          b(-50, -70 - k * 12, 40, 9, 2, '#d8a85a', ink, 1.4)
+        }
+        at(18, -72, 1.1, () => item(49))
       } else if (k === 'shelf') {
         counter('#ffd78a', p.r === 1 ? '#c9a06a' : p.r === 4 ? '#6a4a7a' : p.r === 5 ? '#4f86a8' : p.r === 6 ? '#c9a04a' : '#79bda0')
         canopy(['#32967d', '#a0722f', '#5f8fb0', '#c0613f', '#d64c8a', '#3f8fc9', '#d9a23a', '#4a9160'][p.r] || '#32967d')
@@ -2632,6 +2749,21 @@ export function makeSprite(key: string) {
         osm(0, 2, 1.05)
       } else if (key === 'plant30') {
         at(0, 12, 1.5, () => item(30))
+      } else if (key === 'plant45') {
+        for (const a of [-5, -1, 3, 7]) line(a % 2 ? '#4f9a4a' : '#6fbe5a', 2.4, a * 0.5, 30, a, 2 + Math.abs(a))
+      } else if (key === 'steamtier') {
+        // One bamboo steamer tier (stacked by the renderer).
+        e(0, 8, 34, 9, '#a8783a', ink, 2)
+        b(-34, -4, 68, 13, 3, '#d8a85a', ink, 2)
+        for (const a of [-24, -8, 8, 24]) line('#b8884a', 1.5, a, -3, a, 8)
+        e(0, -4, 34, 8, '#e8c07a', ink, 1.6)
+      } else if (key === 'steamlid') {
+        c.beginPath()
+        c.ellipse(0, 0, 36, 16, 0, Math.PI, 0)
+        c.closePath()
+        paint('#d8a85a', ink, 2)
+        line('#b8884a', 1.5, -24, -8, 24, -8)
+        e(0, -16, 6, 3, '#a8783a', ink, 1.4)
       } else if (key === 'plant32') {
         e(0, 12, 19, 13, '#4f9a4a', '#2f6a3a', 1.5)
         e(-4, 6, 12, 7, '#7cc46a')

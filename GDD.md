@@ -194,6 +194,9 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 蜜茶 honey tea | roasted tea + honey | 1.5 s | 120 |
 
 | 果酱吐司 jam toast | bread + jam (inn café) | 1.5 s | 100 |
+| 蒸饺 steamed dumplings | raw dumplings, 6-basket steamer (饺子铺) | 3.5 s per stack | 20 each, 24 per stack |
+| 煎饺 fried dumplings | raw dumplings (饺子铺) | 1.2 s | 24 each, 4 per pan |
+| 汤圆 sweet rice balls | dough + malt sugar (饺子铺) | 1.4 s | 18 each, 5 per pot |
 
 ### 7b. Where every product goes (audit regenerated for 1.9.0)
 
@@ -346,9 +349,61 @@ Saves: nothing saved moves, so there is no schema change. On showing a scene, he
 
 **Fairness.** `pick()` scores a candidate carry by the open request (amount, age, kind bonuses, as in 7c) plus a starvation term: `min(40, max(0, unfed − 15) × 0.8)`, where `unfed` is the time since that request (station : item) last received anything from a helper or machine (`fedAt`), capped by how long it has been open. A request fed all the time stays low; one nobody has served climbs past it within about a minute, so a helper with many routes serves every one in turn. A small distance term (−0.12 per tile walked to the source and on to the destination) prefers nearby work. Before this, the village stocker refilled the shelf (which customers empty as fast as it is filled) and never took jam or honey to the crate, so without a shipping clerk nothing left the village.
 
-**Coverage.** `tests/routes.mjs` lists every same-scene route from a station that has a product (source, workshop, laundry, landing pile) to a station that takes it (workshop, counter, pass, crate, room, bathroom, spring, herb bed), with the jobs whose routes include it and the machines that move it, and fails if a route has no job. 108 routes; the meadow patches were the only gap and now belong to the flower picker. Cranes and the free dock hand give arrivals to the counter or workshop with the biggest request (`taker`, honouring accept and target).
+**Coverage.** `tests/routes.mjs` lists every same-scene route from a station that has a product (source, workshop, laundry, landing pile) to a station that takes it (workshop, counter, pass, crate, room, bathroom, spring, herb bed), with the jobs whose routes include it and the machines that move it, and fails if a route has no job. 108 routes (123 since 1.15.0); the meadow patches were the only gap and now belong to the flower picker. Cranes and the free dock hand give arrivals to the counter or workshop with the biggest request (`taker`, honouring accept and target).
 
 **Why a station waits** (`why(p, g)`, text by `needText`): nothing wrong (stock, on its way, still being made); `hire` (only unhired jobs cover the route: name the job, mark its hire pad, arrow beside the line, the top hint leads there); `busy` (a covering helper has been hired for at least 20 s and nothing has been delivered here for 20 s); `abroad` (made in another scene, nobody there puts it in the crate: name that scene's job); `unlock` (nothing open makes it: name the first plot or parcel to buy); `boat`; `ingredient`; `carrier` (no job covers it; should not happen). Actionable lines (hire, abroad, busy, unlock) take priority over the plain 缺货 label. The staff overview shows each helper's routes grouped by product and source (`carryText`), also for helpers not hired yet.
+
+### 7h. New shops (1.15.0)
+
+A shop is a small business of its own inside a scene: one plot to buy (a clear goal to save up for), its own 3 products sold at its own counter and nowhere else, its own helpers in their own job colours with their own hire pads, and its own machines, so that it runs alone once fully staffed. Ingredients from other scenes come by the ordinary boat (they are added to `importsOf`, so the crates, clerk routes and dock routes are generated as for any station); finished goods are sold where they are made. Shops are listed in `shops` (data.ts): scene, name, plot, groups, till; the world map, the guide, the opening banner and the tests read that list.
+
+Proposal (six ideas, the first three built):
+
+| # | Shop | Scene | Sells | Ingredients | One special mechanic | Built |
+|---|------|-------|-------|-------------|----------------------|-------|
+| 1 | 饺子铺 Dumpling House | 花灯夜市, a new lantern-lit courtyard behind the moon gate | 蒸饺, 煎饺, 汤圆 | flour by boat (河畔镇 / 风车村), duck eggs by boat (芦苇渡), chives grown on site, malt sugar from the sugar stall | assembly line (dough + filling → wrap) into a 6-tier batch steamer: baskets stack up one by one, then the whole stack steams at once and 24 dumplings pop out | 1.15.0 |
+| 2 | 陶艺坊 Pottery Studio | 药草坡, by the stream in the open land | 陶杯, 花盆, 插花瓶 | clay dug from the stream bank on site; bouquets by boat (芦苇渡) | kiln firing: a full kiln fires at once, and each firing can turn out a rare glazed piece (worth about 3×) with a reveal | next stage |
+| 3 | 拉面馆 Noodle House | 风车面包村, the second windmill becomes a working mill | 阳春面, 葱油拌面, 鸡蛋面 | flour from the mill on site, scallions grown on site, eggs by boat | pull streak: every pull doubles the strands (1 → 2 → … → 64), so one dough becomes a big batch of bowls; diners sit at tables and leave bowls for a busser | next stage |
+| 4 | 花店 Florist | 芦苇渡 estate | 花篮, 花环, 胸花 | flowers from the meadows | mixed orders: a customer wants a basket of three different flowers | no: bouquets already sell at the village; needs several flower kinds per order |
+| 5 | 冰淇淋车 Ice Cream Cart | 渔港码头 beach | cones, sundaes | milk by boat (estate), berries | a cart that drives to where the crowd is; hot days sell double | no: ice cream already sells at the estate (one product in at most two places) |
+| 6 | 风筝铺 Kite Shop | 茶山梯田 ridge | kites, fans, wind chimes | paper by boat (夜市), bamboo grown on site | gusts: when the wind is up, kites fly over the shop and customers rush in | later: the wind mechanic belongs to the windmill village |
+
+The user's other suggestions (knitting shop, bubble tea) overlap the estate's yarn, scarves and milk tea.
+
+**饺子铺 Dumpling House** (花灯夜市, plot 饺子铺 9,000, then 煎饺·汤圆 5,000; base values, 22,500 and 12,500 in game). The courtyard is paved, with lantern strings, a red-canopied counter and the moon gate; the pond and pavilion moved a little east to make room. Its customers come in from the east edge of the scene, so the queue at the dumpling counter does not cross the old night market. Each open shop adds 70 % to its scene's customer rate.
+
+| Station | Recipe | Time | Out |
+|---------|--------|------|-----|
+| 韭菜园 chive garden | (grows, cap 40, walk through to cut) | 0.5 s | 1 chive |
+| 和面台 dough table | 1 flour | 0.8 s | 4 dough |
+| 调馅台 filling table | 1 duck egg + 1 chive | 0.8 s | 4 filling |
+| 包饺子台 wrapping table | 1 dough + 1 filling | 0.6 s | 3 raw dumplings |
+| 大蒸笼 big steamer | 1 raw per basket, up to 6 baskets | 3.5 s per stack (1.75 s with the auto steamer) | 4 per basket, 24 per full stack |
+| 煎饺锅 frying pan | 1 raw | 1.2 s | 4 fried |
+| 汤圆锅 rice-ball pot | 1 dough + 1 malt sugar | 1.4 s | 5 rice balls |
+
+Products (base prices, per piece): 蒸饺 20, 煎饺 24, 汤圆 18. The yields are high on purpose: one sack of flour from the boat becomes 12 dumplings, so the shop feels like a flood of food and is not starved by the starting boat (30 items per trip).
+
+Staff: 和面师 小麦团 (kitchen colour; chives → filling table, dough → wrapping table and rice-ball pot, filling → wrapping table, malt sugar → rice-ball pot), 蒸笼师 阿包 (kitchen; raw dumplings → steamer and pan), 跑堂 小笼 (shop colour; steamed, fried and rice balls → counter), cashier 汤汤 at the dumpling counter. The sugar artist of the sweet stall also brings malt sugar to the rice-ball pot. Machines: a conveyor from the wrapping table to the steamer (3,200), the 传菜带 serving conveyor from the steamer behind the cookers to the counter (3,600), the auto steamer (4,000: halves the steaming time) and self-pay at the counter (3,600). The night market dock worker brings flour and eggs from the landing pile; the clerks of 芦苇渡 and 河畔镇 put them in their crates. With one carrier for everything cooked, the counter stood empty while 58 steamed dumplings waited at the steamer, so the runner and the serving conveyor were added.
+
+Measured (`tests/shops.mjs`, no player): on the 90-minute bot save with the shop and its four helpers, 15 minutes make about 580 steamed, 560 fried and 600 rice balls in 32 stacks; customers buy about 520 / 500 / 560 of them, 520 customers queue at the counter, and the whole island earns 180,000 instead of 146,000 (the counter alone about 27,000, in line with the other counters of that stage). Plots and staff cost about 58,000 in game coins, so the shop pays for itself in about half an hour.
+
+Routing audit (`node tests/routes.mjs --table`): 123 routes in all, none without a job. The dumpling house's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 花灯夜市 | 麦芽糖 | 糖锅 | 汤圆锅 | 糖画师、和面师 | — |
+| 花灯夜市 | 韭菜 | 韭菜园 | 调馅台 | 和面师 | — |
+| 花灯夜市 | 面团 | 和面台 | 包饺子台 | 和面师 | — |
+| 花灯夜市 | 面团 | 和面台 | 汤圆锅 | 和面师 | — |
+| 花灯夜市 | 饺子馅 | 调馅台 | 包饺子台 | 和面师 | — |
+| 花灯夜市 | 生饺子 | 包饺子台 | 大蒸笼 | 蒸笼师 | 传送带 |
+| 花灯夜市 | 生饺子 | 包饺子台 | 煎饺锅 | 蒸笼师 | — |
+| 花灯夜市 | 蒸饺 | 大蒸笼 | 饺子铺柜台 | 跑堂 | 传菜带 |
+| 花灯夜市 | 汤圆 | 汤圆锅 | 饺子铺柜台 | 跑堂 | — |
+| 花灯夜市 | 煎饺 | 煎饺锅 | 饺子铺柜台 | 跑堂 | — |
+| 花灯夜市 | 面粉 | 到货区 | 和面台 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 花灯夜市 | 鸭蛋 | 到货区 | 调馅台 | 码头搬运工 | 码头吊臂、码头小推车 |
 
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
@@ -362,7 +417,7 @@ Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, hone
 | 药草坡 | 菊花田 450 · 桂花林 1,100 · 小鸟水盆 350 · 花盆 500 · 长椅 700 | |
 | 湖畔客栈 | 客房3–6: 900 / 1,500 / 2,400 / 3,600 · 湖畔小咖啡 2,000 · 温泉池 3,200 · 灯柱 800 · 花盆 1,000 · 长椅 1,300 | |
 | 河畔镇 | 水磨面包房 3,000 · 餐桌3 2,200 · 餐桌4 3,200 · 彩旗 1,500 · 小喷泉 2,400 · 灯柱 1,800 · 长椅 1,600 | |
-| 花灯夜市 | 糖画摊 4,000 · 花灯树 3,000 · 彩旗 2,400 · 长椅 2,000 | |
+| 花灯夜市 | 糖画摊 4,000 · 花灯树 3,000 · 彩旗 2,400 · 长椅 2,000 · **饺子铺 9,000 · 煎饺·汤圆 5,000** | |
 | 渔港码头 | 晒鱼场 5,000 · 彩旗 3,500 · 灯柱 4,000 · 长椅 3,000 | |
 | 风车面包村 | 果酱面包坊 7,000 · 彩旗 3,600 · 花盆 4,200 · 长椅 4,000 | |
 | 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 | |
@@ -428,6 +483,7 @@ The dips at minutes 30 and 70 are the arrival in a new scene: the player stops w
 
 - `src/audio.ts` composes one loop per scene (village, hill, inn, town, night, pier, wind, tea) from a seed: chord pad, bass, melody, arpeggio, hats, soft kick, 8 bars at 66–104 BPM (the inn track is a waltz), scheduled with look-ahead. Tracks crossfade (1.5 s) when the scene changes. SFX are short synthesised notes.
 - Settings: separate 音乐 / 音效 sliders and 静音, saved with the game. Audio unlocks on the first touch.
+- Shops (1.15.0): a basket landing on the steamer plays a short tick, the steam a falling hiss of notes, a finished stack the gold chime, and a shop opening a rising seven-note fanfare.
 - Custom tracks: `audio/audio.json` lists MP3s in `/audio/` (`music-village.mp3` … `sfx-cash.mp3`); listed files replace the synthesized ones.
 
 ## 12. Save and migration

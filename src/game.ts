@@ -51,6 +51,7 @@ import {
   findKinds,
   findReward,
   mounts,
+  shops,
   type FindKind,
 } from './data'
 
@@ -434,6 +435,9 @@ export class Market {
       s.open.push(p.opens)
       this.notice('plot.done', { name: t(p.key) })
       this.effect('unlock', p, -1, p.r)
+      // A new shop opens (1.15.0): a banner and fireworks.
+      const shop = shops.find((sh) => sh.plot === p.id)
+      if (shop) this.effect('shop', p, shops.indexOf(shop), p.r)
       // A parcel of land (1.13.0): its fence comes down and the camera looks over the new ground.
       const fence = stations.filter((q) => q.until === p.opens)
       if (fence.length) this.effect('land', { x: fence[0].x + 6, y: 9.5 }, -1, p.r)
@@ -1121,6 +1125,41 @@ export class Market {
         }
     }
   }
+  // A batch cooker (1.15.0), e.g. the dumpling steamer: every load of its recipe fills one tier (shown
+  // stacking up), and when all tiers are full, or a moment after the last one with nothing more coming,
+  // it cooks them all at once and puts out tiers × yield together. The tier count is kept in `m`.
+  private batchWait = new Map<string, number>()
+  private batchStep(p: Station, st: Sta, r: number, dt: number) {
+    const s = this.s
+    const boost = machines.find((m) => m.kind === 'boost' && m.at === p.id && s.mach[m.id])
+    const time = p.time / (boost ? 2 + 0.5 * s.mach[boost.id].lv : 1)
+    let tiers = st.m || 0
+    if (st.p > 0) {
+      st.p = Math.max(0, st.p - dt)
+      if (!st.p) {
+        const made = tiers * p.yield
+        st.n = Math.min(p.cap, st.n + made)
+        st.m = 0
+        this.effect('batch', p, made, r)
+      }
+      return
+    }
+    const ins = slots(p),
+      per = ins.map((g) => p.recipe.filter((z) => z === g).length)
+    while (tiers < p.batch && st.n + (tiers + 1) * p.yield <= p.cap && ins.every((_, k) => st.i[k] >= per[k])) {
+      ins.forEach((_, k) => (st.i[k] -= per[k]))
+      st.m = ++tiers
+      this.batchWait.set(p.id, 0)
+      this.effect('tier', p, tiers, r)
+    }
+    if (!tiers) return
+    const wait = (this.batchWait.get(p.id) || 0) + dt
+    this.batchWait.set(p.id, wait)
+    if (tiers >= p.batch || wait > 2.5) {
+      st.p = time
+      this.effect('steam', p, tiers, r)
+    }
+  }
   private produce(r: number, dt: number) {
     const s = this.s
     for (const p of this.visible(r)) {
@@ -1162,18 +1201,20 @@ export class Market {
             st.n = Math.min(p.cap, st.n + p.yield)
           }
         } else st.p = 0
+      } else if (p.kind === 'make' && p.batch) {
+        this.batchStep(p, st, r, dt)
       } else if (p.kind === 'make') {
         const boost = machines.find((m) => m.kind === 'boost' && m.at === p.id && s.mach[m.id])
         const time = p.time / (boost ? 2 + 0.5 * s.mach[boost.id].lv : 1) / (p.wind ? windFactor(s) : 1)
         if (st.p > 0) {
           st.p = Math.max(0, st.p - dt)
           if (!st.p) {
-            st.n++
+            st.n = Math.min(p.cap, st.n + (p.yield || 1))
             this.effect('ready', p, p.item, r)
           }
         }
         const ins = slots(p)
-        if (!st.p && st.n < p.cap && ins.every((g, k) => st.i[k] >= p.recipe.filter((z) => z === g).length)) {
+        if (!st.p && st.n + (p.yield || 1) <= p.cap && ins.every((g, k) => st.i[k] >= p.recipe.filter((z) => z === g).length)) {
           ins.forEach((g, k) => (st.i[k] -= p.recipe.filter((z) => z === g).length))
           st.p = time
         }
@@ -1508,15 +1549,17 @@ export class Market {
       if (q.kind === 'shelf') this.s.firstStock = true
     }
   }
-  // Imported goods a shelf or counter has run out of: [item, scene that makes it].
+  // Imported goods a shelf or counter has run out of: [item, scene that makes it]. (1.15.0: only a scene
+  // with an open station that makes it counts, so a product nothing makes yet, e.g. ice cream before the
+  // estate is bought, does not send the player to fetch it; the waiting line says what to buy instead.)
   missing(q: Station): [number, number][] {
     const out: [number, number][] = []
     if (q.kind !== 'shelf' && q.kind !== 'pass' && q.kind !== 'make') return out
     const st = this.sta(q.id)
     for (const g of importsOf(q)) {
       const empty = q.kind === 'pass' ? st.n === 0 : q.kind === 'make' ? st.i[slots(q).indexOf(g)] === 0 : st.i[q.items.indexOf(g)] === 0
-      const from = regions.find((r) => madeIn(r.id).includes(g) && this.regionOpen(r.id))
-      if (empty && from) out.push([g, from.id])
+      const from = empty && regions.find((r) => r.id !== q.r && this.regionOpen(r.id) && madeIn(r.id).includes(g) && this.makers(r.id, g).length)
+      if (from) out.push([g, from.id])
     }
     return out
   }
@@ -1675,11 +1718,13 @@ export class Market {
     const id = ++s.guestId,
       roll = Math.random()
     const tip = id % 11 === 0 ? 1 : id % 17 === 0 ? 2 : 0
+    // Customers of a shop in the open land (1.15.0) come in from the east edge of the scene.
+    const door = this.door(r, flow)
     const g: Guest = {
       id,
       r,
-      x: regions[r].entry.x,
-      y: regions[r].entry.y + (Math.random() - 0.5) * 0.6,
+      x: door.x,
+      y: door.y + (Math.random() - 0.5) * 0.6,
       st: 0,
       k: 5 + (id % 8),
       it: -1,
@@ -1703,7 +1748,9 @@ export class Market {
     const s = this.s
     s.spawn[r] -= dt
     if (s.spawn[r] <= 0) {
-      const every = clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)
+      // An open shop (1.15.0) brings its own customers on top of the scene's.
+      const open = shops.filter((sh) => sh.r === r && this.isOpen(sh.group)).length
+      const every = (clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)) / (1 + 0.7 * open)
       s.spawn[r] = every * (0.7 + Math.random() * 0.6)
       if (s.firstStock || r > 0 || s.orders) this.spawnGuest(r)
     }
@@ -1826,12 +1873,18 @@ export class Market {
           this.leave(g, false)
         }
       } else if (g.st === 6) {
-        if (this.move(g, regions[r].exit, speed * g.sp, dt, 'g' + g.id, r)) {
+        if (this.move(g, this.door(r, flow, true), speed * g.sp, dt, 'g' + g.id, r)) {
           s.guests.splice(i, 1)
           this.legs.delete('g' + g.id)
         }
       }
     }
+  }
+  // Where a customer of this flow comes in and leaves: the scene's entry, or its east edge for a shop in
+  // the open land.
+  door(r: number, flow?: Station, leaving = false) {
+    const reg = regions[r]
+    return flow && flow.x > reg.core ? { x: reg.w - 1.9, y: 12.4 } : leaving ? reg.exit : reg.entry
   }
   private leave(g: Guest, sad: boolean) {
     g.st = 6
