@@ -714,3 +714,7 @@ sc.lake,Lake,湖
 sc.pavilion,Pavilion,亭子
 sc.windmill,Windmill,风车
 sc.hay,Haystack,草垛
+save.auto,Restore from an automatic backup,从自动备份恢复
+save.autoTip,"The game keeps a copy every few minutes. Pick one to go back to; your current game is kept so you can undo.",游戏每隔几分钟会自动存一份。选一份就能回到那时候；现在的进度会先留着，随时可以撤销。
+save.autoNone,No automatic backups yet.,还没有可用的自动备份。
+save.pick,Restore,恢复这份

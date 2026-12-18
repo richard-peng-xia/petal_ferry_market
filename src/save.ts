@@ -1,6 +1,6 @@
 import { gzipSync, gunzipSync } from 'fflate'
 import { fresh, fixSlots, slots, Market, type State, type Tidy } from './game'
-import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod, price, crateOf, landOf, makerOf } from './data'
+import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod, price, crateOf, landOf, makerOf, prefixes, shipCosts } from './data'
 import colsV8 from './cols-v8.json'
 import colsV10 from './cols-v10.json'
 
@@ -192,9 +192,56 @@ export function stampCols(s: State) {
 // the shorter slot array. Pad every station's slots to today's item list (keeping the counts that
 // were there; by item id when the save recorded its slot order in `cols`, by position otherwise)
 // and turn anything that is not a number back into 0. Safe to run on any version.
+// Stations, jobs and machines a later build removed (1.11.0 dropped the village dock worker pad, the
+// inn clerk pad and the inn clerk when shops were simplified) would make the whole save invalid, and
+// the game would start over. Drop every entry whose id this build no longer knows, refund the hire or
+// build price where it is known plus anything paid onto a removed pad, and clear references to them.
+// Runs on every load, so it refunds once: the entries are gone afterwards.
+function prune(o: any) {
+  let refund = 0
+  const shipCost = (id: string, kind: 'clerk' | 'dock' | 'belt' | 'crane') => {
+    const r = prefixes.indexOf(id.split('.')[0])
+    const c = r >= 0 ? (shipCosts[kind] as number[])[r] : 0
+    return Number.isFinite(c) ? c : 0
+  }
+  for (const [id, a] of Object.entries(o.st) as [string, any][])
+    if (!byId[id]) {
+      if (a && number(a.paid, 1e9)) refund += a.paid
+      delete o.st[id]
+    }
+  for (const k of ['cols', 'cfg', 'ship'])
+    if (o[k] && typeof o[k] === 'object') for (const id of Object.keys(o[k])) if (!byId[id]) delete o[k][id]
+  if (o.hired && typeof o.hired === 'object')
+    for (const id of Object.keys(o.hired))
+      if (!jobById[id]) {
+        if (id.endsWith('.clerk')) refund += shipCost(id, 'clerk')
+        else if (id.endsWith('.dock')) refund += shipCost(id, 'dock')
+        delete o.hired[id]
+      }
+  for (const k of ['hands', 'staffCfg'])
+    if (o[k] && typeof o[k] === 'object') for (const id of Object.keys(o[k])) if (!jobById[id]) delete o[k][id]
+  if (o.mach && typeof o.mach === 'object')
+    for (const id of Object.keys(o.mach))
+      if (!machineById[id]) {
+        if (id.endsWith('.shipbelt')) refund += shipCost(id, 'belt')
+        else if (id.endsWith('.crane')) refund += shipCost(id, 'crane')
+        delete o.mach[id]
+      }
+  if (o.beltCfg && typeof o.beltCfg === 'object') for (const id of Object.keys(o.beltCfg)) if (!machineById[id]) delete o.beltCfg[id]
+  // Helpers walking to or from a removed station start their round again.
+  if (o.hands && typeof o.hands === 'object')
+    for (const a of Object.values(o.hands) as any[])
+      if (a && typeof a === 'object')
+        for (const k of ['from', 'to', 'task']) if (typeof a[k] === 'string' && a[k] !== '' && !byId[a[k]]) a[k] = ''
+  // Guests headed for a removed counter or room simply leave.
+  if (Array.isArray(o.guests)) o.guests = o.guests.filter((g: any) => g && byId[g.flow] && (!g.room || byId[g.room]))
+  if (Array.isArray(o.open)) o.open = o.open.filter((g: unknown) => typeof g === 'string')
+  if (refund > 0 && Number.isFinite(o.cash)) o.cash = Math.round(o.cash + refund)
+}
 export function repair<T>(s: T): T {
   const o = s as any
   if (!o || typeof o !== 'object' || !o.st || typeof o.st !== 'object') return s
+  prune(o)
   const cols = o.cols && typeof o.cols === 'object' ? o.cols : {}
   for (const [id, a] of Object.entries(o.st) as [string, any][]) {
     const p = byId[id]
@@ -564,6 +611,14 @@ export function decode(txt: string): State {
   if (!s) throw Error()
   return s
 }
+// Can this build load the save (directly or through the migrations)? Works on a copy.
+function readable(s: any) {
+  try {
+    return !!migrate(structuredClone(s))
+  } catch {
+    return false
+  }
+}
 export const AUTO = 5 // rolling automatic snapshots
 export class Archive {
   db?: IDBDatabase
@@ -645,6 +700,36 @@ export class Archive {
       tr.onabort = () => ok()
     })
   }
+  // Every stored copy that loads in this build, newest first, for "restore from an automatic backup":
+  // the rolling snapshots, the save before the current one, and a save this build could not read when
+  // it was replaced ('lost', kept so a fixed build can bring it back).
+  async recoverable() {
+    if (!this.db) return [] as { key: string; at: number; s: State }[]
+    return new Promise<{ key: string; at: number; s: State }[]>((ok) => {
+      const tr = this.db!.transaction('snapshots', 'readonly'),
+        db = tr.objectStore('snapshots')
+      const keys = [...Array.from({ length: AUTO }, (_, k) => 'auto' + k), 'previous', 'lost']
+      const got = keys.map((k) => db.get(k))
+      tr.oncomplete = () => {
+        const out: { key: string; at: number; s: State }[] = []
+        got.forEach((q, k) => {
+          const raw = q.result
+          if (!raw || !raw.s) return
+          const at = number(raw.at, 1e14) ? raw.at : number(raw.s.at, 1e14) ? raw.s.at : 0
+          let s: State | undefined
+          try {
+            s = this.accept(structuredClone(raw))
+          } catch {
+            s = undefined
+          }
+          if (s) out.push({ key: keys[k], at, s })
+        })
+        out.sort((p, q) => q.at - p.at)
+        ok(out)
+      }
+      tr.onabort = () => ok([])
+    })
+  }
   // Timestamps of the stored snapshots, newest first (for the settings page).
   async snapshots() {
     if (!this.db) return [] as number[]
@@ -679,6 +764,16 @@ export class Archive {
         }
         if (reset) db.clear()
         else if (old && (valid(old.s) || old.s?.version === 1)) db.put(old, 'previous')
+        // A save from an older build is replaced only on the first write after an update: keep it as
+        // 'previous' when this build can read it, else aside as 'lost' so it is never silently
+        // overwritten. (Same-version saves skip this, so autosaves stay cheap.)
+        else if (old && old.s && typeof old.s === 'object' && integer(old.s.version, SCHEMA - 1, 1) && readable(old.s)) db.put(old, 'previous')
+        else if (old && old.s && typeof old.s === 'object' && !(integer(old.s.version, 99, 1) && old.s.version === SCHEMA)) {
+          const lost = db.get('lost')
+          lost.onsuccess = () => {
+            if (!lost.result) db.put({ at: number(old.s.at, 1e14) ? old.s.at : Date.now(), s: old.s }, 'lost')
+          }
+        }
         if (before) db.put({ s: before }, 'backup')
         db.put({ rev: this.rev + 1, s: snap }, 'current')
       }

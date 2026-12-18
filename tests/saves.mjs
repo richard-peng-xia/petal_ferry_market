@@ -39,11 +39,19 @@ for (const f of files) {
   const refunded = s.tidy.slice(Array.isArray(before.tidy) ? before.tidy.length : 0).reduce((a, x) => a + x.cash, 0)
   const touched = new Set(s.tidy.flatMap((x) => [x.from, x.to]))
   for (const x of s.tidy) console.log('  tidy', f + ':', S.t(S.goods[x.g]), '×' + x.n, 'from', x.from, x.to ? '→ ' + x.to : '→ refunded ' + x.cash)
+  // 1.14.1: stations, staff and machines a later build removed are dropped on load, with the price
+  // paid for them refunded (pads: what was paid onto them; ship staff and dock machines: their price).
+  const ship = (id, kind) => { const c = S.shipCosts[kind][S.prefixes.indexOf(id.split('.')[0])]; return Number.isFinite(c) ? c : 0 }
+  let pruned = 0
+  for (const [id, st] of Object.entries(before.st || {})) if (!Object.hasOwn(S.byId, id) && Number.isFinite(st?.paid)) pruned += st.paid * K
+  for (const id of Object.keys(before.hired || {})) if (!Object.hasOwn(S.jobById, id)) pruned += id.endsWith('.clerk') ? ship(id, 'clerk') : id.endsWith('.dock') ? ship(id, 'dock') : 0
+  for (const id of Object.keys(before.mach || {})) if (!Object.hasOwn(S.machineById, id)) pruned += id.endsWith('.shipbelt') ? ship(id, 'belt') : id.endsWith('.crane') ? ship(id, 'crane') : 0
+  if (pruned) console.log('  pruned', f + ': refunded', pruned, 'for removed stations, staff and machines')
   if (before.version >= 2) {
-    assert.equal(s.cash, Math.round(before.cash * K) + refunded, f + ' cash ×' + K + ' + refunds ' + refunded)
+    assert.equal(s.cash, Math.round(Math.round(before.cash * K) + refunded + pruned), f + ' cash ×' + K + ' + refunds ' + refunded + ' + removed ' + pruned)
     assert.equal(s.region, before.region, f + ' region')
     assert.deepEqual(s.open, before.open, f + ' unlocks')
-    assert.deepEqual(Object.keys(s.hired).sort(), Object.keys(before.hired).sort(), f + ' staff')
+    assert.deepEqual(Object.keys(s.hired).sort(), Object.keys(before.hired).filter((id) => Object.hasOwn(S.jobById, id)).sort(), f + ' staff (removed jobs dropped)')
     const oldMach = Object.keys(before.mach).filter((id) => Object.hasOwn(S.machineById, id)).sort()
     assert.deepEqual(Object.keys(s.mach).sort(), oldMach, f + ' machines')
     // 1.7.0 (v8) added a tool tier: a bought scythe, mower or harvester moves up one tier number.

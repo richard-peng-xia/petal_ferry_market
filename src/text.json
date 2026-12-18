@@ -713,5 +713,9 @@
   "sc.lake": "湖",
   "sc.pavilion": "亭子",
   "sc.windmill": "风车",
-  "sc.hay": "草垛"
+  "sc.hay": "草垛",
+  "save.auto": "从自动备份恢复",
+  "save.autoTip": "游戏每隔几分钟会自动存一份。选一份就能回到那时候；现在的进度会先留着，随时可以撤销。",
+  "save.autoNone": "还没有可用的自动备份。",
+  "save.pick": "恢复这份"
 }
