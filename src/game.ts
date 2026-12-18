@@ -43,6 +43,15 @@ import {
   type Point,
   type Station,
   type Job,
+  pens,
+  ECON,
+  spots,
+  zones,
+  appleTrees,
+  findKinds,
+  findReward,
+  mounts,
+  type FindKind,
 } from './data'
 
 // Per-station runtime state. Meaning depends on the station kind:
@@ -79,7 +88,17 @@ export type Hand = {
   task: string
 }
 export type Hire = { lv: number[] }
-export type Mach = { lv: number; items: number[]; t: number }
+// items: progress of each item on the track (0..1 on the main line; a sorter's items continue 1..2 down a
+// spur). carry/dest (sorters only): the item id and the spur index of each tracked item.
+export type Mach = { lv: number; items: number[]; t: number; carry?: number[]; dest?: number[] }
+// Per-station logistics choices (1.11.0): which products a counter or workshop accepts (undefined = all
+// of its list) and a target stock per product (undefined = the station's capacity).
+export type StationCfg = { accept?: number[]; target?: Record<string, number> }
+// Per-helper choices: only these products (undefined = any), only these routes (undefined = the job's
+// own routes plus any uncovered request in the scene).
+export type StaffCfg = { items?: number[]; routes?: [string, string][] }
+// Per-conveyor choice: only these products ride it (undefined = whatever it can carry).
+export type BeltCfg = { items?: number[] }
 export type Drop = Point & { r: number; age: number; cash: number }
 const zeros = (n: number) => Array<number>(n).fill(0)
 export type Boat = { lv: number; t: number; cargo: Cargo[] }
@@ -89,7 +108,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 9,
+  version: 13,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -133,10 +152,23 @@ export const fresh = () => ({
   pace: 1, // movement speed option 0 slow 1 normal 2 fast
   shake: true, // camera shake on big moments
   labels: false, // names above staff
+  toolShow: 1, // harvest tool: 0 always shown, 1 only while harvesting in a field, 2 hidden
   ship: {} as Record<string, Record<string, ShipRule>>, // crate id → item → shipping rule
   boat: { lv: 0, t: 30, cargo: [] as Cargo[] } as Boat,
   tidy: [] as Tidy[], // what the last migration moved or refunded, shown once
   cols: {} as Record<string, number[]>, // slot order (item ids) each counted station was saved with
+  cfg: {} as Record<string, StationCfg>, // counters and workshops: accepted products and targets
+  staffCfg: {} as Record<string, StaffCfg>, // helpers: product and route assignment
+  beltCfg: {} as Record<string, BeltCfg>, // conveyors and sorters: item filter
+  pet: {} as Record<string, number>, // animal id → when it was last petted (ms, 1.12.0)
+  mount: 0, // 0 on foot, 1 bicycle, 2 pony (1.13.0)
+  ride: false, // riding the mount right now
+  chests: [] as string[], // hidden chests already opened
+  picnic: 0, // last picnic (ms)
+  found: {} as Record<string, number>, // finds collected, by kind
+  daynight: true, // day and night tint
+  weather: true, // light rain now and then (it also waters the herbs)
+  minimap: true, // minimap in the corner
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -153,6 +185,24 @@ export function fixSlots(p: Station, i: unknown): number[] {
 export type State = ReturnType<typeof fresh>
 export type Notify = (key: string, v?: Record<string, string | number>) => void
 export type Effect = (kind: string, pos: Point, item: number, r?: number) => void
+// An animal living in a pen (1.12.0): wanders, looks up when the player passes, can be petted.
+export type Animal = { id: string; pen: string; kind: 'duck' | 'cow' | 'sheep'; x: number; y: number; tx: number; ty: number; wait: number; face: number; mood: number; shy: number; hop: number }
+export const animalKinds: Animal['kind'][] = ['duck', 'cow', 'sheep']
+const penById = Object.fromEntries(pens.map((p) => [p.id, p]))
+// A small find lying in the grass or fluttering about (1.13.0). Not saved: finds come and go.
+export type Find = { id: number; kind: FindKind; sub: number; x: number; y: number; age: number; life: number; vx: number; vy: number; fall: number }
+// Day and weather run on the real clock, so they continue while the game is closed. A day lasts 16
+// minutes: 0 dawn, 0.25 noon, 0.5 dusk, 0.75 midnight.
+export const DAY = 16 * 60
+export const dayPhase = (now: number) => (now / 1000 / DAY) % 1
+// Light rain for two minutes in about a third of all ten-minute windows, fading in and out over 15 s.
+export function rainLevel(now: number) {
+  const win = Math.floor(now / 600000),
+    h = ((win * 9301 + 49297) % 233280) / 233280,
+    into = (now % 600000) / 1000
+  if (h >= 0.36 || into < 200 || into > 320) return 0
+  return Math.min(1, (into - 200) / 15, (320 - into) / 15)
+}
 export const uniq = (a: number[]) => [...new Set(a)]
 export const slots = (p: Station) => (p.kind === 'make' ? uniq(p.recipe) : p.items)
 // Reach of a station: the whole bed for walkable fields, a step in front for everything else.
@@ -219,6 +269,10 @@ export class Market {
   crateWait: number[] = zeros(regions.length) // seconds goods have waited in each crate with nowhere to go
   private handT: number[] = zeros(regions.length)
   private destCache = new Map<string, { r: number; room: number; score: number }[]>()
+  // Seconds each request (station:item) has been open, so helpers serve the longest-waiting first.
+  private reqAge = new Map<string, number>()
+  private reqTick = 0
+  private gapCache = new Map<number, [string, string][]>()
   target = ''
   hold = 0
   interval = 0
@@ -234,6 +288,21 @@ export class Market {
   private solidCache = new Map<number, Station[]>()
   private visibleCache = new Map<number, Station[]>()
   private openKey = ''
+  private herd = new Map<number, Animal[]>()
+  private herdKey = ''
+  finds: Find[] = []
+  private findsRegion = -1
+  private findTimer = 4
+  private appleTimer = 10
+  private findId = 0
+  rest = 0 // seconds the player has sat on the picnic blanket
+  private freed = new Set<number>()
+  now = () => Date.now()
+  forceRain = false // debug: rain now
+  // How hard it rains right now (0 none, 1 full), or 0 with the weather option off.
+  rain() {
+    return !this.s.weather ? 0 : this.forceRain ? 1 : rainLevel(this.now())
+  }
   constructor(public s: State) {}
   get max() {
     return capacity(this.s.up[0])
@@ -292,6 +361,7 @@ export class Market {
     this.openKey = key
     this.solidCache.clear()
     this.visibleCache.clear()
+    this.gapCache.clear()
   }
   // Stations that exist right now in a region.
   visible(r: number) {
@@ -311,6 +381,7 @@ export class Market {
     if (p.kind === 'build')
       return !s.mach[p.machine] && Object.keys(s.hired).length >= machineById[p.machine].need
     if (p.kind === 'ferry' || p.kind === 'land') return s.open.includes('r1')
+    if (p.until && s.open.includes(p.until)) return false
     return true
   }
   solids(r: number) {
@@ -359,6 +430,9 @@ export class Market {
       s.open.push(p.opens)
       this.notice('plot.done', { name: t(p.key) })
       this.effect('unlock', p, -1, p.r)
+      // A parcel of land (1.13.0): its fence comes down and the camera looks over the new ground.
+      const fence = stations.filter((q) => q.until === p.opens)
+      if (fence.length) this.effect('land', { x: fence[0].x + 6, y: 9.5 }, -1, p.r)
     } else if (p.kind === 'hire') {
       const j = jobById[p.job]
       s.hired[j.id] = { lv: [0, 0, 0] }
@@ -481,14 +555,33 @@ export class Market {
     this.destCache.clear()
     // Gentle control: velocity eases toward the joystick over about three quarters of a second, and
     // glides to a stop the same way, so turns and stops never jolt the camera.
-    const top = walkSpeed(s.up[1]) * paceFactor[s.pace],
-      k = Math.min(1, dt * 6)
+    // Riding (1.13.0) is faster and eases in and out a little more gently.
+    const riding = s.ride && s.mount > 0
+    const top = walkSpeed(s.up[1]) * paceFactor[s.pace] * (riding ? mounts[s.mount].speed : 1),
+      k = Math.min(1, dt * (riding ? 3.5 : 6))
     this.vel.x += (this.axis.x * top - this.vel.x) * k
     this.vel.y += (this.axis.y * top - this.vel.y) * k
     if (Math.abs(this.vel.x) < 0.02) this.vel.x = 0
     if (Math.abs(this.vel.y) < 0.02) this.vel.y = 0
     if (this.axis.x || this.axis.y) s.walked = true
     const solid = this.solids(s.region)
+    // A save from before a layout change can stand inside something solid, or past a parcel fence:
+    // step out to the nearest free spot, or back to the landing for a fenced-off parcel.
+    const wall = solid.filter((p) => p.until)
+    if (wall.length && q.x > Math.min(...wall.map((p) => p.x)) - 1.09) {
+      q.x = this.region.arrive.x
+      q.y = this.region.arrive.y
+    } else if (blocked(q.x, q.y, solid)) Object.assign(q, this.freeSpot(q, solid))
+    // Helpers and customers saved inside something solid (the layout changed) step out too, once per
+    // scene after loading.
+    if (!this.freed.has(s.region)) {
+      this.freed.add(s.region)
+      for (const j of jobs) {
+        const h = s.hands[j.id]
+        if (j.r === s.region && h && blocked(h.x, h.y, solid)) Object.assign(h, this.freeSpot(h, solid))
+      }
+      for (const g of s.guests) if (g.r === s.region && blocked(g.x, g.y, solid)) Object.assign(g, this.freeSpot(g, solid))
+    }
     const x = clamp(q.x + dt * this.vel.x, minX, w - minX),
       y = clamp(q.y + dt * this.vel.y, minY, maxY)
     if (!blocked(x, q.y, solid)) q.x = x
@@ -499,7 +592,7 @@ export class Market {
     if (this.pin && P[this.pin] && (P[this.pin].r !== s.region || near(q, P[this.pin]))) this.pin = ''
     let p = this.place
     if (!p || p.r !== s.region || !this.exists(p) || distance(q, p) > 1.36) {
-      p = this.active.find((p) => near(q, p))
+      p = this.active.find((p) => p.kind !== 'scenery' && near(q, p))
       this.target = p?.id || ''
       this.hold = 0
       this.interval = 0.15
@@ -524,6 +617,10 @@ export class Market {
     }
     this.boatStep(dt)
     this.waiting(dt)
+    this.ageRequests(dt)
+    this.animalsStep(dt)
+    this.findsStep(dt)
+    this.weatherStep(dt)
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
@@ -567,7 +664,8 @@ export class Market {
       rad = cutRadius(tool)
     this.cutBudget = Math.min(this.cutBudget + cutRate(tool) * dt, 8)
     this.cuts = 0
-    if (s.bag.length >= this.max || this.cutBudget < 1) return
+    // No harvesting from the saddle (1.13.0).
+    if (s.bag.length >= this.max || this.cutBudget < 1 || (s.ride && s.mount > 0)) return
     for (const p of this.active) {
       if (!p.sweep || distance(q, p) > rad + 2.6) continue
       const st = this.sta(p.id)
@@ -623,6 +721,137 @@ export class Market {
       this.effect('hand', land, g, r)
       break
     }
+  }
+  // Requests (1.11.0): every counter, workshop, crate and upkeep station asks for the exact products it
+  // is short of. Ages are kept per request so the oldest is served first.
+  requests(r: number): { p: Station; g: number; n: number; age: number }[] {
+    const out: { p: Station; g: number; n: number; age: number }[] = []
+    for (const p of this.visible(r)) {
+      if (p.kind === 'land' || p.kind === 'source' && !p.water) continue
+      for (const g of this.takesList(p)) {
+        const n = this.need(p, g)
+        if (n > 0) out.push({ p, g, n, age: this.reqAge.get(p.id + ':' + g) || 0 })
+      }
+    }
+    return out.sort((a, b) => b.age - a.age)
+  }
+  // The products a station can take at all.
+  takesList(p: Station): number[] {
+    if (p.kind === 'make') return slots(p)
+    if (p.kind === 'shelf' || p.kind === 'ferry' || p.kind === 'bath' || p.kind === 'spring') return p.items
+    if (p.kind === 'pass') return [p.item]
+    if (p.kind === 'room') return [19]
+    if (p.kind === 'source' && p.water) return [18]
+    return []
+  }
+  private ageRequests(dt: number) {
+    this.reqTick -= dt
+    if (this.reqTick > 0) return
+    this.reqTick = 0.5
+    for (let r = 0; r < regions.length; r++) {
+      if (!this.regionOpen(r)) continue
+      for (const p of this.visible(r)) {
+        if (p.kind === 'land' || (p.kind === 'source' && !p.water)) continue
+        for (const g of this.takesList(p)) {
+          const k = p.id + ':' + g
+          if (this.need(p, g) > 0) this.reqAge.set(k, (this.reqAge.get(k) || 0) + 0.5)
+          else this.reqAge.delete(k)
+        }
+      }
+    }
+  }
+  // Station choices: accepted products and target stock.
+  accepts(p: Station, g: number) {
+    const a = this.s.cfg[p.id]?.accept
+    return !a || a.includes(g)
+  }
+  // Stock to keep by default: six batches of each ingredient at a workshop, half a counter (one
+  // helper's load), a full pile elsewhere. Small targets keep the boat and the helpers serving every request in turn
+  // instead of filling one shelf to the brim while a workshop waits for its last ingredient.
+  defaultTarget(p: Station, g: number) {
+    if (p.kind === 'make') return Math.min(p.cap, 6 * Math.max(1, p.recipe.filter((z) => z === g).length))
+    if (p.kind === 'shelf') return Math.min(p.cap, 20)
+    return p.cap
+  }
+  targetOf(p: Station, g: number) {
+    const t = this.s.cfg[p.id]?.target?.[g]
+    return Number.isFinite(t) ? Math.min(p.cap, t as number) : this.defaultTarget(p, g)
+  }
+  setCfg(id: string, patch: StationCfg) {
+    const s = this.s,
+      next = { ...(s.cfg[id] || {}), ...patch }
+    if (next.accept && next.accept.length === this.takesList(P[id]).length) delete next.accept
+    if (next.target && !Object.keys(next.target).length) delete next.target
+    if (!next.accept && !next.target) delete s.cfg[id]
+    else s.cfg[id] = next
+    this.invalidate()
+    this.commit()
+  }
+  setStaffCfg(id: string, patch: StaffCfg) {
+    const s = this.s,
+      next = { ...(s.staffCfg[id] || {}), ...patch }
+    if (next.items && !next.items.length) delete next.items
+    if (next.routes && !next.routes.length) delete next.routes
+    if (!next.items && !next.routes) delete s.staffCfg[id]
+    else s.staffCfg[id] = next
+    this.commit()
+  }
+  setBeltCfg(id: string, patch: BeltCfg) {
+    const s = this.s,
+      next = { ...(s.beltCfg[id] || {}), ...patch }
+    if (!next.items) delete s.beltCfg[id]
+    else s.beltCfg[id] = next
+    this.commit()
+  }
+  // What a conveyor or sorter can carry: its source's product, or every product of a landing pile.
+  beltItems(mc: { from: string; id: string; kind?: string }) {
+    const from = P[mc.from]
+    const all = from.kind === 'land' ? from.items : from.kind === 'laundry' || mc.kind === 'rail' ? [19] : [from.item]
+    const f = this.s.beltCfg[mc.id]?.items
+    return f ? all.filter((g) => f.includes(g)) : all
+  }
+  // Routes nobody hired covers in a scene (supply station → station that takes its product), so idle
+  // helpers can fill those requests too. Cached until hires or unlocks change.
+  gapRoutes(r: number): [string, string][] {
+    this.refresh()
+    let v = this.gapCache.get(r)
+    if (v) return v
+    const covered = new Set<string>()
+    for (const j of jobs) if (j.r === r && this.s.hired[j.id]) for (const [a, b] of j.routes) covered.add(a + '>' + b)
+    v = []
+    const vis = this.visible(r)
+    for (const from of vis) {
+      if (from.kind !== 'make' && from.kind !== 'source' && from.kind !== 'laundry' && from.kind !== 'land') continue
+      if (from.kind === 'source' && from.sweep) continue
+      const items = from.kind === 'land' ? from.items : [this.cargoOf(from)]
+      for (const to of vis) {
+        if (to.id === from.id || !items.some((g) => this.takesList(to).includes(g))) continue
+        if (to.kind === 'ferry' && from.kind === 'land') continue
+        if (!covered.has(from.id + '>' + to.id)) v.push([from.id, to.id])
+      }
+    }
+    this.gapCache.set(r, v)
+    return v
+  }
+  // Why a station cannot get a product right now: '' (nothing wrong), 'ingredient' (no open scene makes
+  // it), 'carrier' (made here or landed, but nobody carries it) or 'boat' (made abroad, not shipped).
+  blocker(p: Station, g: number): '' | 'ingredient' | 'carrier' | 'boat' {
+    if (this.need(p, g) <= 0) return ''
+    const st = this.sta(p.id)
+    const have = p.kind === 'make' ? st.i[slots(p).indexOf(g)] : p.kind === 'pass' ? st.n : p.kind === 'shelf' ? st.i[p.items.indexOf(g)] : 1
+    if (have > 0) return ''
+    const maker = regions.find((reg) => this.regionOpen(reg.id) && madeIn(reg.id).includes(g))
+    if (!maker) return 'ingredient'
+    if (maker.id !== p.r) {
+      const land = landOf(p.r)
+      const landed = land && land.items.includes(g) && this.sta(land.id).i[land.items.indexOf(g)] > 0
+      if (!landed) return 'boat'
+      const fed = machines.some((mc) => this.s.mach[mc.id] && mc.from === land.id && mc.to.includes(p.id) && this.beltItems(mc).includes(g))
+      return fed || this.dockStaffed(p.r) ? '' : 'carrier'
+    }
+    const belt = machines.some((mc) => this.s.mach[mc.id] && mc.to.includes(p.id) && this.beltItems(mc).includes(g))
+    const helper = jobs.some((j) => j.r === p.r && this.s.hired[j.id] && (j.kind === 'carry' || j.routes.length))
+    return belt || helper ? '' : 'carrier'
   }
   // Whether a scene's landing pile has a hired dock worker or a crane.
   dockStaffed(r: number) {
@@ -935,7 +1164,7 @@ export class Market {
       const land = landOf(reg.id)
       if (!land || !land.items.includes(g)) continue
       let need = 0
-      for (const q of this.visible(reg.id)) if (q.kind !== 'land' && importsOf(q).includes(g)) need += this.room(q, g)
+      for (const q of this.visible(reg.id)) if (q.kind !== 'land' && importsOf(q).includes(g)) need += this.need(q, g)
       if (need <= 0) continue
       const piled = this.sta(land.id).i[land.items.indexOf(g)],
         afloat = this.s.boat.cargo.filter((c) => c.g === g && c.to === reg.id).length
@@ -955,6 +1184,18 @@ export class Market {
   shipRoom(g: number, from: number) {
     return this.destinations(g, from).reduce((a, d) => a + d.room, 0)
   }
+  // Crate stock in scene r that could sail right now (wanted somewhere, not held back by a rule).
+  shippable(r: number) {
+    const crate = crateOf(r)
+    if (!crate || !this.regionOpen(r)) return 0
+    const cs = this.sta(crate.id)
+    let n = 0
+    for (const [k, g] of crate.items.entries()) {
+      if (!cs.i[k] || this.rule(crate.id, g).limit === 0) continue
+      n += Math.min(cs.i[k], this.shipRoom(g, r))
+    }
+    return n
+  }
   rule(crateId: string, g: number): ShipRule {
     return this.s.ship[crateId]?.[g] ?? { limit: -1, mode: 'auto', split: {} }
   }
@@ -969,65 +1210,70 @@ export class Market {
     this.invalidate()
     this.commit()
   }
-  // Plan the next boat's load from a scene's crate: [item, count, destination scene] entries.
+  // Plan the next boat's load from a scene's crate: [item, count, destination scene] entries. Crates
+  // are loaded in scene order, so the hold is shared out (1.11.0): a scene gets room in proportion to
+  // what it has waiting against what the later stops have, and within a scene each product gets its
+  // share. The first product of the first scene can no longer fill the boat on every call while a
+  // workshop elsewhere waits for its last ingredient.
   nextLoad(r: number): [number, number, number][] {
     const crate = crateOf(r)
     if (!crate) return []
     const cs = this.sta(crate.id)
-    let space = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
+    const free = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
+    const mine = this.shippable(r)
+    let later = 0
+    for (const reg of regions) if (reg.id > r) later += this.shippable(reg.id)
+    let space = mine + later > 0 ? Math.min(free, Math.max(Math.min(mine, 4), Math.ceil((free * mine) / (mine + later)))) : free
     const out: [number, number, number][] = []
-    for (const [k, g] of crate.items.entries()) {
-      if (!cs.i[k] || space <= 0) continue
+    const add = (g: number, n: number, to: number) => {
+      const row = out.find((o) => o[0] === g && o[2] === to)
+      if (row) row[1] += n
+      else out.push([g, n, to])
+      space -= n
+    }
+    const loaded = (g: number) => out.reduce((a, o) => a + (o[0] === g ? o[1] : 0), 0)
+    // What a product could still send: its stock, the shipping limit and the room at its destinations.
+    const could = (g: number, k: number) => {
       const rule = this.rule(crate.id, g)
-      if (rule.limit === 0) continue
-      let max = Math.min(cs.i[k], space, rule.limit < 0 ? 99 : rule.limit)
-      let dests = this.destinations(g, r)
-      if (rule.mode === 'manual') dests = dests.filter((d) => (rule.split[d.r] || 0) > 0)
-      if (!dests.length) continue
-      if (rule.mode === 'manual') {
-        // Proportional split by the chosen shares, each capped by the room there.
-        const total = dests.reduce((a, d) => a + (rule.split[d.r] || 0), 0)
+      if (rule.limit === 0) return 0
+      return Math.max(0, Math.min(cs.i[k], rule.limit < 0 ? 99 : rule.limit, this.shipRoom(g, r)) - loaded(g))
+    }
+    const total = crate.items.reduce((a, g, k) => a + could(g, k), 0),
+      budget = space
+    // Two passes: each product up to its share of the room, then whatever still fits.
+    for (const pass of [0, 1]) {
+      for (const [k, g] of crate.items.entries()) {
+        if (space <= 0) break
+        let max = Math.min(could(g, k), space)
+        if (pass === 0 && total > budget) max = Math.min(max, Math.max(1, Math.floor((budget * could(g, k)) / total)))
+        if (max <= 0) continue
+        const rule = this.rule(crate.id, g)
+        let dests = this.destinations(g, r)
+          .map((d) => ({ ...d, room: d.room - (out.find((o) => o[0] === g && o[2] === d.r)?.[1] || 0) }))
+          .filter((d) => d.room > 0)
+        if (rule.mode === 'manual') dests = dests.filter((d) => (rule.split[d.r] || 0) > 0)
+        if (!dests.length) continue
+        // Shared in proportion to the chosen split, or to each scene's score (room × import price ×
+        // demand swell): the best-paying scene gets the most but no scene with room is left out.
+        const weight = (d: { r: number; score: number }) => (rule.mode === 'manual' ? rule.split[d.r] || 0 : d.score)
+        const sum = dests.reduce((a, d) => a + weight(d), 0) || 1
         let left = max
         for (const d of dests) {
-          const n = Math.min(d.room, Math.round((max * (rule.split[d.r] || 0)) / total), left)
+          const n = Math.min(d.room, Math.round((max * weight(d)) / sum), left)
           if (n > 0) {
-            out.push([g, n, d.r])
+            add(g, n, d.r)
+            d.room -= n
             left -= n
-            space -= n
-          }
-        }
-        max = left
-        for (const d of dests) if (max > 0 && d.room > 0) {
-          const extra = Math.min(d.room, max)
-          const row = out.find((o) => o[0] === g && o[2] === d.r)
-          if (row) row[1] += extra
-          else out.push([g, extra, d.r])
-          max -= extra
-          space -= extra
-        }
-      } else {
-        // Automatic: the load is shared in proportion to each scene's score (room × import price ×
-        // demand swell), so the best-paying scene gets the most but no scene with room is left out.
-        const total = dests.reduce((a, d) => a + d.score, 0)
-        let left = max
-        for (const d of dests) {
-          const n = Math.min(d.room, Math.round((max * d.score) / total), left)
-          if (n > 0) {
-            out.push([g, n, d.r])
-            left -= n
-            space -= n
           }
         }
         // Rounding leftovers, and room freed by capped scenes, go to the best scenes with room.
         for (const d of dests) {
           if (left <= 0) break
-          const row = out.find((o) => o[0] === g && o[2] === d.r)
-          const extra = Math.min(d.room - (row ? row[1] : 0), left)
+          const extra = Math.min(d.room, left)
           if (extra <= 0) continue
-          if (row) row[1] += extra
-          else out.push([g, extra, d.r])
+          add(g, extra, d.r)
+          d.room -= extra
           left -= extra
-          space -= extra
         }
       }
     }
@@ -1217,41 +1463,78 @@ export class Market {
         }
         continue
       }
-      if (m.kind !== 'belt' && m.kind !== 'rail' && m.kind !== 'cable') continue
+      if (m.kind !== 'belt' && m.kind !== 'rail' && m.kind !== 'cable' && m.kind !== 'sorter') continue
       const mc = s.mach[m.id],
         from = P[m.from],
-        src = this.sta(from.id)
-      let len = 0
-      for (let k = 1; k < m.path.length; k++) len += distance(m.path[k - 1], m.path[k])
+        src = this.sta(from.id),
+        sorter = m.kind === 'sorter'
+      if (sorter) {
+        mc.carry ||= []
+        mc.dest ||= []
+      }
+      const pathLen = (pts: Point[]) => {
+        let l = 0
+        for (let k = 1; k < pts.length; k++) l += distance(pts[k - 1], pts[k])
+        return l
+      }
+      const len = pathLen(m.path) + (sorter ? Math.max(...m.branches.map(pathLen)) : 0)
       const speed = (m.kind === 'cable' ? 1.6 + 0.5 * mc.lv : 2.2 + 0.8 * mc.lv) / Math.max(1, len),
-        gap = (m.kind === 'cable' ? 1.2 : 0.45) / Math.max(1, len)
-      const item = m.kind === 'rail' ? 19 : from.item
+        gap = (m.kind === 'cable' ? 1.2 : 0.45) / Math.max(1, len),
+        end = sorter ? 2 : 1
+      const allowed = this.beltItems(m)
       // A conveyor into a crate yields to the player standing at its source with room on the stack:
       // the player transfers before machines run, so without this the belt would take every output.
       const yields = this.target === from.id && s.bag.length < this.max && m.to.some((id) => P[id]?.kind === 'ferry')
-      // Pull a new item onto the track, but only while some destination can still take it: a belt into a
-      // crate must not strip the output pile for goods no open scene wants.
+      // What to pull next. A plain belt carries its source's product while some destination asks for
+      // more than is already on the track. A sorter looks at every product waiting on its pile and takes
+      // the one with the biggest open request among its spurs, remembering which spur it is for.
       mc.t -= dt
       const last = mc.items[mc.items.length - 1]
-      const wanted = m.to.reduce((a, id) => a + (P[id] ? this.need(P[id], item) : 0), 0) > mc.items.length
-      if (mc.t <= 0 && src.n > 0 && !yields && wanted && mc.items.length < 20 && (last === undefined || last > gap)) {
-        this.takeOne(from, item)
+      let pull = -1,
+        spur = 0
+      if (sorter) {
+        let bestN = 0
+        for (const g of allowed) {
+          if (this.supply(from, g) <= 0) continue
+          m.to.forEach((id, k) => {
+            const inflight = mc.carry!.filter((c, i) => c === g && mc.dest![i] === k).length
+            const n = (P[id] ? this.need(P[id], g) : 0) - inflight
+            if (n > bestN) {
+              bestN = n
+              pull = g
+              spur = k
+            }
+          })
+        }
+      } else {
+        const item = m.kind === 'rail' ? 19 : from.item
+        if (allowed.includes(item) && src.n > 0 && m.to.reduce((a, id) => a + (P[id] ? this.need(P[id], item) : 0), 0) > mc.items.length) pull = item
+      }
+      if (mc.t <= 0 && pull >= 0 && !yields && mc.items.length < 20 && (last === undefined || last > gap)) {
+        this.takeOne(from, pull)
         mc.items.push(0)
+        if (sorter) {
+          mc.carry!.push(pull)
+          mc.dest!.push(spur)
+        }
         mc.t = 0.12
       }
-      // Advance. The lead item blocks when the destination is full.
+      // Advance. The lead item blocks when its destination is full; the others keep their spacing.
       for (let k = 0; k < mc.items.length; k++) {
-        const limit = k === 0 ? 1 : mc.items[k - 1] - gap
+        const limit = k === 0 ? end : mc.items[k - 1] - gap
         mc.items[k] = Math.min(limit, mc.items[k] + dt * speed)
       }
-      if (mc.items.length && mc.items[0] >= 1) {
+      if (mc.items.length && mc.items[0] >= end) {
+        const item = sorter ? mc.carry![0] : m.kind === 'rail' ? 19 : from.item
+        const targets = sorter ? [m.to[mc.dest![0]], ...m.to.filter((_, k) => k !== mc.dest![0])] : m.to
         let ok = false
-        for (const id of m.to) {
+        for (const id of targets) {
           const dest = P[id],
             ds = this.sta(id)
+          if (!dest) continue
           if (dest.kind === 'make') {
             const k = slots(dest).indexOf(item)
-            if (k >= 0 && ds.i[k] < dest.cap) {
+            if (k >= 0 && ds.i[k] < dest.cap && this.accepts(dest, item)) {
               ds.i[k]++
               ok = true
             }
@@ -1260,14 +1543,20 @@ export class Market {
             ok = true
           } else if (dest.kind === 'shelf' || dest.kind === 'ferry') {
             const k = dest.items.indexOf(item)
-            if (k >= 0 && ds.i[k] < dest.cap && (dest.kind === 'shelf' || this.need(dest, item) > 0)) {
+            if (k >= 0 && ds.i[k] < dest.cap && this.accepts(dest, item) && (dest.kind === 'shelf' || this.need(dest, item) > 0)) {
               ds.i[k]++
               ok = true
             }
           }
           if (ok) break
         }
-        if (ok) mc.items.shift()
+        if (ok) {
+          mc.items.shift()
+          if (sorter) {
+            mc.carry!.shift()
+            mc.dest!.shift()
+          }
+        }
       }
     }
   }
@@ -1569,16 +1858,236 @@ export class Market {
     o.y = goal.y
     return true
   }
+  // Discoveries (1.13.0) ------------------------------------------------------
+  // Small finds appear now and then in the open zones of the scene the player is in, apples drop in the
+  // orchard, butterflies flutter. Walking over one collects it. Chests open once; the picnic blanket
+  // gives a short rest once every five minutes.
+  private findsStep(dt: number) {
+    const s = this.s,
+      q = s.player,
+      r = s.region
+    if (this.findsRegion !== r) {
+      this.findsRegion = r
+      this.finds = []
+      this.findTimer = 3
+    }
+    const solid = this.solids(r)
+    const open = zones.filter((z) => z.r === r && this.isOpen(z.group))
+    this.findTimer -= dt
+    if (this.findTimer <= 0 && open.length) {
+      this.findTimer = 6 + Math.random() * 6
+      const z = open[Math.floor(Math.random() * open.length)],
+        kind = z.kinds[Math.floor(Math.random() * z.kinds.length)]
+      const cap: Record<FindKind, number> = { wild: 2, mush: 3, fly: 4, apple: 3, shell: 3 }
+      if (this.finds.filter((f) => f.kind === kind).length < cap[kind])
+        for (let k = 0; k < 8; k++) {
+          const x = z.x0 + Math.random() * (z.x1 - z.x0),
+            y = z.y0 + Math.random() * (z.y1 - z.y0)
+          if (blocked(x, y, solid, 0.25) || distance({ x, y }, q) < 2.5) continue
+          // Four rare wildflowers; the four-leaf clover is the rarest.
+          const sub = kind === 'wild' ? [0, 0, 1, 1, 2, 2, 3][Math.floor(Math.random() * 7)] : kind === 'shell' ? Math.floor(Math.random() * 3) : 0
+          this.finds.push({ id: ++this.findId, kind, sub, x, y, age: 0, life: kind === 'fly' ? 60 : kind === 'wild' ? 120 : 150, vx: 0, vy: 0, fall: 0 })
+          break
+        }
+    }
+    const trees = appleTrees.filter((a) => r === 0 && this.isOpen(a.group))
+    this.appleTimer -= dt
+    if (this.appleTimer <= 0 && trees.length) {
+      this.appleTimer = 18 + Math.random() * 14
+      if (this.finds.filter((f) => f.kind === 'apple').length < 3) {
+        const a = trees[Math.floor(Math.random() * trees.length)]
+        this.finds.push({ id: ++this.findId, kind: 'apple', sub: 0, x: a.x + (Math.random() - 0.5) * 2, y: a.y + 1.0 + Math.random() * 0.7, age: 0, life: 90, vx: 0, vy: 0, fall: 0.6 })
+      }
+    }
+    for (let i = this.finds.length - 1; i >= 0; i--) {
+      const f = this.finds[i]
+      f.age += dt
+      f.fall = Math.max(0, f.fall - dt)
+      if (f.kind === 'fly') {
+        // A lazy flutter that keeps to its zone.
+        f.vx += (Math.random() - 0.5) * dt * 2.4
+        f.vy += (Math.random() - 0.5) * dt * 2.4
+        const v = Math.hypot(f.vx, f.vy)
+        if (v > 0.5) {
+          f.vx *= 0.5 / v
+          f.vy *= 0.5 / v
+        }
+        const z = open.find((z) => f.x >= z.x0 - 1 && f.x <= z.x1 + 1 && f.y >= z.y0 - 1 && f.y <= z.y1 + 1)
+        if (z) {
+          if (f.x < z.x0 || f.x > z.x1) f.vx = (f.x < z.x0 ? 1 : -1) * Math.abs(f.vx)
+          if (f.y < z.y0 || f.y > z.y1) f.vy = (f.y < z.y0 ? 1 : -1) * Math.abs(f.vy)
+        }
+        f.x += f.vx * dt
+        f.y = clamp(f.y + f.vy * dt, minY, maxY)
+      }
+      if (f.fall <= 0 && distance(f, q) < (f.kind === 'fly' ? 0.8 : 0.7)) {
+        this.finds.splice(i, 1)
+        const n = Math.round(findReward[f.kind] * ECON)
+        s.cash += n
+        s.found[f.kind] = (s.found[f.kind] || 0) + 1
+        this.effect('find', f, findKinds.indexOf(f.kind) * 10 + f.sub, r)
+        this.notice('find.' + f.kind + (f.kind === 'wild' ? f.sub : ''), { n })
+        continue
+      }
+      if (f.age > f.life) this.finds.splice(i, 1)
+    }
+    for (const sp of spots) {
+      if (sp.r !== r || !this.isOpen(sp.group)) continue
+      const d = distance(sp, q)
+      if (sp.kind === 'chest' && d < 0.9 && !s.chests.includes(sp.id)) {
+        const n = Math.round(sp.reward * ECON)
+        s.cash += n
+        s.chests.push(sp.id)
+        this.effect('chest', sp, n, r)
+        this.notice('find.chest', { n })
+        this.commit()
+      }
+      if (sp.kind === 'picnic') {
+        this.rest = d < 0.9 && !this.vel.x && !this.vel.y ? this.rest + dt : 0
+        if (this.rest > 2.5 && this.now() - s.picnic > 300000) {
+          const n = Math.round(sp.reward * ECON)
+          s.cash += n
+          s.picnic = this.now()
+          this.rest = 0
+          this.effect('picnic', sp, n, r)
+          this.notice(sp.r ? 'find.rest' + sp.r : 'find.picnic', { n })
+          this.commit()
+        }
+      }
+    }
+  }
+  // Rain (1.13.0) waters the herb beds a little, in whatever scene they are, while the weather is on.
+  private weatherStep(dt: number) {
+    const s = this.s
+    const rain = this.rain()
+    if (rain < 0.3) return
+    for (const p of stations) if (p.kind === 'source' && p.water && this.regionOpen(p.r) && this.exists(p)) this.sta(p.id).w = Math.min(1, this.sta(p.id).w + dt * 0.04 * rain)
+  }
+  // Nearest spot that is not inside anything solid (a spiral search).
+  private freeSpot(q: Point, solid: Station[]) {
+    const w = this.region.w
+    for (let d = 0.25; d < 6; d += 0.25)
+      for (let a = 0; a < 16; a++) {
+        const x = clamp(q.x + Math.cos((a / 16) * Math.PI * 2) * d, minX, w - minX),
+          y = clamp(q.y + Math.sin((a / 16) * Math.PI * 2) * d, minY, maxY)
+        if (!blocked(x, y, solid)) return { x, y }
+      }
+    return { x: this.region.arrive.x, y: this.region.arrive.y }
+  }
+  // Travel mounts (1.13.0).
+  buyMount() {
+    const s = this.s,
+      next = mounts[s.mount + 1]
+    if (!next || next.cost > s.cash) return false
+    s.cash -= next.cost
+    s.mount++
+    s.ride = true
+    this.notice('mount.got', { name: t(next.key) })
+    this.effect('unlock', s.player, -1, s.region)
+    this.commit()
+    return true
+  }
+  setRide(on: boolean) {
+    if (!this.s.mount) return
+    this.s.ride = on
+    this.commit()
+  }
+  // Animals (1.12.0) ------------------------------------------------------------
+  // The animals of a scene: born somewhere in their pens when the scene is first looked at, kept until a
+  // pen opens or closes. Positions are not saved; only when each was last petted is.
+  animals(r: number): Animal[] {
+    const key = this.s.open.join('|')
+    if (key !== this.herdKey) {
+      this.herdKey = key
+      this.herd.clear()
+    }
+    let a = this.herd.get(r)
+    if (!a) {
+      a = []
+      for (const pen of pens)
+        if (pen.r === r && this.isOpen(pen.group))
+          for (let i = 0; i < pen.n; i++) {
+            const x = pen.x0 + Math.random() * (pen.x1 - pen.x0),
+              y = pen.y0 + Math.random() * (pen.y1 - pen.y0)
+            a.push({ id: pen.id + i, pen: pen.id, kind: pen.kind, x, y, tx: x, ty: y, wait: Math.random() * 3, face: Math.random() < 0.5 ? 1 : -1, mood: 0, shy: 0, hop: 0 })
+          }
+      this.herd.set(r, a)
+    }
+    return a
+  }
+  // Wander between rests, look up and call when the player comes close (then ignore them for a while).
+  private animalsStep(dt: number) {
+    const s = this.s,
+      q = s.player,
+      r = s.region,
+      solid = this.solids(r)
+    for (const a of this.animals(r)) {
+      const pen = penById[a.pen]
+      a.mood = Math.max(0, a.mood - dt)
+      a.shy = Math.max(0, a.shy - dt)
+      a.hop = Math.max(0, a.hop - dt)
+      if (a.shy <= 0 && distance(a, q) < 1.7) {
+        a.mood = 2.2
+        a.shy = 7
+        a.hop = 0.5
+        a.face = q.x < a.x ? -1 : 1
+        a.wait = Math.max(a.wait, 1.6)
+        this.effect('react', a, animalKinds.indexOf(a.kind), r)
+      }
+      if (a.wait > 0) {
+        a.wait -= dt
+        continue
+      }
+      const dx = a.tx - a.x,
+        dy = a.ty - a.y,
+        len = Math.hypot(dx, dy)
+      if (len < 0.05) {
+        a.wait = 1.5 + Math.random() * 4
+        for (let k = 0; k < 8; k++) {
+          const x = pen.x0 + Math.random() * (pen.x1 - pen.x0),
+            y = pen.y0 + Math.random() * (pen.y1 - pen.y0)
+          if (!blocked(x, y, solid, 0.3) && distance({ x, y }, q) > 1.2) {
+            a.tx = x
+            a.ty = y
+            break
+          }
+        }
+        continue
+      }
+      const k = Math.min(1, ((a.kind === 'duck' ? 0.7 : 0.42) * dt) / len)
+      a.x += dx * k
+      a.y += dy * k
+      a.face = dx < 0 ? -1 : 1
+    }
+  }
+  // Petting: a small coin bonus once per animal every 45 s, only from close by. Returns the bonus, 0 when
+  // the animal was petted recently, -1 when the player is too far away.
+  pet(a: Animal) {
+    const s = this.s
+    if (distance(a, s.player) > 2.6) return -1
+    const last = s.pet[a.id] || 0
+    if (Date.now() - last < 45000) return 0
+    const bonus = Math.round(6 * ECON)
+    s.cash += bonus
+    s.pet[a.id] = Date.now()
+    a.mood = 2.5
+    a.hop = 0.6
+    a.wait = Math.max(a.wait, 2)
+    a.face = s.player.x < a.x ? -1 : 1
+    this.effect('pet', a, bonus, s.region)
+    this.commit()
+    return bonus
+  }
   // Helpers -----------------------------------------------------------------
-  private need(to: Station, cargo: number) {
+  need(to: Station, cargo: number) {
     const st = this.sta(to.id)
     if (to.kind === 'make') {
       const k = slots(to).indexOf(cargo)
-      return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+      return k < 0 || !this.accepts(to, cargo) ? 0 : Math.max(0, this.targetOf(to, cargo) - st.i[k])
     }
     if (to.kind === 'shelf') {
       const k = to.items.indexOf(cargo)
-      return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+      return k < 0 || !this.accepts(to, cargo) ? 0 : Math.max(0, this.targetOf(to, cargo) - st.i[k])
     }
     if (to.kind === 'ferry') {
       // A crate wants only what some open scene can still take: surplus stays on the source pile or
@@ -1589,11 +2098,11 @@ export class Market {
     }
     if (to.kind === 'room') return cargo === 19 && !st.w && st.t !== 1 ? 1 : 0
     if (to.kind === 'bath' || to.kind === 'spring') return cargo === to.items[0] ? Math.max(0, to.cap - st.n) : 0
-    if (to.kind === 'pass') return cargo === to.item ? Math.max(0, to.cap - st.n) : 0
+    if (to.kind === 'pass') return cargo === to.item && this.accepts(to, cargo) ? Math.max(0, this.targetOf(to, cargo) - st.n) : 0
     if (to.kind === 'source') return to.water && cargo === 18 && st.w < 0.55 ? 2 : 0
     return 0
   }
-  private supply(from: Station, g = -1) {
+  supply(from: Station, g = -1) {
     const st = this.sta(from.id)
     if (from.kind === 'land') {
       const k = from.items.indexOf(g)
@@ -1601,7 +2110,7 @@ export class Market {
     }
     return from.kind === 'source' || from.kind === 'make' || from.kind === 'laundry' ? st.n : 0
   }
-  private cargoOf(from: Station) {
+  cargoOf(from: Station) {
     return from.kind === 'laundry' ? 19 : from.item
   }
   // Every item a helper could pick up here (landing piles hold several kinds).
@@ -1638,28 +2147,12 @@ export class Market {
         return
       }
     }
-    let best: { score: number; from: Station; to: Station; g: number } | undefined
-    for (const [a, b] of j.routes) {
-      const from = P[a],
-        to = P[b]
-      if (!this.exists(from) || !this.exists(to)) continue
-      for (const g of this.cargos(from)) {
-      const have = this.supply(from, g),
-        want = this.need(to, g)
-      if (!have || !want) continue
-      let score = Math.min(have, want)
-      if (to.kind === 'shelf' && this.sta(to.id).i[to.items.indexOf(g)] === 0) score += 10
-      // Feed higher-tier recipes: a brewed tea is worth more than the dried herb sold raw.
-      if (to.kind === 'make' && price[to.item] > price[g] * 1.5) score += 8
-      if (to.kind === 'room' || to.kind === 'bath') score += 15
-      if (to.kind === 'source') score += 10
-      if (to.kind === 'ferry') score += this.sta(to.id).i[to.items.indexOf(g)] === 0 ? 4 : -2
-      if (to.kind === 'make' && this.sta(to.id).i[slots(to).indexOf(g)] >= 4) score -= 5
-      if (from.kind === 'make' && this.sta(from.id).n >= from.cap - 1) score += 6
-      if (from.kind === 'land') score += 12
-      if (!best || score > best.score) best = { score, from, to, g }
-      }
-    }
+    // Candidate routes: the player's assignment if any, else the job's own routes; a carrier with
+    // nothing to do on them helps with any request in the scene that no hired helper covers. A
+    // product filter narrows what the helper will carry.
+    const cfg = s.staffCfg[j.id]
+    let best = this.pick(j, cfg, cfg?.routes?.length ? cfg.routes : j.routes)
+    if (!best && !cfg?.routes?.length && j.kind === 'carry') best = this.pick(j, cfg, this.gapRoutes(j.r))
     if (best) {
       h.cargo = best.g
       h.from = best.from.id
@@ -1672,6 +2165,34 @@ export class Market {
       h.ph = 3
       // A server only leaves the counter when burgers are waiting on the bench.
     }
+  }
+  // The most useful carry among some routes: the biggest fillable request, longest-waiting first.
+  private pick(j: Job, cfg: StaffCfg | undefined, pairs: [string, string][]) {
+    let best: { score: number; from: Station; to: Station; g: number } | undefined
+    for (const [a, b] of pairs) {
+      const from = P[a],
+        to = P[b]
+      if (!from || !to || !this.exists(from) || !this.exists(to)) continue
+      for (const g of this.cargos(from)) {
+      if (cfg?.items?.length && !cfg.items.includes(g)) continue
+      const have = this.supply(from, g),
+        want = this.need(to, g)
+      if (!have || !want) continue
+      let score = Math.min(have, want)
+      score += Math.min(20, (this.reqAge.get(to.id + ':' + g) || 0) * 0.5)
+      if (to.kind === 'shelf' && this.sta(to.id).i[to.items.indexOf(g)] === 0) score += 10
+      // Feed higher-tier recipes: a brewed tea is worth more than the dried herb sold raw.
+      if (to.kind === 'make' && price[to.item] > price[g] * 1.5) score += 8
+      if (to.kind === 'room' || to.kind === 'bath') score += 15
+      if (to.kind === 'source') score += 10
+      if (to.kind === 'ferry') score += this.sta(to.id).i[to.items.indexOf(g)] === 0 ? 4 : -2
+      if (to.kind === 'make' && this.sta(to.id).i[slots(to).indexOf(g)] >= 4) score -= 5
+      if (from.kind === 'make' && this.sta(from.id).n >= from.cap - 1) score += 6
+      if (from.kind === 'land') score += 12
+      if (!best || score > best.score) best = { score, from, to, g }
+      }
+    }
+    return best
   }
   private helper(j: Job, dt: number) {
     const s = this.s,
@@ -1781,9 +2302,9 @@ export class Market {
         if (!h.qty) h.ph = 0
       } else {
         // Destination full: find another taker for the same cargo, else wait.
-        const alt = jobById[j.id].routes
+        const alt = [...jobById[j.id].routes, ...this.gapRoutes(j.r)]
           .map(([, b]) => P[b])
-          .find((q) => q.id !== p.id && this.exists(q) && this.need(q, g) > 0)
+          .find((q) => q && q.id !== p.id && this.exists(q) && this.need(q, g) > 0)
         if (alt) h.to = alt.id
         else if (j.at) {
           // Counter full: go back to serving and bring the stack along for later.

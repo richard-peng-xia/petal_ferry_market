@@ -57,7 +57,7 @@ try {
     await until((s) => s.hired.includes(id), 6000)
   }
   await shot('hired')
-  await walk(30, 12)
+  await walk(24, 12.6)
   const before = +(await state()).orders
   await until((s) => +s.orders >= before + 3, 60000)
   assert(await page.locator('#hint').isVisible())
@@ -84,19 +84,25 @@ try {
   }, 20000)
   await shot('belt')
   console.log('PASS conveyor carries flowers to the bench')
-  // 4b. Delivery boat: bouquets dropped in the village crate reach the café by boat.
+  // 4b. Delivery boat: egg cartons dropped in the village crate reach the café by boat.
   await dbg()
   await tap('#unlockall')
   await closePanel()
-  await walk(8, 11.0)
-  await until((s) => s.bag.split(',').filter((x) => x === '5').length >= 1, 25000)
+  await walk(8, 6.2)
+  await until((s) => s.bag.split(',').filter((x) => x === '6').length >= 1, 25000)
+  // Round the wrapping bench (solid at x 7–9, y 8.1–9.7) on the way down to the pier.
+  await walk(5.5, 7.6)
+  await walk(5.5, 11.0)
+  const crate0 = (sta(await state(), 'v.ferry') || { i: [] }).i
   await walk(8.8, 14.4)
-  await until((s) => sta(s, 'v.ferry') && sta(s, 'v.ferry').i.some((n) => n > 0), 8000)
+  await until((s) => sta(s, 'v.ferry') && sta(s, 'v.ferry').i.some((n, k) => n > (crate0[k] || 0)), 8000)
   await shot('crate')
   const boat0 = await state()
   assert(boat0.boat.split('|')[1] !== undefined, 'boat countdown present ' + boat0.boat)
+  // The slot the egg cartons went into; other slots may keep goods whose buyers are already supplied.
+  const eggSlot = sta(boat0, 'v.ferry').i.findIndex((n, k) => n > (crate0[k] || 0))
   await until((s) => +s.boat.split('|')[1] < 1.5, 45000)
-  await until((s) => sta(s, 'v.ferry').i.every((n) => n === 0), 6000)
+  await until((s) => sta(s, 'v.ferry').i[eggSlot] === 0, 6000)
   await shot('boatdock')
   console.log('PASS delivery boat loaded the crate; countdown', boat0.boat)
   // 5. Travel: unlock, sail to the hillside with the ferry transition.
@@ -133,27 +139,41 @@ try {
   await until((s) => s.hired.includes('v.clerk'), 6000)
   await walk(8.8, 14.4)
   await wait(400)
-  const [tx, ty] = (await state()).tap.split(',').map(Number)
-  await page.touchscreen.tap(tx, ty)
-  await page.locator('button[id^="ship-v.ferry-"]').first().waitFor({ timeout: 4000 })
+  // (The clerk works at this crate; if a tap lands on them instead, close and tap again.)
+  for (let i = 0; i < 3; i++) {
+    const [tx, ty] = (await state()).tap.split(',').map(Number)
+    await page.touchscreen.tap(tx, ty)
+    if (await page.locator('button[id^="ship-v.ferry-"]').first().waitFor({ timeout: 2500 }).then(() => true, () => false)) break
+    await closePanel()
+    await wait(600)
+  }
+  await page.locator('button[id^="ship-v.ferry-"]').first().waitFor({ timeout: 1000 })
   await shot('crate-panel')
-  // Strawberry jam: auto mode names a destination; manual mode lets us split it across scenes.
-  await page.locator('[id="mode-v.ferry-7"]').tap()
-  await page.locator('button[id^="split-v.ferry-7-"]').first().waitFor({ timeout: 3000 })
-  const splits = page.locator('button[id^="split-v.ferry-7-"]')
-  const nSplit = await splits.count()
-  assert(nSplit >= 2, 'jam has several destinations: ' + nSplit)
-  await splits.nth(0).tap()
-  await page.locator('button[id^="split-v.ferry-7-"]').nth(1).tap()
+  // Strawberry jam (1.11.0): the destination cycles auto → its one buyer, the inn → do not ship → auto.
+  const mode = () => page.locator('[id="mode-v.ferry-7"]')
+  const auto = await mode().textContent()
+  assert(auto.includes('自动'), 'jam ships automatically by default: ' + auto)
+  await mode().tap()
   await wait(200)
-  const on = await page.locator('button[id^="split-v.ferry-7-"].primary').count()
-  assert(on >= 2, 'two destinations share the jam: ' + on)
+  const named = await mode().textContent()
+  assert(named.includes('湖畔客栈'), 'jam can be pinned to the inn: ' + named)
   await shot('crate-manual')
+  // Jam has two buyers (the inn's toast table and the windmill's jam-bun table), then 不发, then auto.
+  let held = false
+  for (let i = 0; i < 3 && !held; i++) {
+    await mode().tap()
+    await wait(200)
+    held = (await mode().textContent()).includes('不发')
+  }
+  assert(held, 'jam can be held back')
+  await mode().tap()
+  await wait(200)
+  assert((await mode().textContent()) === auto, 'back to auto')
   await page.locator('#detail-7').tap()
   await page.locator('#content h3').first().waitFor({ timeout: 3000 })
   await shot('itemcard')
   await closePanel()
-  console.log('PASS shipping clerk hired; crate panel: limits, auto/manual with a jam split, item card')
+  console.log('PASS shipping clerk hired; crate panel: limits, destination cycle, item card')
   // Logistics overview and the staff locate button.
   await tap('#map')
   await tap('#logistics')
@@ -185,8 +205,54 @@ try {
   assert((await page.locator('#opt-shake').textContent()) === '关', 'shake option saved')
   await page.locator('#opt-pace').tap()
   await page.locator('#opt-pace').tap()
+  // The harvest-tool display option cycles through its three states and persists.
+  assert((await page.locator('#opt-toolshow').textContent()) === '只在收割时', 'tool display defaults to only while harvesting')
+  await page.locator('#opt-toolshow').tap()
+  assert((await page.locator('#opt-toolshow').textContent()) === '隐藏', 'tool display: hidden')
+  await page.locator('#opt-toolshow').tap()
+  assert((await page.locator('#opt-toolshow').textContent()) === '总是显示', 'tool display: always')
   await closePanel()
-  console.log('PASS movement speed and camera shake settings persist')
+  await page.reload()
+  await until((s) => s.cash !== undefined, 8000)
+  await tap('#settings')
+  assert((await page.locator('#opt-toolshow').textContent()) === '总是显示', 'tool display option saved')
+  await page.locator('#opt-toolshow').tap()
+  await page.locator('#opt-toolshow').tap()
+  // 1.13.0: day and night, weather and the minimap are on by default; turning the minimap off hides it
+  // and the choice survives a reload.
+  for (const k of ['daynight', 'weather', 'minimap']) assert((await page.locator('#opt-' + k).textContent()) === '开', k + ' on by default')
+  await page.locator('#opt-minimap').tap()
+  await closePanel()
+  await until((s) => s.minimap === '0', 3000)
+  await page.reload()
+  await until((s) => s.cash !== undefined, 8000)
+  await wait(400)
+  assert.equal((await state()).minimap, '0', 'minimap stays off after a reload')
+  await tap('#settings')
+  await page.locator('#opt-minimap').tap()
+  await closePanel()
+  await until((s) => s.minimap === '1', 3000)
+  // The minimap opens the full map; a point of interest there shows the way.
+  await tap('#minimap')
+  await page.locator('.fullmap .poi').first().waitFor({ timeout: 4000 })
+  // (The point of interest farthest from the player, so the way there is not already walked.)
+  const far = await page.evaluate(() => {
+    const me = document.querySelector('.fullmap .me').getBoundingClientRect()
+    let best = null,
+      dist = -1
+    for (const b of document.querySelectorAll('.fullmap .poi[id]')) {
+      const r = b.getBoundingClientRect(),
+        d = Math.hypot(r.left - me.left, r.top - me.top)
+      if (d > dist) [best, dist] = [b, d]
+    }
+    return { id: best.id, names: best.textContent.split(' · ') }
+  })
+  await page.locator('[id="' + far.id + '"]').tap()
+  await until((s) => s.minimap === '1', 2000)
+  await wait(300)
+  const hint = await page.locator('#hint').textContent()
+  assert(far.names.some((n) => hint.includes(n)), 'the hint now shows the way to ' + far.names.join(' · ') + ': ' + hint)
+  console.log('PASS movement speed, camera shake, harvest-tool display, day/night, weather and minimap settings persist; minimap → full map → directions')
   // 7. Inn loop: check in, clean the room, restock the towel.
   await sail(2)
   await walk(12, 14.5)
@@ -255,11 +321,13 @@ try {
   assert(millTag.includes('w.mill='), 'windmill present')
   console.log('PASS windmill village renders with the wind factor')
   await sail(7)
-  await until((s) => beltOf(s, 'c.cable') > 0, 30000)
+  // The cable car pulls only while the roasting pan asks for leaves (1.11.0); the lower terrace's belt
+  // may have filled it already, so either moving leaves or a stocked pan proves the chain.
+  await until((s) => beltOf(s, 'c.cable') > 0 || (sta(s, 'c.roast') && sta(s, 'c.roast').i[0] >= 2), 30000)
   await walk(13, 8)
   await wait(1200)
   await shot('cablecar')
-  console.log('PASS tea terraces: cable car carries leaves')
+  console.log('PASS tea terraces: cable car carries leaves (or the pan is stocked)')
   // 8. Menus: buying an upgrade keeps the scroll position and updates the row in place.
   await dbg()
   await tap('#give5k')
@@ -302,7 +370,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM9\./.test(code), code.slice(0, 8))
+  assert(/^PFM13\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

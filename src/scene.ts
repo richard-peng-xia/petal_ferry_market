@@ -19,8 +19,8 @@ import {
   Y,
   HEIGHT,
 } from './data'
-import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, type Guest } from './game'
-import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames } from './data'
+import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
+import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches } from './data'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
@@ -48,6 +48,12 @@ export class Island extends Phaser.Scene {
   dt = 0
   masks = new Map<string, number>() // last seen plant masks, to spot regrowth
   grown = new Map<string, number>() // slot key → time it popped back up
+  patches = new Map<string, { x: number; y: number; w: number; h: number; depth: number }>() // cached full fields
+  // Whether any plant of this field is still playing its pop-up animation.
+  private growing(p: Station) {
+    for (const k of this.grown.keys()) if (k.startsWith(p.id + ':')) return true
+    return false
+  }
   shakeT = 0
   shakeAmp = 0
   focus: { x: number; y: number; until: number; id: string } | null = null
@@ -71,6 +77,8 @@ export class Island extends Phaser.Scene {
   create() {
     this.ready = true
     this.cameras.main.setBackgroundColor(palettes[this.market.s.region].sky)
+    // Day and night, and rain, tint the world below the labels and icons (1.13.0).
+    this.shade = this.add.rectangle(0, 0, 10, 10, 0x000000, 0).setDepth(790).setOrigin(0.5, 0.5)
   }
   atPoint(x: number, y: number) {
     const p = this.cameras.main.getWorldPoint(x, y)
@@ -103,10 +111,10 @@ export class Island extends Phaser.Scene {
     q.setDisplaySize(q.frame.width / 1.6, 44)
     return q
   }
-  private actor(k: number, x: number, y: number, walking: boolean, scale = 1, guest = false, phase = 0) {
+  private actor(k: number, x: number, y: number, walking: boolean, scale = 1, guest = false, phase = 0, lift = 0) {
     const frame = walking && !this.market.s.motion ? Math.round(Math.sin(this.seconds * 14 + phase)) : 0
     const key = (guest ? 'guest' : 'person') + k + ':' + frame
-    return this.image(key, x, y - 50 * scale, 104 * scale, 120 * scale, y, () => person(k, frame, guest))
+    return this.image(key, x, y - 50 * scale - lift, 104 * scale, 120 * scale, y, () => person(k, (lift ? 0 : frame), guest))
   }
   // A stack of items carried on someone's back.
   private stack(items: number[], x: number, y: number, side: number, scale = 1, depth = 0) {
@@ -127,7 +135,29 @@ export class Island extends Phaser.Scene {
     for (let i = 0; i < shown; i++) this.icon('' + item, x, y - 7 * i, scale, depth + i * 0.01)
     if (n > max) this.text('×' + n, x, y - 7 * shown - 24, false, -1, depth + 1)
   }
+  // Warning badge above a station whose request cannot be filled, with the reason.
+  private warn(p: Station, x: number, y: number, pulse: number) {
+    const m = this.market
+    for (const g of m.takesList(p)) {
+      const why = m.blocker(p, g)
+      if (!why) continue
+      this.icon('bang', x - 70, y - 2 + pulse * 2, 0.8, 803)
+      this.text(t('ui.block.' + why, { item: t(goods[g]) }), x + 12, y, false, -1, 803)
+      return
+    }
+  }
   // Pan to a helper (or any point) for a moment and highlight it.
+  overview = false // debug: frame the whole scene (1.12.0 screenshots)
+  // A small picture of the current scene's terrain for the minimap and the full map (1.13.0), and a
+  // counter that changes whenever it is repainted.
+  mapThumb: HTMLCanvasElement | null = null
+  mapVersion = 0
+  private landKey = ''
+  private terrainGen = 0 // repaints of the same scene use new texture names, so nothing points at a removed one
+  private shade?: Phaser.GameObjects.Rectangle
+  shadeAlpha = 0 // how strong the day/night and rain tint is right now (for tests)
+  private gbirds: { x: number; y: number; fly: number; home: { x: number; y: number }; back: number }[] = []
+  private gbirdRegion = -1
   focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
     this.focus = { x: p.x, y: p.y, until: this.seconds + seconds, id }
   }
@@ -145,6 +175,7 @@ export class Island extends Phaser.Scene {
     return 0
   }
   private pad(p: Station, focus: string, half: number) {
+    if (p.kind === 'scenery') return
     const x = p.x * X,
       y = p.y * Y,
       m = this.market,
@@ -195,7 +226,7 @@ export class Island extends Phaser.Scene {
       if (p.item >= 0 && distance(s.player, p) < 4.5) {
         const rt = m.routesOf(p)
         const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
-        if (parts.length) this.text(t('ui.sendto', { places: parts.join('  ') }), x, y - dy - 34, false, -1, 802)
+        if (parts.length && !p.quiet) this.text(t('ui.sendto', { places: parts.join('  ') }), x, y - dy - 34, false, -1, 802)
       }
     } else if (p.kind === 'make') {
       l += '  ' + st.n
@@ -209,7 +240,7 @@ export class Island extends Phaser.Scene {
         const rt = m.routesOf(p)
         const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
         if (rt.abroad.length) parts.push(rt.abroad.slice(0, 2).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
-        if (parts.length) this.text(t('ui.sendto', { places: parts.slice(0, 2).join('  ') }), x, y - dy - 34, false, -1, 802)
+        if (parts.length && !p.quiet) this.text(t('ui.sendto', { places: parts.slice(0, 2).join('  ') }), x, y - dy - 34, false, -1, 802)
       }
       if (p.wind) {
         const wf = windFactor(s)
@@ -221,6 +252,9 @@ export class Island extends Phaser.Scene {
       ins.forEach((g, k) => {
         if (st.i[k]) this.pile(g, st.i[k], x - 74 + k * 20, y - 32 - k * 4, 0.5, depth + 0.4, 6)
       })
+      // A request that cannot be filled: a warning badge with the reason (missing ingredient, no carrier, no boat).
+      if (!(distance(s.player, p) < 4.5)) this.warn(p, x, y - dy - 34, pulse)
+      else if (st.p <= 0) this.warn(p, x, y - dy - 62, pulse)
       if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
       if (p.id === 't.griddle' && st.p > 0 && !s.motion) {
         const flip = Math.max(0, 1 - Math.abs(st.p - p.time / 2) * 3)
@@ -251,6 +285,7 @@ export class Island extends Phaser.Scene {
       }
       const lack = p.kind === 'shelf' ? m.missing(p) : []
       if (lack.length) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
+      else if (p.kind === 'shelf') this.warn(p, x, y - dy - 34, pulse)
       if (p.kind === 'ferry' && distance(s.player, p) < 4.5) {
         const abroad = m.routesOf(p).abroad
         if (abroad.length) this.text(t('ui.sendto', { places: abroad.slice(0, 3).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）' }), x, y - dy - 34, false, -1, 802)
@@ -373,7 +408,7 @@ export class Island extends Phaser.Scene {
     } else if (p.kind === 'dock') {
       dy = 150
     }
-    if (!hide) {
+    if (!hide && !p.quiet) {
       const inTopRow = p.y < 6
       const tagY = inTopRow ? Math.max(y - dy, this.cy - this.scale.height / (2 * this.zoom) + 108) : y - dy
       this.text(l, x, tagY, active || f, bar, 800)
@@ -384,8 +419,46 @@ export class Island extends Phaser.Scene {
   private belts(r: number) {
     const s = this.market.s
     for (const mc of machines) {
-      if (mc.r !== r || !s.mach[mc.id] || (mc.kind !== 'belt' && mc.kind !== 'rail' && mc.kind !== 'cable')) continue
+      if (mc.r !== r || !s.mach[mc.id] || (mc.kind !== 'belt' && mc.kind !== 'rail' && mc.kind !== 'cable' && mc.kind !== 'sorter')) continue
       const rail = mc.kind === 'rail'
+      if (mc.kind === 'sorter') {
+        // Main line, a junction box, one spur per destination, and the items on whichever part they ride.
+        const lines = [mc.path, ...mc.branches]
+        for (const pts of lines)
+          for (let k = 1; k < pts.length; k++) {
+            const a = pts[k - 1],
+              b = pts[k],
+              vertical = Math.abs(b.x - a.x) < 0.01,
+              n = Math.max(1, Math.round(distance(a, b) / 0.5))
+            for (let j = 0; j <= n; j++) this.image('belt' + Number(vertical), (a.x + (b.x - a.x) * (j / n)) * X, (a.y + (b.y - a.y) * (j / n)) * Y, 30, 22, 2, () => beltTile(vertical))
+          }
+        const jn = mc.path[mc.path.length - 1]
+        this.icon('junction', jn.x * X, jn.y * Y - 14, 0.9, 2.5)
+        const st = s.mach[mc.id]
+        const along = (pts: Point[], f: number) => {
+          let total = 0
+          for (let k = 1; k < pts.length; k++) total += distance(pts[k - 1], pts[k])
+          let d = f * total
+          for (let k = 1; k < pts.length; k++) {
+            const a = pts[k - 1],
+              b = pts[k],
+              len = distance(a, b)
+            if (d <= len || k === pts.length - 1) {
+              const l = clamp(d / Math.max(len, 1e-6), 0, 1)
+              return { x: (a.x + (b.x - a.x) * l) * X, y: (a.y + (b.y - a.y) * l) * Y }
+            }
+            d -= len
+          }
+          return { x: pts[0].x * X, y: pts[0].y * Y }
+        }
+        st.items.forEach((prog, i) => {
+          const g = st.carry?.[i] ?? P[mc.from].item,
+            k = st.dest?.[i] ?? 0
+          const q = prog <= 1 ? along(mc.path, prog) : along(mc.branches[Math.min(k, mc.branches.length - 1)], prog - 1)
+          this.icon('' + g, q.x, q.y - 10, 0.62, 3)
+        })
+        continue
+      }
       if (mc.kind === 'cable') {
         // Towers at both ends, a wire between, gondolas riding it.
         const a = mc.path[0],
@@ -459,10 +532,45 @@ export class Island extends Phaser.Scene {
     else if (g.tip && g.st <= 3) this.icon(g.tip === 1 ? 'crowd' : 'coin', x + 26, y - 112 + pulse * 2, 0.5, y + 3)
   }
   // Every plant slot of a walkable field: grown ones sway, regrown ones pop up, cut ones leave a stub.
+  // A fully grown field with nothing growing in is one cached picture (1.12.0): the estate's meadow alone
+  // would otherwise draw 240 plants a frame. Each plant keeps a fixed tilt; the swaying ones are the
+  // patches being cut or regrowing, which are drawn plant by plant.
+  private fullField(p: Station) {
+    const key = 'patch' + p.id
+    if (!this.textures.exists(key)) {
+      const plant = 'plant' + p.item
+      if (!this.textures.exists(plant)) this.textures.addCanvas(plant, makeSprite(plant))
+      const src = this.textures.get(plant).getSourceImage() as HTMLCanvasElement,
+        size = 88 * 0.72
+      const pts = Array.from({ length: SLOTS }, (_, i) => slotPos(p, i))
+      const x0 = Math.min(...pts.map((q) => q.x)) * X - size / 2,
+        x1 = Math.max(...pts.map((q) => q.x)) * X + size / 2,
+        y0 = Math.min(...pts.map((q) => q.y)) * Y + 14 - 18 - size / 2,
+        y1 = Math.max(...pts.map((q) => q.y)) * Y + 14 - 18 + size / 2
+      const c = document.createElement('canvas')
+      c.width = Math.ceil(x1 - x0)
+      c.height = Math.ceil(y1 - y0)
+      const g = c.getContext('2d')!
+      // Back rows first, so nearer plants overlap the ones behind them.
+      for (const [i, q] of pts.map((q, i) => [i, q] as const).sort((a, b) => a[1].y - b[1].y)) {
+        g.save()
+        g.translate(q.x * X - x0, q.y * Y + 14 - 18 - y0)
+        g.rotate(Math.sin(i * 2.1) * 0.05)
+        g.drawImage(src, -size / 2, -size / 2, size, size)
+        g.restore()
+      }
+      this.textures.addCanvas(key, c)
+      this.patches.set(p.id, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: c.width, h: c.height, depth: y1 + 24 })
+    }
+    const b = this.patches.get(p.id)!
+    this.image(key, b.x, b.y, b.w, b.h, b.depth)
+  }
   private field(p: Station, mask: number) {
     const s = this.market.s,
       last = this.masks.get(p.id) ?? mask
     this.masks.set(p.id, mask)
+    const full = 2 ** Math.min(SLOTS, p.cap) - 1
+    if (mask === full && last === full && !this.growing(p)) return this.fullField(p)
     const key = 'plant' + p.item
     for (let i = 0; i < SLOTS; i++) {
       const bit = 2 ** i,
@@ -506,6 +614,100 @@ export class Island extends Phaser.Scene {
     this.stack(s.boat.cargo.slice(0, 12).map((c) => c.g), bx + 6, py - 30 + bob, -1, 0.7, 761)
     for (let i = 0; i < 4; i++) this.icon('ripple', bx - 110 + i * 70, py + 34 + (i % 2) * 10, 0.7, 759).setAlpha(0.5)
   }
+  // Finds, hidden chests and the picnic blanket (1.13.0). Wildflowers twinkle now and then so they can
+  // be spotted; a chest shows only as a glint until the player is close.
+  private discoveries(r: number, range: number) {
+    const m = this.market,
+      s = m.s,
+      sec = this.seconds,
+      calm = s.motion
+    for (const f of m.finds) {
+      const x = f.x * X,
+        y = f.y * Y
+      if (Math.abs(x - this.cx) > range) continue
+      const fade = Math.min(1, (f.life - f.age) / 3, f.age / 0.4)
+      if (f.kind === 'fly') {
+        const open = calm || Math.floor(sec * 10 + f.id) % 2 === 0
+        this.icon(open ? 'fly0' : 'fly1', x, y - 40 + (calm ? 0 : Math.sin(sec * 3 + f.id) * 6), 0.42, y + 40).setAlpha(fade)
+        continue
+      }
+      const drop = f.fall > 0 ? (f.fall / 0.6) * 90 : 0
+      const key = f.kind === 'wild' ? 'wild' + f.sub : f.kind === 'shell' ? 'shell' + f.sub : f.kind === 'mush' ? 'mush' : 'apple'
+      this.icon(key, x, y - 12 - drop, f.kind === 'apple' ? 0.42 : 0.5, y).setAlpha(fade)
+      if (f.kind === 'wild' && !calm && (sec + f.id * 0.7) % 3 < 0.5) this.icon('spark', x + 8, y - 30, 0.35 + 0.2 * Math.sin(sec * 12), y + 1)
+    }
+    for (const sp of spots) {
+      if (sp.r !== r || !m.isOpen(sp.group) || sp.kind !== 'chest') continue
+      const x = sp.x * X,
+        y = sp.y * Y,
+        d = Math.hypot(sp.x - s.player.x, sp.y - s.player.y)
+      if (Math.abs(x - this.cx) > range) continue
+      if (s.chests.includes(sp.id)) this.icon('chestopen', x, y - 16, 0.62, y)
+      else {
+        if (d < 3.2) this.icon('chest', x, y - 16, 0.62, y).setAlpha(Math.min(1, (3.2 - d) / 1.2))
+        if (d < 7 && !calm && sec % 2.4 < 0.4) this.icon('spark', x + 10, y - 36, 0.5, y + 1)
+      }
+    }
+  }
+  // Light: a gentle day and night tint over the world (not the labels), darker while it rains, with
+  // lamps and fireflies at night; and the rain itself (1.13.0).
+  private sky(r: number, half: number) {
+    const s = this.market.s,
+      shade = this.shade
+    if (!shade) return
+    const h = this.scale.height / this.zoom
+    shade.setPosition(this.cx, this.cy).setSize(half * 2 + 40, h + 40)
+    const t = dayPhase(this.market.now()),
+      rain = this.market.rain()
+    // Keyframes: dawn, day, day, dusk, night, night, dawn.
+    const keys: [number, number[], number][] = [
+      [0, [255, 179, 122], 0.14],
+      [0.06, [255, 255, 255], 0],
+      [0.55, [255, 255, 255], 0],
+      [0.62, [255, 138, 91], 0.18],
+      [0.68, [30, 42, 104], 0.34],
+      [0.94, [30, 42, 104], 0.34],
+      [1, [255, 179, 122], 0.14],
+    ]
+    let col = [255, 255, 255],
+      alpha = 0
+    if (s.daynight && r !== 4)
+      for (let i = 0; i < keys.length - 1; i++)
+        if (t >= keys[i][0] && t <= keys[i + 1][0]) {
+          const k = (t - keys[i][0]) / (keys[i + 1][0] - keys[i][0] || 1)
+          col = keys[i][1].map((v, j) => Math.round(v + (keys[i + 1][1][j] - v) * k))
+          alpha = keys[i][2] + (keys[i + 1][2] - keys[i][2]) * k
+        }
+    if (rain > 0) {
+      const g = [70, 90, 110]
+      col = col.map((v, j) => Math.round(v + (g[j] - v) * (alpha ? 0.4 : 1)))
+      alpha = Math.max(alpha, 0) + 0.16 * rain
+    }
+    shade.setFillStyle((col[0] << 16) | (col[1] << 8) | col[2], alpha)
+    this.shadeAlpha = alpha
+    const night = alpha > 0.15 && col[2] > col[0]
+    if (night && !s.motion) {
+      for (const p of this.market.visible(r))
+        if (p.kind === 'deco' && s.open.includes(p.id) && (p.deco === 'lantern' || p.deco === 'lanterntree')) this.icon('lampglow', p.x * X, p.y * Y - 110, 2.2, 795).setAlpha(0.9)
+      for (let i = 0; i < 14; i++) {
+        const x = this.cx - half + ((i * 397 + this.seconds * 12) % (half * 2)),
+          y = 300 + ((i * 131) % 300) + Math.sin(this.seconds * 1.3 + i) * 14
+        this.icon('spark', x, y, 0.25, 796).setAlpha(0.5 + 0.5 * Math.sin(this.seconds * 3 + i * 2))
+      }
+    }
+    if (rain > 0 && !s.motion) {
+      const top = this.cy - h / 2,
+        n = Math.round((s.fx === 2 ? 120 : s.fx ? 80 : 40) * rain)
+      for (let i = 0; i < n; i++) {
+        const life = (this.seconds * 1.6 + i * 0.137) % 1
+        this.icon('rain', this.cx - half + ((i * 211 + this.seconds * 40) % (half * 2)), top + life * h, 0.9, 980).setAlpha(0.85).setRotation(0.18)
+      }
+      for (let i = 0; i < 6; i++) {
+        const life = (this.seconds * 0.9 + i * 0.23) % 1
+        this.icon('ripple', this.cx - half + ((i * 331) % (half * 2)), 700 + (i % 3) * 16, 0.3 + life * 0.8, 0).setAlpha(0.6 * (1 - life))
+      }
+    }
+  }
   private ambient(r: number, half: number) {
     const s = this.market.s
     if (s.motion) return
@@ -529,7 +731,49 @@ export class Island extends Phaser.Scene {
         this.icon(r === 0 ? 'pink' : 'petal', x, y, 0.5, 960).setRotation(sec * 2 + i).setAlpha(0.85)
       }
     }
-    if (r === 1) {
+    // Wind in the grass (1.13.0): blades in the open zones sway, and a gust rolls across now and then.
+    for (const z of zones) {
+      if (z.r !== r || !this.market.isOpen(z.group) || z.x1 * X < left || z.x0 * X > left + w) continue
+      const n = Math.min(14, Math.round((z.x1 - z.x0) * 1.2))
+      for (let i = 0; i < n; i++) {
+        const x = (z.x0 + (((i * 0.618 + z.x0) % 1) * (z.x1 - z.x0))) * X,
+          y = (z.y0 + (((i * 0.382 + z.y0 * 0.1) % 1) * (z.y1 - z.y0))) * Y
+        if (x < left || x > left + w) continue
+        const gust = Math.max(0, Math.sin(sec * 0.45 - x * 0.004))
+        this.icon('blade', x, y - 10, 0.55, y - 1).setRotation(Math.sin(sec * 1.7 + x * 0.05) * 0.12 + gust * 0.35)
+      }
+    }
+    // Ground birds in the open land peck about and fly off when the player comes near.
+    if (r !== 4) {
+      if (this.gbirdRegion !== r) {
+        this.gbirdRegion = r
+        this.gbirds = (perches[r] || []).map((p) => ({ x: p.x, y: p.y, fly: 0, home: p, back: 0 }))
+      }
+      const q = this.market.s.player
+      for (const b of this.gbirds) {
+        const bx = b.x * X
+        if (bx < left - 60 || bx > left + w + 60) continue
+        const z = zones.find((z) => z.r === r && b.home.x >= z.x0 - 1 && b.home.x <= z.x1 + 1)
+        if (z && !this.market.isOpen(z.group)) continue
+        if (!b.fly && Math.hypot(q.x - b.x, q.y - b.y) < 2) b.fly = 0.01
+        if (b.fly) {
+          b.fly += 1 / 60
+          b.x += 0.12
+          b.y -= 0.09
+          if (b.fly > 2.5) {
+            b.fly = 0
+            b.back = sec + 15
+            b.x = b.home.x
+            b.y = b.home.y
+          }
+          this.icon('bird', bx, b.y * Y - 20, 0.6, 961).setRotation(Math.sin(sec * 14) * 0.3)
+        } else if (sec > b.back) {
+          const peck = Math.sin(sec * 3 + b.home.x) > 0.6 ? 0.4 : 0
+          this.icon('gbird', bx, b.y * Y - 8, 0.5, b.y * Y).setRotation(peck).setFlipX(Math.sin(sec * 0.3 + b.home.x) < 0)
+        }
+      }
+    }
+    if (r === 1 || r === 0 || r === 6 || r === 7) {
       for (let i = 0; i < 5; i++) {
         const x = left + ((sec * 55 + i * 410) % (w + 200)) - 100,
           y = 30 + i * 18 + Math.sin(sec * 1.7 + i) * 10
@@ -641,18 +885,18 @@ export class Island extends Phaser.Scene {
       W = this.scale.width,
       H = this.scale.height
     this.next = 0
-    const zoom = Math.min(W / 1110, H / 660)
+    const zoom = this.overview ? Math.min(W / (reg.w * X + 120), H / (HEIGHT * Y + 40)) : Math.min(W / 1110, H / 660)
     const half = W / zoom / 2
     const worldW = reg.w * X
     const leftEdge = Math.min(half - 40, half + 8)
     // Camera: a dead zone around the centre so small steps do not move the view, then an eased follow.
     const follow = this.focus && this.seconds < this.focus.until ? this.focus : u
     if (this.focus && this.seconds >= this.focus.until) this.focus = null
-    const dest = clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
+    const dest = this.overview ? worldW / 2 : clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
     const vertical = H / zoom / 2
     const high = Math.min(389, vertical - 37)
     const low = Math.max(high, HEIGHT * Y - vertical)
-    const destY = high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
+    const destY = this.overview ? (HEIGHT * Y) / 2 : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
     if (this.first || s.motion) {
       this.cx = dest
       this.cy = destY
@@ -672,9 +916,17 @@ export class Island extends Phaser.Scene {
       const k = this.shakeT / 0.22
       cam.setZoom(zoom).centerOn(this.cx + (Math.random() - 0.5) * 2 * this.shakeAmp * k, this.cy + (Math.random() - 0.5) * 2 * this.shakeAmp * k)
     } else cam.setZoom(zoom).centerOn(this.cx, this.cy)
+    // Buying a parcel of land (1.13.0) repaints the terrain of the estate.
+    const landKey = r === 0 ? ['v.l1', 'v.l2', 'v.l3'].filter((g) => s.open.includes(g)).join() : ''
+    if (this.lastRegion === r && landKey !== this.landKey) {
+      for (let i = 0; i < this.chunkCount; i++) this.textures.remove('field' + r + '_' + this.terrainGen + '_' + i)
+      this.chunkCount = 0
+      this.terrainGen++
+    }
+    this.landKey = landKey
     if (this.lastRegion !== r) {
       if (this.lastRegion >= 0) {
-        for (let i = 0; i < this.chunkCount; i++) this.textures.remove('field' + this.lastRegion + '_' + i)
+        for (let i = 0; i < this.chunkCount; i++) this.textures.remove('field' + this.lastRegion + '_' + this.terrainGen + '_' + i)
       }
       this.lastRegion = r
       this.chunkCount = 0
@@ -687,7 +939,14 @@ export class Island extends Phaser.Scene {
     const fullW = worldW + 600,
       fullH = HEIGHT * Y + 600
     if (!this.chunkCount) {
-      const big = terrain(r)
+      const big = terrain(r, s.open)
+      // The map picture: the land only (the terrain canvas has a 300 px margin of water all round).
+      const thumb = document.createElement('canvas')
+      thumb.width = 720
+      thumb.height = Math.round((720 * HEIGHT * Y) / worldW)
+      thumb.getContext('2d')!.drawImage(big, 300, 300, worldW, HEIGHT * Y, 0, 0, thumb.width, thumb.height)
+      this.mapThumb = thumb
+      this.mapVersion++
       this.chunkCount = Math.ceil(fullW / CHUNK)
       for (let i = 0; i < this.chunkCount; i++) {
         const cw = Math.min(CHUNK, fullW - i * CHUNK)
@@ -695,13 +954,13 @@ export class Island extends Phaser.Scene {
         piece.width = cw
         piece.height = fullH
         piece.getContext('2d')!.drawImage(big, i * CHUNK, 0, cw, fullH, 0, 0, cw, fullH)
-        this.textures.addCanvas('field' + r + '_' + i, piece)
+        this.textures.addCanvas('field' + r + '_' + this.terrainGen + '_' + i, piece)
       }
     }
     for (let i = 0; i < this.chunkCount; i++) {
       const cw = Math.min(CHUNK, fullW - i * CHUNK),
         x0 = -300 + i * CHUNK + cw / 2
-      if (Math.abs(x0 - this.cx) < half + cw / 2 + 10) this.image('field' + r + '_' + i, x0, -300 + fullH / 2, cw, fullH, -5)
+      if (Math.abs(x0 - this.cx) < half + cw / 2 + 10) this.image('field' + r + '_' + this.terrainGen + '_' + i, x0, -300 + fullH / 2, cw, fullH, -5)
     }
     // Newly appeared stations bounce.
     const vis = m.visible(r)
@@ -765,57 +1024,96 @@ export class Island extends Phaser.Scene {
         if (p && distance(h, front(p)) < 0.3 && !s.motion) this.icon('spark', x + 20, y - 90 - ((this.seconds * 40) % 20), 0.5, y + 2)
       }
     }
+    // Animals (1.12.0): small actors that bob while walking, hop and call when they greet the player.
+    for (const a of m.animals(r)) {
+      const ax = a.x * X
+      if (Math.abs(ax - this.cx) > range) continue
+      const walking = a.wait <= 0 && !s.motion
+      const bob = walking ? Math.abs(Math.sin(this.seconds * 9 + a.x * 3)) * 4 : 0
+      const hop = a.hop > 0 && !s.motion ? Math.sin((a.hop / 0.5) * Math.PI) * 14 : 0
+      const ay = a.y * Y,
+        z = a.kind === 'duck' ? 0.62 : a.kind === 'cow' ? 1.0 : 0.82
+      this.icon(a.kind, ax, ay - 24 * z - bob - hop, z, ay).setFlipX(a.face < 0)
+      if (a.mood > 0.5 && !s.motion) this.text(t('a.say.' + a.kind), ax, ay - 74 * z - hop, false, -1, ay + 1)
+    }
     const x = u.x * X,
       y = u.y * Y
     const moving = Math.abs(m.vel.x) + Math.abs(m.vel.y) > 1.5
     if (m.cuts) this.squash = Math.min(0.22, this.squash + 0.08)
     this.squash = Math.max(0, this.squash - dt * 1.1)
-    const body = this.actor(0, x, y, !!(m.axis.x || m.axis.y), 1.12).setFlipX(m.axis.x < 0)
-    if (this.squash > 0 && !s.motion) body.setDisplaySize(104 * 1.12 * (1 + this.squash), 120 * 1.12 * (1 - this.squash * 0.8))
+    // Riding (1.13.0): the bicycle or pony under the player, who sits a little higher.
+    const riding = s.ride && s.mount > 0,
+      lift = riding ? (s.mount === 2 ? 26 : 18) : 0
+    if (riding) {
+      const frame = moving && !s.motion ? Math.floor(this.seconds * 8) % 2 : 0
+      const key = (s.mount === 2 ? 'pony' : 'bike') + frame
+      this.icon(key, x, y - (s.mount === 2 ? 58 : 30), s.mount === 2 ? 1.5 : 1.25, y + 1).setFlipX(m.axis.x < 0)
+    }
+    const body = this.actor(0, x, y, !riding && !!(m.axis.x || m.axis.y), 1.12, false, 0, lift).setFlipX(m.axis.x < 0)
+    if (this.squash > 0 && !s.motion && !riding) body.setDisplaySize(104 * 1.12 * (1 + this.squash), 120 * 1.12 * (1 - this.squash * 0.8))
     const side = m.axis.x < 0 ? 1 : -1
-    this.stack(s.bag, x, y, side, 1)
-    // The harvest tool: sickles and the scythe swing in the hand while cutting; the mower and the cart
-    // roll ahead of the character with turning wheels. A ring on the ground shows the tool's reach.
+    this.stack(s.bag, x, y - lift, side, 1)
+    // The harvest tool (1.10.0): shown only while the character is in a field by default (Settings →
+    // 显示收割工具). Sickles and the scythe swing in the hand while cutting; the mower is pushed low in
+    // front and the cart trails behind, both drawn small and behind the character, and faded when they
+    // would cover a station or pile. Outside fields a held tool rides small on the back; pushed tools
+    // are put away. None of it touches movement, collisions or taps. A ring shows the tool's reach.
     if (m.cuts) this.cutAt = this.seconds
     const cutting = m.cuts > 0 || this.seconds - this.cutAt < 0.35
     const tool = s.up[2] || 0,
-      z = 0.85 + tool * 0.08,
-      flip = m.axis.x < 0
-    if (pushed(tool)) {
-      const tx = x - side * 46 * z,
-        ty = y - 8 + (moving && !s.motion ? Math.sin(this.seconds * 16) * 1.5 : 0)
-      this.icon('tool' + tool, tx, ty, z, y + 2).setFlipX(flip)
-      if (!s.motion) this.roll += (Math.abs(m.vel.x) + Math.abs(m.vel.y)) * dt * 2.2
-      const w = toolWheels[tool]
-      for (const dir of [-1, 1]) this.icon('wheel', tx + dir * w.x * z, ty + w.y * z, z * 0.36, y + 3).setRotation(this.roll * (flip ? -1 : 1))
-    } else {
-      this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
-      this.icon('tool' + tool, x - side * 26, y - 24 + Math.sin(this.swing) * 3, z, y + 2)
-        .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
-        .setFlipX(flip)
+      flip = m.axis.x < 0,
+      inField = vis.some((p) => p.sweep && near(u, p)),
+      showTool = !riding && (s.toolShow === 0 || (s.toolShow === 1 && inField)),
+      z = (0.62 + tool * 0.05) * (showTool ? 1 : 0.55)
+    // Fade a tool that would sit over a station's piles or tags, so nothing is hidden behind it.
+    const covers = (tx: number, ty: number) => vis.some((p) => !p.sweep && p.kind !== 'plot' && Math.abs(p.x * X - tx) < 80 && ty > p.y * Y - 150 && ty < p.y * Y + 10)
+    if (s.toolShow !== 2 && !riding) {
+      if (pushed(tool)) {
+        if (showTool) {
+          // Mower: pushed low in front. Cart: trailing behind on the stack side. Both behind the character.
+          const ahead = tool === 3
+          const tx = ahead ? x - side * 30 * z : x + side * 34 * z,
+            ty = y - 2 + (moving && !s.motion ? Math.sin(this.seconds * 16) * 1.2 : 0)
+          const a = covers(tx, ty) ? 0.5 : 1
+          this.icon('tool' + tool, tx, ty - 10 * z, z, y - 1).setFlipX(ahead ? flip : !flip).setAlpha(a)
+          if (!s.motion) this.roll += (Math.abs(m.vel.x) + Math.abs(m.vel.y)) * dt * 2.6
+          const w = toolWheels[tool]
+          for (const dir of [-1, 1]) this.icon('wheel', tx + dir * w.x * z, ty - 10 * z + w.y * z, z * 0.36, y - 0.5).setRotation(this.roll * (flip ? -1 : 1)).setAlpha(a)
+        }
+      } else if (showTool) {
+        this.swing = cutting && !s.motion ? this.swing + dt * 18 : this.swing * 0.8
+        this.icon('tool' + tool, x - side * 24, y - 26 + Math.sin(this.swing) * 3, z, y + 2)
+          .setRotation(cutting ? Math.sin(this.swing) * 0.9 - 0.3 : -0.2)
+          .setFlipX(flip)
+      } else if (s.toolShow === 1) {
+        // Carried on the back, small, under the stack.
+        this.icon('tool' + tool, x + side * 12, y - 44, z, y + 0.5).setRotation(side * 0.7).setFlipX(!flip).setAlpha(0.9)
+      }
     }
-    if (cutting && s.fx && !s.motion) {
+    if (cutting && s.fx && !s.motion && showTool) {
       const rad = cutRadius(tool)
       // Depth: above the field's bed (drawn at its y − 150) but below the plants and the character.
-      this.image('cutring' + tool, x, y + 2, rad * X * 2.1, rad * Y * 2.1, y - 60).setAlpha(0.3 + 0.08 * Math.sin(this.seconds * 9))
+      this.image('cutring' + tool, x, y + 2, rad * X * 2.1, rad * Y * 2.1, y - 60).setAlpha(0.22 + 0.06 * Math.sin(this.seconds * 9))
       // Higher tiers add a little magic: sparks off the blade, and the cart leaves a petal trail.
       if (tool >= 3 && this.seconds - this.sparkAt > 0.12) {
         this.sparkAt = this.seconds
-        this.fx.push({ kind: 'sparkle', pos: { x: u.x - side * 0.7 * z, y: u.y - 0.2 }, g: tool, start: this.seconds, r })
+        this.fx.push({ kind: 'sparkle', pos: { x: u.x - side * 0.5, y: u.y - 0.2 }, g: tool, start: this.seconds, r })
       }
     }
-    if (tool >= 4 && moving && s.fx && !s.motion && this.seconds - this.trailAt > 0.14) {
+    if (tool >= 4 && moving && inField && showTool && s.fx && !s.motion && this.seconds - this.trailAt > 0.14) {
       this.trailAt = this.seconds
-      this.fx.push({ kind: 'trail', pos: { x: u.x + side * 0.4, y: u.y + 0.15 }, g: tool, start: this.seconds, r })
+      this.fx.push({ kind: 'trail', pos: { x: u.x + side * 0.6, y: u.y + 0.15 }, g: tool, start: this.seconds, r })
     }
     if (moving && s.fx && !s.motion && this.seconds - this.dustAt > 0.1) {
       this.dustAt = this.seconds
       this.fx.push({ kind: 'dust', pos: { x: u.x + (Math.random() - 0.5) * 0.3, y: u.y + 0.1 }, g: -1, start: this.seconds, r })
     }
+    this.discoveries(r, range)
     if (!this.voyage) {
       this.ambient(r, half)
       this.boat(r)
     }
+    this.sky(r, half)
     for (const d of s.drops) if (d.r === r && Math.abs(d.x * X - this.cx) < range) this.icon('coin', d.x * X, d.y * Y - 9 - Math.abs(Math.sin(d.age * 4)) * 8, 1.3, 820)
     this.fx = this.fx.filter((a) => this.seconds - a.start < 1.3)
     if (this.fx.length > 400) this.fx.splice(0, this.fx.length - 400)
@@ -827,6 +1125,33 @@ export class Island extends Phaser.Scene {
         rr = age / 0.72,
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
+      if (a.kind === 'find') {
+        const k = findKinds[Math.floor(a.g / 10)],
+          key = k === 'wild' ? 'wild' + (a.g % 10) : k === 'shell' ? 'shell' + (a.g % 10) : k === 'fly' ? 'fly0' : k === 'mush' ? 'mush' : 'apple'
+        if (rr < 1) this.icon(key, X0, Y0 - 30 - rr * 60, 0.6 * (1 - rr * 0.4), 950).setAlpha(1 - rr * 0.8)
+        for (let j = 0; j < 4 * many; j++) this.icon('spark', X0 + Math.cos(j * 1.6) * rr * 40, Y0 - 30 + Math.sin(j * 1.6) * rr * 26, 0.45 * (1 - rr * 0.6), 951).setAlpha(Math.max(0, 1 - rr))
+        continue
+      }
+      if (a.kind === 'chest') {
+        for (let j = 0; j < 10 * many; j++) {
+          const h = j * 0.63
+          this.icon(j % 3 ? 'coin' : 'spark', X0 + Math.cos(h) * rr * 90, Y0 - 40 - Math.sin(h) * rr * 70 - rr * 30, (j % 3 ? 0.9 : 0.6) * (1 - rr * 0.5), 952).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        continue
+      }
+      if (a.kind === 'picnic') {
+        for (let j = 0; j < 6; j++) this.icon('heart', X0 - 40 + j * 16 + Math.sin(rr * 6 + j) * 8, Y0 - 50 - rr * 80 - (j % 3) * 10, 0.55, 950).setAlpha(Math.max(0, 1 - rr))
+        continue
+      }
+      if (a.kind === 'land') continue
+      if (a.kind === 'pet') {
+        for (let j = 0; j < 5; j++) this.icon('heart', X0 - 24 + j * 12 + Math.sin(rr * 6 + j) * 6, Y0 - 40 - rr * 70 - j * 8, 0.5 + 0.2 * (j % 2), 950).setAlpha(Math.max(0, 1 - rr))
+        continue
+      }
+      if (a.kind === 'react') {
+        this.icon('spark', X0 + Math.sin(rr * 8) * 18, Y0 - 56 - rr * 30, 0.5, 950).setAlpha(Math.max(0, 1 - rr))
+        continue
+      }
       if (a.kind === 'shake') {
         // Rare and light: only a very big sweep (20+ plants) nudges the view, by two pixels at most.
         if (lv && age < 0.05 && s.shake) {

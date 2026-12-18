@@ -134,6 +134,160 @@ function duck(x: number, y: number, z = 1) {
     e(-5, 3, 9, 5, '#ffdda0')
   })
 }
+// Estate animals (1.12.0): side views facing right; the renderer flips them to face the other way.
+function cow(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 10, 24, 6, '#39694033')
+    for (const a of [-12, -5, 5, 12]) b(a - 3, 4, 6, 12, 2, '#f5efe6', ink, 1.4)
+    e(0, -4, 24, 14, '#fbf6ee', ink, 1.8)
+    e(-8, -6, 8, 6, '#3d3a3a')
+    e(7, 0, 6, 5, '#3d3a3a')
+    e(-3, 7, 9, 5, '#f4b9c5')
+    line(ink, 2, -22, -6, -28, 4)
+    e(19, -12, 10, 9, '#fbf6ee', ink, 1.8)
+    e(23, -8, 6, 4, '#f4b9c5')
+    e(21, -15, 1.8, 2, ink)
+    e(14, -20, 4, 3, '#fbf6ee', ink, 1.2)
+    e(24, -21, 4, 3, '#fbf6ee', ink, 1.2)
+    line('#d9c9a0', 2.5, 13, -22, 11, -27)
+    line('#d9c9a0', 2.5, 25, -23, 27, -28)
+  })
+}
+function sheep(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 9, 20, 5, '#39694033')
+    for (const a of [-9, -3, 4, 10]) b(a - 2, 3, 5, 10, 2, '#3f3a3a', ink, 1)
+    e(0, -4, 21, 13, '#fffaf0', ink, 1.8)
+    for (const [a, d] of [
+      [-10, -12],
+      [0, -14],
+      [10, -12],
+      [-13, -4],
+      [13, -5],
+    ])
+      e(a, d, 7, 6, '#fffaf0', ink, 1.4)
+    e(15, -8, 8, 7, '#4a403f', ink, 1.6)
+    e(17, -10, 1.6, 1.8, white)
+    e(10, -14, 4, 2.5, '#4a403f', ink, 1)
+  })
+}
+// The barn, apple trees and a pond rim for the estate's terrain.
+function barn(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 2, 96, 16, '#56763844')
+    b(-70, -70, 140, 72, 3, '#c9533a', '#8a3a2a', 3)
+    for (const a of [-50, -20, 10, 40]) line('#a33f2d', 2, a, -68, a, 0)
+    poly('#8a3a2a', '#5a2a1a', 3, -78, -70, 0, -118, 78, -70)
+    poly('#b85a3a', '', 0, -66, -72, 0, -108, 66, -72)
+    b(-20, -50, 40, 52, [12, 12, 0, 0], '#6b3f2a', ink, 2.5)
+    line('#d7a46a', 2.5, -18, -48, 18, -2)
+    line('#d7a46a', 2.5, -18, -2, 18, -48)
+    b(-6, -92, 12, 10, 2, '#fff1c0', ink, 2)
+    b(-62, -58, 18, 18, 3, '#fff1c0', ink, 2)
+    b(44, -58, 18, 18, 3, '#fff1c0', ink, 2)
+  })
+}
+function appleTree(x: number, y: number, z = 1) {
+  tree(x, y, z, ['#3b7d47', '#5ea64c', '#86c457', '#aedb6a'])
+  at(x, y, z, () => {
+    for (const [a, d] of [
+      [-18, -48],
+      [8, -60],
+      [22, -40],
+      [-4, -36],
+      [14, -24],
+    ])
+      e(a, d, 5, 5, '#e8463a', '#9c2a22', 1.2)
+  })
+}
+// Discoveries and travel (1.13.0).
+function wildflower(sub: number) {
+  // 铃兰 lily of the valley, 蓝铃花 bluebells, 野百合 wild lily, 四叶草 four-leaf clover.
+  line('#4f9a4a', 2.5, 0, 14, 0, -6)
+  leaf(-6, 8, -0.6, 0.9, '#5fae5a')
+  leaf(6, 6, 0.6, 0.9, '#5fae5a')
+  if (sub === 0) for (const [a, d] of [[-5, -6], [0, -10], [5, -5]]) e(a, d, 4, 4.5, white, '#9aa98a', 1.2)
+  else if (sub === 1) for (const [a, d] of [[-6, -5], [0, -11], [6, -4]]) poly('#6f8fe0', '#3f5fb0', 1.4, a - 4, d - 3, a + 4, d - 3, a + 2, d + 5, a - 2, d + 5)
+  else if (sub === 2) {
+    poly('#ffb070', '#c4682a', 1.6, 0, -18, 7, -6, 0, -2, -7, -6)
+    poly('#ffc890', '#c4682a', 1.4, -9, -12, 0, -6, -4, -2)
+    poly('#ffc890', '#c4682a', 1.4, 9, -12, 0, -6, 4, -2)
+    e(0, -8, 2, 2, '#8a3a1a')
+  } else for (const [a, d] of [[-5, -8], [5, -8], [-5, 0], [5, 0]]) e(a, d - 2, 5.5, 5.5, '#4fb85a', '#2f7a3a', 1.4)
+}
+function mushroom() {
+  b(-4, -4, 8, 14, 3, '#fff6e6', ink, 1.6)
+  c.beginPath()
+  c.ellipse(0, -4, 13, 10, 0, Math.PI, 0)
+  c.closePath()
+  paint('#e2574a', ink, 1.8)
+  for (const [a, d] of [[-6, -8], [3, -10], [7, -6]]) e(a, d, 2.2, 1.8, white)
+}
+function butterfly(open: boolean) {
+  const w = open ? 1 : 0.45
+  for (const side of [-1, 1]) {
+    e(side * 7 * w, -4, 7 * w + 1, 6, '#ffb84a', '#b8701f', 1.2)
+    e(side * 6 * w, 5, 5 * w + 1, 4.5, '#ff9fb0', '#b8506a', 1.2)
+  }
+  b(-1.5, -8, 3, 16, 1.5, '#4a3a2a')
+  line('#4a3a2a', 1.2, -1, -8, -4, -13)
+  line('#4a3a2a', 1.2, 1, -8, 4, -13)
+}
+function apple() {
+  e(0, 2, 10, 9.5, '#e8463a', '#9c2a22', 1.8)
+  e(-4, -1, 3, 2.5, '#ffffff77')
+  line('#6a4a2a', 2, 0, -6, 2, -11)
+  leaf(5, -9, 0.4, 0.6, '#5fae5a')
+}
+function chest(open: boolean) {
+  e(0, 14, 26, 6, '#39694033')
+  b(-22, -6, 44, 22, 4, '#b8763a', ink, 2)
+  b(-22, -6, 44, 5, 1, '#d79a52')
+  for (const a of [-14, 12]) b(a, -6, 4, 22, 1, '#e0b84a', '#9a7a2a', 1)
+  if (open) {
+    poly('#a8662a', ink, 2, -22, -6, 22, -6, 26, -24, -18, -24)
+    for (let j = 0; j < 4; j++) coin(-10 + j * 7, -10 - (j % 2) * 4, 0.45)
+  } else {
+    c.beginPath()
+    c.ellipse(0, -6, 22, 10, 0, Math.PI, 0)
+    c.closePath()
+    paint('#c8843f', ink, 2)
+    b(-3, -6, 6, 8, 1, '#e0b84a', ink, 1.2)
+  }
+}
+function blanket() {
+  poly('#f6e9d0', ink, 2, -46, -10, 40, -14, 48, 16, -38, 20)
+  for (let j = -3; j <= 3; j++) line('#e35a4a88', 4, -42 + j * 2 + 14 * (j + 3) / 1.6 - 18, -10, -36 + 14 * (j + 3) / 1.6 - 18, 18)
+  for (const d of [-4, 8]) line('#e35a4a88', 4, -44, d, 46, d - 2)
+  b(14, -16, 24, 16, 4, '#c8964a', ink, 1.8)
+  line(ink, 2, 16, -16, 26, -26, 36, -16)
+  e(-14, 2, 5, 5, '#e8463a', '#9c2a22', 1.2)
+}
+function bike(frame: number) {
+  for (const a of [-22, 22]) {
+    e(a, 0, 15, 15, '', ink, 3)
+    e(a, 0, 13, 13, '', '#8a8d88', 1.5)
+    for (let j = 0; j < 4; j++) line('#b8bcb6', 1, a, 0, a + Math.cos(j * 0.8 + frame * 0.4) * 12, Math.sin(j * 0.8 + frame * 0.4) * 12)
+  }
+  line('#e35a4a', 4, -22, 0, -4, -18, 14, -18, 22, 0)
+  line('#e35a4a', 4, -4, -18, 0, 0, -22, 0)
+  line('#e35a4a', 4, 14, -18, 16, -26)
+  line(ink, 3, 10, -27, 22, -27)
+  b(-12, -24, 14, 5, 2, '#4a3a2a')
+  b(14, -14, 14, 10, 3, '#c8964a', ink, 1.2)
+}
+function pony(frame: number) {
+  const k = frame ? 4 : -4
+  for (const [a, d] of [[-16, k], [-8, -k], [12, k], [20, -k]]) b(a + d * 0.3, -6, 6, 22, 2, '#a8723a', ink, 1.4)
+  e(0, -14, 28, 15, '#c8884a', ink, 2)
+  e(-24, -16, 6, 10, '#7a4a2a', ink, 1.4)
+  poly('#c8884a', ink, 2, 18, -22, 30, -44, 40, -40, 32, -16)
+  e(36, -40, 9, 7, '#c8884a', ink, 1.8)
+  e(41, -38, 3, 2.5, '#7a4a2a')
+  e(34, -44, 1.6, 1.8, ink)
+  for (let j = 0; j < 4; j++) e(24 + j * 3, -36 + j * 5, 3.5, 3, '#7a4a2a')
+  b(-12, -30, 22, 8, 3, '#e35a4a', ink, 1.6)
+}
 function bun(x: number, y: number, burger = false) {
   if (burger) {
     b(x - 15, y + 3, 30, 9, 5, honey, ink, 2)
@@ -410,6 +564,63 @@ function item(i: number) {
       b(-8, -6, 16, 13, 4, '#f6dfa8')
       e(0, 0, 7, 5, '#c43a5a')
       e(-2, -2, 2, 1.4, '#ffdede')
+      break
+    case 38:
+      // Milk: a glass bottle with a foil cap.
+      b(-8, -6, 16, 20, 4, '#fffaf0', ink, 1.8)
+      b(-5, -14, 10, 9, 2, '#fffaf0', ink, 1.8)
+      b(-5, -16, 10, 4, 1, '#dfe7ea', ink, 1.2)
+      e(-3, 2, 2, 5, '#ffffffaa')
+      break
+    case 39:
+      // Cheese: a wedge with holes.
+      poly('#f7d96a', ink, 1.8, -12, 8, 12, 8, 12, -2, -12, -10)
+      poly('#f1be4a', '', 0, -12, 8, 12, 8, 12, 4, -12, 0)
+      for (const [a, d] of [
+        [-4, 1],
+        [5, -1],
+        [1, 5],
+      ])
+        e(a, d, 2.2, 1.8, '#e0a83a')
+      break
+    case 40:
+      // Ice cream: two scoops on a waffle cone.
+      poly('#e8b56a', ink, 1.8, -8, 0, 8, 0, 0, 14)
+      line('#b8862a', 1, -4, 4, 4, 4)
+      e(0, -4, 8, 7, '#fff1d6', ink, 1.6)
+      e(-1, -11, 7, 6, '#ffb3c6', ink, 1.6)
+      e(3, -14, 2, 2, '#e8463a')
+      break
+    case 41:
+      // Milk tea: a tall cup with pearls and a straw.
+      b(-8, -8, 16, 20, [3, 3, 6, 6], '#f1d2a8', ink, 1.8)
+      b(-8, 0, 16, 12, [0, 0, 6, 6], '#c58a4c')
+      for (const a of [-4, 0, 4]) e(a, 8, 1.8, 1.8, '#3a2a22')
+      line(ink, 2, 2, -8, 6, -16)
+      b(-10, -11, 20, 4, 2, '#dfe7ea', ink, 1.2)
+      break
+    case 42:
+      // Raw wool: a fluffy fleece.
+      for (const [a, d] of [
+        [-7, 2],
+        [0, -4],
+        [7, 2],
+        [-3, 5],
+        [4, 5],
+      ])
+        e(a, d, 7, 6, '#fffaf0', ink, 1.4)
+      break
+    case 43:
+      // Yarn: a wound ball with a loose end.
+      e(0, 0, 11, 11, '#8fb2e0', ink, 1.8)
+      for (let j = 0; j < 4; j++) line('#5f87c0', 1.5, -9 + j * 2, -6 + j * 3, 9 - j * 2, 6 - j * 2)
+      line('#5f87c0', 1.8, 8, 8, 14, 12)
+      break
+    case 44:
+      // Scarf: a striped band with fringes.
+      b(-12, -5, 24, 10, 4, '#d94e5a', ink, 1.8)
+      for (const a of [-7, -1, 5]) b(a, -5, 3, 10, 0, '#f6e9b0')
+      for (const a of [-12, 12]) for (const d of [-3, 0, 3]) line(ink, 1.2, a, d, a + (a < 0 ? -4 : 4), d + 1)
       break
   }
 }
@@ -863,7 +1074,7 @@ export const palettes: Palette[] = [
   },
 ]
 // One canvas for the whole region. The renderer slices it into chunks.
-export function terrain(r: number) {
+export function terrain(r: number, open: string[] = []) {
   const reg = regions[r],
     pal = palettes[r],
     W = reg.w * X,
@@ -890,6 +1101,9 @@ export function terrain(r: number) {
     }
     const left = 58,
       right = W - 58
+    // The scene-wide patterns (terraces, field stripes, sand, cobbles) cover the working core only; the
+    // open land east of it is painted by wilds() (1.14.0).
+    const coreRight = r === 0 ? right : Math.min(right, reg.core * X)
     b(left, 66, right - left, 607, 108, pal.edge, pal.edge, 4)
     b(left + 2, 68, right - left - 4, 599, 104, '#a9744a')
     b(left + 2, 65, right - left - 4, 590, 104, pal.soil)
@@ -898,36 +1112,36 @@ export function terrain(r: number) {
     b(left + 12, 58, right - left - 24, 563, 100, pal.grass[2])
     if (r === 7)
       for (let k = 0; k < 6; k++) {
-        b(left + 30 + k * 8, 100 + k * 82, right - left - 60 - k * 16, 44, 18, k % 2 ? '#86b872' : '#6fa86a')
-        line('#9a8a6a', 3, left + 30 + k * 8, 144 + k * 82, right - 30 - k * 8, 144 + k * 82)
-        for (let x = left + 60; x < right - 60; x += 46) e(x + (k % 2) * 23, 122 + k * 82, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
+        b(left + 30 + k * 8, 100 + k * 82, coreRight - left - 60 - k * 16, 44, 18, k % 2 ? '#86b872' : '#6fa86a')
+        line('#9a8a6a', 3, left + 30 + k * 8, 144 + k * 82, coreRight - 30 - k * 8, 144 + k * 82)
+        for (let x = left + 60; x < coreRight - 60; x += 46) e(x + (k % 2) * 23, 122 + k * 82, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
       }
     if (r === 6)
       for (let y = 96; y < 560; y += 30) {
-        line(y % 60 ? '#c9a63a66' : '#f4de8a66', 8, left + 24, y, right - 24, y)
-        for (let x = left + 40 + (y % 60 ? 15 : 0); x < right - 40; x += 30) line('#b8891f', 1.5, x, y - 9, x, y + 4)
+        line(y % 60 ? '#c9a63a66' : '#f4de8a66', 8, left + 24, y, coreRight - 24, y)
+        for (let x = left + 40 + (y % 60 ? 15 : 0); x < coreRight - 40; x += 30) line('#b8891f', 1.5, x, y - 9, x, y + 4)
       }
     if (r === 5) {
-      b(left + 12, 58, right - left - 24, 563, 100, '#f0e2bd')
+      b(left + 12, 58, coreRight - left - 24, 563, 100, '#f0e2bd')
       for (let i = 0; i < W * 1.2; i++) {
-        const x = left + 20 + random() * (right - left - 40),
+        const x = left + 20 + random() * (coreRight - left - 40),
           y = 70 + random() * 540
         e(x, y, 4 + random() * 5, 2.5 + random() * 2, i % 3 ? '#e2cfa0' : '#fff4d8', '#cbb688', 0.6)
       }
-      for (let x = left + 40; x < right - 60; x += 420) {
+      for (let x = left + 40; x < coreRight - 60; x += 420) {
         for (let j = 0; j < 6; j++) b(x + j * 14, 120, 13, 46, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
         e(x + 42, 146, 8, 5, '#ffffff66')
       }
     }
     if (r === 1)
       for (let k = 0; k < 4; k++) {
-        b(left + 40 + k * 10, 120 + k * 120, right - left - 80 - k * 20, 50, 20, k % 2 ? '#bfd27a' : '#a9c364')
-        line('#8da05a', 2, left + 40 + k * 10, 170 + k * 120, right - 40 - k * 10, 170 + k * 120)
+        b(left + 40 + k * 10, 120 + k * 120, coreRight - left - 80 - k * 20, 50, 20, k % 2 ? '#bfd27a' : '#a9c364')
+        line('#8da05a', 2, left + 40 + k * 10, 170 + k * 120, coreRight - 40 - k * 10, 170 + k * 120)
       }
     if (r === 3) {
-      b(left + 12, 58, right - left - 24, 563, 100, '#d6c6a6')
+      b(left + 12, 58, coreRight - left - 24, 563, 100, '#d6c6a6')
       for (let i = 0; i < W * 1.4; i++) {
-        const x = left + 20 + random() * (right - left - 40),
+        const x = left + 20 + random() * (coreRight - left - 40),
           y = 70 + random() * 540
         e(x, y, 6 + random() * 5, 3.5 + random() * 2.5, i % 3 ? '#c9b48e' : '#e5d6b8', '#b9a384', 0.8)
       }
@@ -943,18 +1157,33 @@ export function terrain(r: number) {
         if (i % 20 === 0 && r === 4) e(x + 6, y - 2, 2.5, 2.5, '#ffe9a0')
       }
     }
-    // Packed sand paths edged in small cobbles.
-    const route = (x: number, y: number, w: number, h: number) => {
-      b(x - 4, y - 4, w + 8, h + 8, Math.min(w, h) * 0.45, pal.sand[0])
-      b(x, y, w, h, Math.min(w, h) * 0.45, pal.sand[1])
-      b(x + 3, y + 3, w - 6, h - 6, Math.min(w, h) * 0.43, pal.sand[2])
+    // Packed sand paths (1.14.0: winding instead of straight lanes). They still pass under every
+    // station row, so nothing in the working core moves; the open land east of the core gets its own
+    // paths in estate() and wilds().
+    const far = Math.min(right - 60, reg.core * X - 58)
+    const lane = (pts: number[][], half: number, upright = false) => {
+      const way = smooth(pts)
+      for (const [w, col] of [
+        [half + 4, pal.sand[0]],
+        [half, pal.sand[1]],
+        [half - 4, pal.sand[2]],
+      ] as [number, string][])
+        for (const [x, y] of way) e(x, y, upright ? w : w * 1.2, upright ? w * 1.15 : w, col)
     }
-    const far = right - 60
-    route(154, 401, far - 170, 112)
-    route(181, 191, far - 215, 85)
-    for (let a = 313; a < far - 100; a += 480) route(a, 200, 98, 293)
-    route(far - 170, 200, 98, 293)
-    route(120, 520, far - 120, 60)
+    const wave = (x0: number, x1: number, y: number, amp: number) => {
+      const pts: number[][] = []
+      for (let x = x0; x < x1; x += 190) pts.push([x, y + Math.sin(x / 210 + r * 1.7) * amp])
+      pts.push([x1, y])
+      return pts
+    }
+    lane(wave(216, far - 70, 457, 9), 52)
+    lane(wave(228, far - 80, 233, 7), 38)
+    for (let a = 313; a < far - 100; a += 480) {
+      const cx = a + 49
+      lane([[cx, 240], [cx + 9, 320], [cx - 7, 400], [cx, 452]], 44, true)
+    }
+    lane([[far - 121, 240], [far - 112, 330], [far - 128, 410], [far - 121, 452]], 44, true)
+    lane(wave(150, far - 30, 550, 5), 26)
     for (let i = 0; i < W / 4; i++) {
       const x = 154 + random() * (far - 190),
         y = 418 + random() * 77
@@ -1058,13 +1287,467 @@ export function terrain(r: number) {
         lantern(x, 505, 0.7, '#ffb347')
       }
     }
-    // The dock at the far right, the river bank beyond and a hint of what is next.
-    if (r < 4) {
-      fence(far - 36, 340, 2)
-      fence(far - 36, 525, 2)
+    // Clouds over the water beyond the east end, and the open land of every other scene (1.14.0).
+    if (r !== 0) {
       for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
+      wilds(r, random, far, right, pal)
     }
+    if (r === 0) estate(random, right, pal, open)
   })
+}
+// A smooth curve through control points (Catmull-Rom), sampled densely for stamping paths and streams.
+function smooth(pts: number[][]) {
+  const out: number[][] = []
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)],
+      p1 = pts[i],
+      p2 = pts[i + 1],
+      p3 = pts[Math.min(pts.length - 1, i + 2)]
+    for (let t = 0; t < 1; t += 0.04) {
+      const t2 = t * t,
+        t3 = t2 * t
+      out.push([
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+      ])
+    }
+  }
+  if (pts.length) out.push(pts[pts.length - 1])
+  return out
+}
+// Landmarks of the open land (1.14.0).
+function pavilion(x: number, y: number, k = 1, roof = '#c9533a', pillar = '#b8763a') {
+  at(x, y, k, () => {
+    e(0, 4, 96, 16, '#56763844')
+    b(-74, -14, 148, 16, 3, '#d8c8a8', ink, 2)
+    for (const a of [-60, -22, 22, 60]) b(a - 5, -92, 10, 80, 2, pillar, ink, 1.6)
+    b(-66, -40, 132, 6, 2, pillar, ink, 1.2)
+    poly(roof, ink, 3, -92, -90, 0, -140, 92, -90)
+    poly(roof, ink, 2.5, -100, -90, 100, -90, 86, -78, -86, -78)
+    line('#ffffff44', 3, -60, -100, 0, -132)
+    e(0, -144, 6, 6, '#e8b84a', ink, 1.5)
+  })
+}
+function windmill(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 4, 66, 13, '#56763844')
+    poly('#f4ead2', ink, 2.5, -36, 0, 36, 0, 22, -124, -22, -124)
+    poly('#c9533a', ink, 2.5, -30, -122, 30, -122, 0, -156)
+    b(-10, -34, 20, 34, [10, 10, 0, 0], '#8a5a3a', ink, 2)
+    b(-8, -84, 16, 18, 3, '#bfe0f0', ink, 1.6)
+    for (let j = 0; j < 4; j++) {
+      const a = j * (Math.PI / 2) + 0.5
+      at(0, -128, 1, () => {
+        line(ink, 4, 0, 0, 96, 0)
+        b(20, -12, 72, 12, 2, '#fff8e8', ink, 1.5)
+        for (let q = 30; q < 90; q += 14) line('#c8b898', 1.2, q, -12, q, 0)
+      }, a)
+    }
+    e(0, -128, 7, 7, ink)
+  })
+}
+function hay(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 6, 40, 9, '#56763844')
+    e(0, -18, 38, 26, '#e8c86a', '#a8822a', 2)
+    for (const rr of [8, 16, 24]) e(-10, -18, rr * 0.6, rr * 0.55, '', '#c8a24a', 1.4)
+    for (let j = 0; j < 8; j++) line('#f6dc8a', 1.5, -30 + j * 8, -40 + (j % 3) * 4, -26 + j * 8, -34 + (j % 3) * 4)
+  })
+}
+function willow(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(4, 3, 40, 10, '#39694040')
+    b(-6, -50, 12, 52, 5, '#8a6a4a', ink, 1.6)
+    e(0, -66, 46, 30, '#7fb860', '#5a8a44', 2)
+    for (let a = -40; a <= 40; a += 8) line(a % 16 ? '#9acb6a' : '#6fa84e', 3, a, -60, a + Math.sin(a) * 4, -18 - Math.abs(a) * 0.3)
+  })
+}
+function bamboo(x: number, y: number, h = 160) {
+  for (const [dx, k] of [
+    [0, 1],
+    [14, 0.86],
+    [-12, 0.92],
+  ]) {
+    const top = y - h * k
+    line('#4f8f3e', 7, x + dx, y, x + dx + 4, top)
+    line('#8cc86a', 2.5, x + dx - 1.5, y, x + dx + 2.5, top)
+    for (let yy = y - 24; yy > top; yy -= 26) line('#3a6a2e', 2, x + dx - 4, yy, x + dx + 5, yy)
+    for (let j = 0; j < 3; j++) leaf(x + dx + (j % 2 ? 10 : -10), top + 14 + j * 22, j % 2 ? 0.7 : -0.7, 1.1, '#5fae4a')
+  }
+}
+function umbrella(x: number, y: number, k = 1, col = '#ff7a6a') {
+  at(x, y, k, () => {
+    e(0, 4, 50, 10, '#a8864a44')
+    line('#8a6a4a', 4, 0, 0, -6, -84)
+    poly(col, ink, 2.5, -70, -70, -6, -110, 58, -78)
+    for (const a of [-40, -10, 22]) line('#ffffffaa', 3, -6, -110, a, -76)
+    poly('#4fa8e0', ink, 2, -44, 0, 28, -6, 40, 14, -32, 20)
+  })
+}
+function sandcastle(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 4, 56, 12, '#a8864a44')
+    b(-44, -30, 88, 32, 3, '#e8c88a', '#b8965a', 2)
+    for (const a of [-44, 26]) {
+      b(a, -60, 18, 32, 2, '#e8c88a', '#b8965a', 2)
+      for (let q = 0; q < 3; q++) b(a + q * 6, -66, 4, 7, 1, '#e8c88a', '#b8965a', 1)
+    }
+    b(-10, -16, 20, 18, [10, 10, 0, 0], '#c8a26a', '#b8965a', 1.5)
+    line(ink, 1.5, 0, -60, 0, -82)
+    poly('#e35a4a', '', 0, 0, -82, 16, -76, 0, -70)
+  })
+}
+function moongate(x: number, y: number) {
+  b(x - 120, y - 130, 240, 136, 6, '#efe4cc', '#a89a7a', 2.5)
+  e(x, y - 50, 62, 70, '#8fbf6a')
+  e(x, y - 50, 62, 70, '', '#a89a7a', 3)
+  b(x - 128, y - 138, 256, 14, 4, '#5a4a6a', ink, 2)
+  for (const a of [-100, 100]) lantern(x + a, y - 96, 0.8, '#ff6b4a')
+}
+// The open land east of each working core (1.14.0): a winding path through it, a landmark the player
+// walks around, flowers, rocks and trees. Pixel coordinates: tile x × 60, tile y × 43.
+function wilds(r: number, random: () => number, far: number, right: number, pal: Palette) {
+  const end = right - 70,
+    E = far + 58
+  const sandy = r === 5
+  const way = (pts: number[][], half = 26) => {
+    for (const [w, col] of [
+      [half + 4, sandy ? '#e8d4a0' : pal.sand[0]],
+      [half, sandy ? '#f4e2b4' : pal.sand[1]],
+      [half - 4, sandy ? '#fff0c8' : pal.sand[2]],
+    ] as [number, string][])
+      for (const [x, y] of smooth(pts)) e(x, y, w * 1.2, w, col)
+  }
+  const flowers = (x0: number, x1: number, y0: number, y1: number, n: number, cols: string[]) => {
+    for (let i = 0; i < n; i++) {
+      const x = x0 + random() * (x1 - x0),
+        y = y0 + random() * (y1 - y0)
+      if (i % 4 === 0) e(x, y, 5 + random() * 3, 2.4, pal.tuft[i % 2])
+      else if (r === 4) e(x, y, 2.5, 2.5, cols[i % cols.length])
+      else petal(x, y, 3 + random() * 3, cols[i % cols.length])
+    }
+  }
+  // A stream (hill) or canal (town) runs north to south; the path crosses it on a bridge.
+  const river = (x: number, stone: boolean) => {
+    const pts = smooth([
+      [x - 10, 60],
+      [x + 14, 200],
+      [x - 6, 380],
+      [x + 10, 560],
+      [x, 690],
+    ])
+    for (const [w, col] of [
+      [34, stone ? '#b8b0a0' : pal.edge],
+      [26, pal.water],
+      [12, '#bdeee6'],
+    ] as [number, string][])
+      for (const [px, py] of pts) e(px, py, w, w * 0.8, col)
+    for (let i = 0; i < 10; i++) {
+      const [px, py] = pts[Math.floor(random() * pts.length)]
+      if (py > 320 && py < 470) continue
+      rock(px + (i % 2 ? 34 : -34), py, 0.45 + random() * 0.3)
+    }
+    // The bridge over the gap in the posts (rows 7.7–10.5, y 330–452).
+    if (stone) {
+      b(x - 70, 340, 140, 110, 14, '#cfc6b4', ink, 2.5)
+      for (let j = 0; j < 5; j++) line('#a89e8c', 1.5, x - 64, 356 + j * 20, x + 64, 356 + j * 20)
+      for (const d of [334, 446]) b(x - 74, d, 148, 10, 4, '#b8ae9a', ink, 1.6)
+    } else {
+      for (let j = 0; j < 8; j++) b(x - 64 + j * 16, 348, 15, 100, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+      for (const d of [338, 446]) b(x - 70, d, 140, 7, 3, '#b8763a', ink, 1.5)
+    }
+  }
+  if (r === 1) {
+    e(E + 700, 400, 560, 200, '#c8dc7a55')
+    way([[far - 60, 457], [E + 260, 420], [E + 540, 400], [E + 760, 430], [E + 1060, 520], [E + 1260, 470], [end, 440]])
+    river(55 * X, false)
+    // A little waterfall where the stream comes down from the rocks at the top.
+    for (let j = 0; j < 4; j++) rock(55 * X - 50 + j * 34, 110 + (j % 2) * 16, 0.9)
+    for (let j = 0; j < 6; j++) line('#ffffffcc', 3, 55 * X - 20 + j * 8, 120, 55 * X - 22 + j * 8, 190)
+    for (let j = 0; j < 30; j++) sprig(E + 640 + random() * 640, 300 + random() * 300, j % 2 ? '#5fb56a' : '#7cc77a', 0.9)
+    for (let j = 0; j < 4; j++) rock(66 * X - 50 + j * 30, 236 - (j % 2) * 24, 1 + (j % 2) * 0.4)
+    tree(64 * X + 60, 520, 0.9, pal.trees)
+    b(64 * X - 36, 540, 72, 12, 4, '#b8763a', ink, 2)
+    for (const a of [-30, 22]) b(64 * X + a, 550, 8, 18, 2, '#8a5a3a', ink, 1.2)
+    flowers(E + 80, end, 250, 640, 220, [white, '#ffd166', '#b8a0ff'])
+  } else if (r === 2) {
+    way([[far - 60, 457], [E + 120, 400], [54 * X, 330], [E + 560, 410], [E + 900, 420], [E + 1200, 410], [end, 430]])
+    // The lake, with a boardwalk from the north shore.
+    e(61.3 * X, 506, 300, 70, pal.edge)
+    e(61.3 * X, 506, 288, 62, pal.water, '#4aa8a0', 3)
+    e(61.3 * X - 60, 494, 150, 26, '#8fdcd0')
+    for (let j = 0; j < 6; j++) b(61.3 * X - 40, 438 + j * 12, 80, 11, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+    for (const [x, y, k] of [
+      [61.3 * X - 200, 520, 1],
+      [61.3 * X + 160, 530, 0.8],
+      [61.3 * X + 60, 486, 0.7],
+    ])
+      lilypad(x, y, k)
+    pavilion(54 * X, 236, 0.85, '#7a8fb0', '#a8b0c0')
+    for (let j = 0; j < 9; j++) pine(E + 1000 + (j % 5) * 100 + random() * 30, 150 + Math.floor(j / 5) * 80 + random() * 20, 0.9 + random() * 0.4)
+    flowers(E + 80, end, 300, 640, 160, [white, '#ffd6e0', '#c6b0ff'])
+  } else if (r === 3) {
+    e(E + 760, 420, 680, 200, '#cfe4a066')
+    way([[far - 60, 457], [E + 160, 430], [61 * X, 400], [E + 600, 420], [E + 900, 480], [E + 1200, 430], [end, 440]], 28)
+    river(61 * X, true)
+    // Round flower beds, willows, lamp posts and the bandstand.
+    for (const [x, y] of [
+      [E + 560, 560],
+      [E + 820, 300],
+      [E + 1240, 580],
+    ]) {
+      e(x, y, 56, 26, '#a8784a', ink, 2)
+      for (let j = 0; j < 14; j++) petal(x - 40 + random() * 80, y - 12 + random() * 20, 5, ['#ff7a8a', '#ffd166', '#ffffff', '#b8a0ff'][j % 4])
+    }
+    for (const x of [E + 380, E + 1040, E + 1420]) willow(x, 600, 0.9)
+    for (const x of [E + 460, E + 980, E + 1340]) {
+      line('#4a4d49', 4, x, 410, x, 340)
+      lantern(x, 334, 0.6, '#ffe27a')
+    }
+    pavilion(71 * X, 236, 0.85, '#5f8a6a', '#e8e0d0')
+    for (let x = E + 200; x < end; x += 260) bunting(x, 150, 4)
+    b(68 * X - 36, 540, 72, 12, 4, '#b8763a', ink, 2)
+    flowers(E + 80, end, 250, 640, 140, [white, '#ffd166', '#ff9fb0'])
+  } else if (r === 4) {
+    way([[far - 60, 457], [44 * X, 300], [E + 500, 420], [E + 900, 410], [E + 1200, 380], [end, 440]])
+    moongate(44 * X, 330)
+    e(51.2 * X, 506, 220, 62, '#2a3a5a')
+    e(51.2 * X, 506, 208, 54, '#1f4a6a', '#2a6a8a', 3)
+    for (let j = 0; j < 9; j++) {
+      const x = 51.2 * X - 170 + random() * 340,
+        y = 480 + random() * 50
+      e(x, y, 16, 10, '#ffb34733')
+      lantern(x, y, 0.45, j % 2 ? '#ff6b4a' : '#ffa33a')
+    }
+    pavilion(58 * X, 236, 0.85, '#8a2a3a', '#c8584a')
+    for (let x = E + 160; x < end; x += 150) {
+      e(x, 300, 46, 32, '#ffb34722')
+      lantern(x, 300, 0.9, x % 300 ? '#ff6b4a' : '#ffa33a')
+    }
+    flowers(E + 80, end, 250, 640, 160, ['#ffe9a0', '#ffb3c6', '#c6e0ff'])
+  } else if (r === 5) {
+    // A sandy beach on the shore side, beach grass above it.
+    b(E - 20, 360, end - E + 40, 300, 60, '#f0dca8')
+    b(E, 380, end - E, 270, 50, '#f8e8c0')
+    for (let i = 0; i < 120; i++) e(E + random() * (end - E), 400 + random() * 240, 3, 1.6, i % 3 ? '#e2cfa0' : '#fff4d8')
+    way([[far - 60, 457], [E + 300, 430], [E + 700, 450], [E + 1100, 430], [end, 440]], 22)
+    for (const [x, y] of [
+      [E + 520, 600],
+      [E + 980, 590],
+      [E + 1300, 610],
+    ]) {
+      e(x, y, 40, 16, '#6fc4d0', '#4a9aaa', 2)
+      for (let j = 0; j < 3; j++) rock(x - 30 + j * 30, y - 10 + (j % 2) * 18, 0.4)
+    }
+    umbrella(55 * X, 560, 0.9)
+    sandcastle(62 * X, 540, 0.9)
+    for (let j = 0; j < 5; j++) rock(68 * X - 60 + j * 30, 236 - (j % 2) * 24, 0.9 + (j % 2) * 0.5)
+    for (let j = 0; j < 60; j++) {
+      const x = E + random() * (end - E),
+        y = 340 + random() * 30
+      line('#9ab86a', 2, x, y, x + 4, y - 18 - random() * 10)
+      line('#b8d07a', 1.6, x + 5, y, x + 11, y - 14 - random() * 8)
+    }
+  } else if (r === 6) {
+    way([[far - 60, 457], [E + 300, 420], [E + 700, 440], [E + 1000, 470], [E + 1300, 440], [end, 440]])
+    windmill(60 * X, 236, 1.1)
+    hay(52 * X, 376, 1)
+    hay(54.2 * X, 380, 0.9)
+    hay(53 * X + 40, 560, 0.7)
+    // Sunflower fields in the top corner and along the shore.
+    for (let j = 0; j < 70; j++) {
+      const x = E + 840 + (j % 14) * 40 + random() * 10,
+        y = j < 42 ? 150 + Math.floor(j / 14) * 46 : 520 + Math.floor((j - 42) / 14) * 46
+      if (x > end) continue
+      line('#4f8f3e', 3, x, y + 30, x, y)
+      petal(x, y, 9, '#ffcf2a', 12)
+      e(x, y, 4, 4, '#6a4a2a')
+    }
+    flowers(E + 80, E + 800, 260, 640, 100, ['#ffd166', white, '#ffae6d'])
+  } else if (r === 7) {
+    e(58 * X, 280, 200, 70, '#9ac86a')
+    e(58 * X, 270, 170, 54, '#b4d87a')
+    way([[far - 60, 457], [E + 220, 420], [58 * X, 330], [E + 700, 420], [E + 1000, 450], [end, 440]])
+    pavilion(58 * X, 236, 0.85, '#4a5a3a', '#8a6a4a')
+    for (let x = E + 900; x < end; x += 70) bamboo(x + random() * 20, 250 + (x % 140 ? 0 : 30), 150 + random() * 40)
+    for (let k = 0; k < 2; k++) for (let x = E + 120; x < E + 760; x += 46) e(x + (k % 2) * 23, 560 + k * 40, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
+    for (let x = E; x < end; x += 220) e(x + 40, 140 + (x % 3) * 30, 120, 22, '#ffffff33')
+    flowers(E + 80, end, 300, 520, 100, [white, '#ffd6e0', '#c8e0a0'])
+  }
+  // Trees and flowers along the shore of the open land.
+  for (let i = 0; i < 26; i++) {
+    const x = E + 60 + random() * (end - E - 60),
+      k = 0.7 + random() * 0.4
+    if (r === 5) {
+      if (i % 4 === 0) rock(x, 640 + random() * 20, 0.6)
+      continue
+    }
+    if (i % 4 === 0) tree(x, 600 + random() * 20, k, i % 8 ? pal.trees : pal.blossom)
+    else if (r !== 4) daisy(x, 560 + random() * 60, 5 + random() * 3, i % 3 ? white : '#ffac65')
+  }
+}
+// The estate (1.12.0), east of the village, painted for the parcels that are bought (1.13.0): a flowing
+// flower meadow and the dock from the start; the barn, pond and pasture; the sheep pen; the orchard
+// with its picnic blanket. A parcel not yet bought is overgrown behind a rail fence. Pixel coordinates:
+// tile x × 60, tile y × 43.
+function estate(random: () => number, right: number, pal: Palette, open: string[]) {
+  const far = right - 60
+  const l1 = open.includes('v.l1'),
+    l2 = open.includes('v.l2'),
+    l3 = open.includes('v.l3')
+  const fences = [2334, 3216, 3936]
+  const reach = !l1 ? fences[0] : !l2 ? fences[1] : !l3 ? fences[2] : far - 80
+  // Meadow: soft overlapping blobs of lighter grass under the patches (tiles 28–36, rows 9.9–14.6).
+  const meadow = (cx: number, cy: number, k: number) => {
+    for (const [x, y, rx, ry] of [
+      [0, 0, 250, 84],
+      [-120, 30, 150, 56],
+      [110, -30, 160, 58],
+      [-10, 55, 200, 46],
+      [170, 30, 110, 52],
+    ])
+      e(cx + x * k, cy + y * k, rx * k, ry * k, pal.grass[2])
+    for (let i = 0; i < 140 * k; i++) {
+      const a = random() * Math.PI * 2,
+        d = 0.75 + random() * 0.45
+      const x = cx + Math.cos(a) * 270 * k * d,
+        y = cy + Math.sin(a) * 92 * k * d
+      if (i % 3) e(x, y, 4 + random() * 3, 2 + random() * 1.5, i % 2 ? pal.tuft[0] : pal.tuft[1])
+      else petal(x, y, 3 + random() * 3, i % 9 === 0 ? '#ff9fb0' : i % 4 ? white : '#ffae6d')
+    }
+  }
+  meadow(1905, 505, 1)
+  // Overgrown land behind a fence: long grass, brambles and stones.
+  const wild = (x0: number, x1: number) => {
+    e((x0 + x1) / 2, 420, (x1 - x0) / 2, 210, '#7fa84a66')
+    for (let i = 0; i < (x1 - x0) / 5; i++) {
+      const x = x0 + 30 + random() * (x1 - x0 - 60),
+        y = 240 + random() * 380
+      if (i % 9 === 0) {
+        e(x, y, 22 + random() * 14, 14 + random() * 8, '#5f8f3e', '#3f6a2e', 1.6)
+        for (let j = 0; j < 3; j++) e(x - 10 + j * 10, y - 6, 3, 3, '#b0405a')
+      } else if (i % 23 === 0) rock(x, y, 0.5 + random() * 0.5)
+      else for (let j = -1; j <= 1; j++) line(j ? '#6f9a3e' : '#8ab84e', 2.2, x + j * 4, y + 6, x + j * 6 + random() * 4, y - 14 - random() * 10)
+    }
+  }
+  // A rail fence running down the map, where a parcel ends.
+  const railFence = (x: number) => {
+    for (const d of [-4, 4]) b(x + d - 2, 240, 4, 410, 2, '#e8b870', '#9b683e', 1.2)
+    for (let y = 240; y <= 650; y += 34) b(x - 6, y - 6, 12, 26, 3, '#ffdb94', '#a16d40', 1.6)
+  }
+  if (!l1) wild(fences[0], far)
+  else if (!l2) wild(fences[1], far)
+  else if (!l3) wild(fences[2], far)
+  for (const [k, x] of fences.entries()) if (!open.includes('v.l' + (k + 1))) {
+    railFence(x)
+    break
+  }
+  // Winding path from the end of the village lane eastwards, as far as the land that is bought, with a
+  // branch down to the passenger dock and one up to the barn door: smooth through the control points,
+  // stamped as three widths of packed sand.
+  const main = smooth(
+    [
+      [1640, 457],
+      [1880, 405],
+      [2150, 398],
+      [2400, 412],
+      [2660, 408],
+      [2920, 425],
+      [3120, 470],
+      [3320, 490],
+      [3520, 470],
+      [3720, 445],
+      [3980, 452],
+      [4220, 446],
+      [far - 80, 440],
+    ].filter((pt) => pt[0] <= reach + 40),
+  )
+  const dock = smooth([
+    [2190, 404],
+    [2250, 470],
+    [2236, 560],
+    [2244, 625],
+  ])
+  const toBarn = smooth([
+    [2600, 410],
+    [2580, 340],
+    [2560, 290],
+    [2556, 250],
+  ])
+  for (const [w, col] of [
+    [34, pal.sand[0]],
+    [28, pal.sand[1]],
+    [21, pal.sand[2]],
+  ] as [number, string][])
+    for (const pts of [main, dock, ...(l1 ? [toBarn] : [])]) for (const [x, y] of pts) e(x, y, w, w * 0.62, col)
+  for (let i = 0; i < 90; i++) {
+    const [x, y] = main[Math.floor(random() * main.length)]
+    e(x + (random() - 0.5) * 30, y + (random() - 0.5) * 18, random() * 5 + 1, random() * 2 + 0.8, i % 3 ? '#e5b36c70' : '#fff4cc92')
+  }
+  const rails = (x0: number, x1: number, y: number) => {
+    for (const a of [x0, x1 - 10]) for (let k = 0; k < 4; k++) b(a, 262 + k * 32, 10, 28, 3, '#ffdb94', '#a16d40', 1.6)
+    fence(x0, y, Math.floor((x1 - x0) / 27))
+  }
+  const grassy = (x0: number, x1: number) => {
+    for (let i = 0; i < (x1 - x0) / 26; i++) {
+      const x = x0 + random() * (x1 - x0),
+        y = 270 + random() * 100
+      if (i % 4) e(x, y, 4 + random() * 3, 2 + random() * 1.2, pal.tuft[i % 2 ? 0 : 1])
+      else petal(x, y, 3 + random() * 2, i % 8 ? white : '#ffd166')
+    }
+  }
+  if (l1) {
+    // Pond (tiles 42.5–49, rows 10.9–12.5): a rim of reeds and stones, water with a lighter sheen.
+    e(2748, 506, 222, 64, pal.edge)
+    e(2748, 506, 210, 56, pal.water, '#4aa8a0', 3)
+    e(2714, 494, 116, 26, '#8fdcd0')
+    e(2784, 520, 58, 12, '#ffffff55')
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * 0.2 + (i / 9) * Math.PI * 1.9,
+        x = 2748 + Math.cos(a) * 208,
+        y = 506 + Math.sin(a) * 56
+      if (i % 3 === 0) rock(x, y + 6, 0.5 + random() * 0.3)
+      else for (let k = -1; k <= 1; k++) line('#5f9a4a', 2.5, x + k * 5, y + 8, x + k * 7, y - 22 - random() * 10)
+    }
+    lilypad(2646, 500)
+    lilypad(2806, 526, 0.8)
+    lilypad(2876, 486, 0.7)
+    petal(2652, 492, 7, '#ffd6e0')
+    // Cow pasture (tiles 40.1–52.6, rows 6.1–8.9) and the barn.
+    rails(2406, 3156, 383)
+    grassy(2420, 3140)
+    barn(2556, 236, 1.05)
+  }
+  if (l2) {
+    rails(3288, 3876, 383)
+    grassy(3300, 3860)
+  }
+  if (l3) {
+    // Orchard (tiles 66–77): apple trees in two rows, fallen apples, more meadow, the picnic blanket.
+    meadow(4150, 575, 0.55)
+    for (const [x, y, k] of [
+      [4080, 236, 1.05],
+      [4260, 236, 1.05],
+      [4440, 236, 1.05],
+      [4170, 150, 0.8],
+      [4350, 150, 0.8],
+      [4530, 150, 0.8],
+    ])
+      appleTree(x, y, k)
+    for (let i = 0; i < 8; i++) e(4040 + random() * 480, 246 + random() * 30, 4, 4, '#e8463a', '#9c2a22', 1)
+    at(4404, 540, 1, blanket)
+  }
+  // Flowers and a few trees along the estate's shore (not on the dock path), and the dock-side fences.
+  for (let i = 0; i < 70; i++) {
+    const x = 1760 + random() * (far - 1900),
+      k = 0.7 + random() * 0.5
+    if (Math.abs(x - 2244) < 110 || x > reach + 20) continue
+    if (i % 7 === 0) tree(x, 575 + random() * 30, k, i % 14 ? pal.trees : pal.blossom)
+    else daisy(x, 540 + random() * 63, 5 + random() * 4, i % 3 ? white : '#ffac65')
+  }
+  fence(far - 36, 340, 2)
+  fence(far - 36, 525, 2)
+  for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
 }
 function counter(top: string, base: string) {
   e(2, -8, 80, 15, '#71582b38')
@@ -1193,6 +1876,7 @@ export function station(p: Station, state = 0) {
       c.translate(109, 171)
       const k = p.kind,
         id = p.id
+      if (k === 'scenery') return
       if (k !== 'hire' && k !== 'build' && k !== 'plot' && k !== 'deco') e(0, -20, 81, 18, '#71492728')
       if (k === 'plot') {
         sign(t(p.key), String(p.cost), () => (p.opens === 'v.duck' ? duck(8, -11, 1.06) : petal(0, 0, 12)), [...t(p.key)].length > 5 ? 15 : 18)
@@ -1237,7 +1921,8 @@ export function station(p: Station, state = 0) {
         return
       }
       if (k === 'source' && p.sweep) {
-        bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : id.startsWith('w') ? '#a67a3a' : id.startsWith('c') ? '#7a6a4a' : '#926139')
+        // A meadow patch (v.m*) has no frame: the terrain paints one flowing meadow under all of them.
+        if (!id.startsWith('v.m')) bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : id.startsWith('w') ? '#a67a3a' : id.startsWith('c') ? '#7a6a4a' : '#926139')
         const r = rng(56)
         for (let j = 0; j < 40; j++) {
           const x = -66 + r() * 132,
@@ -1294,6 +1979,28 @@ export function station(p: Station, state = 0) {
         duck(-22, -63, 1.3)
         duck(25, -58, 0.84)
         for (let x = -32; x < 33; x += 16) e(x, -43, 6, 8, white, '#976543', 1.5)
+      } else if (id === 'v.pail') {
+        // Milk pail by the barn: a bucket of milk on straw.
+        bedFrame('#a98a4a')
+        for (let j = 0; j < 14; j++) line('#e8c86a', 2, -60 + j * 9, -44, -54 + j * 9, -60)
+        b(-24, -98, 48, 46, [4, 4, 10, 10], '#c8c0b4', ink, 2.5)
+        e(0, -98, 24, 8, '#fffaf0', ink, 2)
+        line(ink, 3, -24, -100, 0, -124, 24, -100)
+        at(44, -62, 0.9, () => item(38))
+      } else if (id === 'v.wool') {
+        // Shearing bench: a stool, clippers and a heap of fleece.
+        bedFrame('#8c6a44')
+        b(-50, -70, 44, 10, 3, '#a97246', ink, 2)
+        for (const a of [-46, -12]) b(a, -60, 6, 20, 1, '#8a5a3a', ink, 1.5)
+        for (const [a, d] of [
+          [20, -70],
+          [40, -76],
+          [30, -88],
+          [50, -90],
+        ])
+          e(a, d, 15, 11, '#fffaf0', ink, 1.6)
+        line('#8a8d88', 3, -40, -84, -22, -98)
+        line('#8a8d88', 3, -40, -98, -22, -84)
       } else if (id === 't.pond') {
         bedFrame('#60b6b4')
         lilypad(-38, -60)
@@ -1372,7 +2079,55 @@ export function station(p: Station, state = 0) {
           at(-45 + (j % 3) * 45, -118 + Math.floor(j / 3) * 26, 0.8, () => item(id === 'i.paper' ? 20 : id === 'n.cpaper' ? 23 : id === 'n.candle' ? 24 : 26))
       } else if (k === 'make') {
         counter('#fbd488', id === 'v.wrap' ? '#eb8c75' : '#e4a254')
-        if (id === 'v.wrap') {
+        if (id === 'v.cheese') {
+          // Cheese dairy: a wheel of cheese with a wedge cut out, on a board.
+          b(-40, -84, 80, 12, 5, '#d9a24a', ink, 2)
+          e(0, -84, 40, 14, '#f4c95a', ink, 2)
+          e(0, -94, 40, 14, '#f7d96a', ink, 2)
+          poly('#f1be4a', ink, 1.8, 0, -94, 34, -100, 36, -88)
+          for (const [a, d] of [
+            [-18, -96],
+            [6, -100],
+            [-4, -90],
+          ])
+            e(a, d, 3, 2, '#e0a83a')
+          at(-60, -70, 0.8, () => item(38))
+        } else if (id === 'v.icecream') {
+          // Ice cream churn: a wooden bucket with a crank, a cone on the side.
+          b(-26, -108, 52, 50, 6, '#a97246', ink, 2.5)
+          for (const a of [-14, 0, 14]) line('#7a4e30', 1.5, a, -106, a, -60)
+          b(-30, -112, 60, 10, 3, '#c8c0b4', ink, 2)
+          line(ink, 3, 0, -112, 0, -126, 16, -126)
+          e(16, -126, 4, 4, '#e35a4a', ink, 1.5)
+          at(48, -70, 0.9, () => item(40))
+        } else if (id === 'v.spin') {
+          // Spinning wheel: a spoked wheel on a stand and a ball of yarn.
+          e(-12, -92, 30, 30, '', '#7a4e30', 5)
+          e(-12, -92, 30, 30, '', ink, 1.5)
+          for (let j = 0; j < 6; j++) line('#7a4e30', 2.5, -12, -92, -12 + Math.cos(j) * 28, -92 + Math.sin(j) * 28)
+          e(-12, -92, 5, 5, ink)
+          b(-36, -64, 72, 8, 3, '#a97246', ink, 2)
+          line(ink, 2.5, -12, -64, -12, -92, 30, -74)
+          at(40, -78, 0.9, () => item(43))
+        } else if (id === 't.knit') {
+          // Knitting table: needles crossed over a half-knitted scarf.
+          b(-40, -84, 80, 18, 4, '#d94e5a', ink, 2)
+          for (let a = -34; a < 36; a += 10) b(a, -84, 5, 18, 1, a % 20 ? '#f6e9b0' : '#d94e5a')
+          line('#8a6a4a', 3, -30, -96, 10, -120)
+          line('#8a6a4a', 3, 30, -96, -10, -120)
+          e(-30, -96, 3, 3, ink)
+          e(30, -96, 3, 3, ink)
+          at(-56, -70, 0.8, () => item(43))
+        } else if (id === 'c.milktea') {
+          // Milk tea table: a tall cup with a straw next to a jug of milk.
+          b(-30, -104, 24, 42, [4, 4, 8, 8], '#f1d2a8', ink, 2)
+          b(-30, -92, 24, 30, [0, 0, 8, 8], '#c58a4c')
+          line(ink, 3, -16, -110, -10, -130)
+          b(4, -98, 26, 36, 5, '#fffaf0', ink, 2)
+          b(4, -102, 30, 8, 3, '#dfe7ea', ink, 1.5)
+          e(32, -84, 6, 10, '', ink, 2.5)
+          at(50, -70, 0.8, () => item(33))
+        } else if (id === 'v.wrap') {
           b(-33, -72, 72, 22, 4, '#fff4d6', '#ab6443', 2)
           for (let j = -1; j <= 1; j++) daisy(-45 + j * 11, -100 + Math.abs(j) * 12, 11)
           b(-61, -78, 32, 22, 6, '#57b7a3', ink)
@@ -1909,7 +2664,35 @@ export function makeSprite(key: string) {
       } else if (key === 'fly') {
         e(0, 0, 4, 4, '#fff39a')
         e(0, 0, 11, 11, '#fff39a44')
-      } else if (key === 'bird') {
+      } else if (key.startsWith('wild')) at(0, 4, 1.25, () => wildflower(+key.slice(4)))
+      else if (key === 'mush') at(0, 6, 1.3, mushroom)
+      else if (key === 'fly0' || key === 'fly1') at(0, 0, 1.4, () => butterfly(key === 'fly0'))
+      else if (key === 'apple') at(0, 0, 1.3, apple)
+      else if (key === 'chest' || key === 'chestopen') at(0, 6, 1.4, () => chest(key === 'chestopen'))
+      else if (key === 'blanket') at(0, 0, 0.9, blanket)
+      else if (key === 'bike0' || key === 'bike1') at(0, 22, 1.25, () => bike(key === 'bike1' ? 1 : 0))
+      else if (key === 'pony0' || key === 'pony1') at(-4, 30, 1.0, () => pony(key === 'pony1' ? 1 : 0))
+      else if (key === 'rain') {
+        line('#5a7a9a55', 3.5, -4, -20, 4, 20)
+        line('#eef8ffdd', 2, -4, -20, 4, 20)
+      }
+      else if (key === 'lampglow') {
+        e(0, 0, 40, 40, '#ffd98a22')
+        e(0, 0, 26, 26, '#ffe6a033')
+        e(0, 0, 12, 12, '#fff2c055')
+      } else if (key === 'blade') {
+        line('#6fae4a', 2.4, -2, 14, -1, -2, 3, -14)
+        line('#8cc85a', 2, 3, 14, 4, 0, 8, -10)
+      } else if (key === 'gbird') {
+        e(0, 2, 8, 6, '#8a6a4a', ink, 1.4)
+        e(7, -3, 4.5, 4, '#8a6a4a', ink, 1.4)
+        poly('#e8a83a', '', 0, 11, -3, 15, -2, 11, -1)
+        e(8, -4, 1, 1, ink)
+        line('#8a6a4a', 1.5, -8, 2, -13, -1)
+      } else if (key === 'cow') cow(-4, 4, 1.2)
+      else if (key === 'sheep') sheep(-2, 6, 1.3)
+      else if (key === 'duck') duck(-4, 6, 1.1)
+      else if (key === 'bird') {
         line('#3a3a3a', 3, -12, -2, -5, -8, 0, -2, 5, -8, 12, -2)
       } else if (key === 'ripple') {
         e(0, 0, 22, 9, '', '#ffffff66', 2.5)
@@ -1962,6 +2745,13 @@ export function makeSprite(key: string) {
         at(0, -2, 0.56, () => head(1))
       } else if (key === 'drip') {
         e(0, 2, 6, 8, '#5fb9e0', '#2f6a8a', 1.5)
+      } else if (key === 'junction') {
+        // Sorter junction box: a little hut with a sorting arrow on each side.
+        b(-18, -6, 36, 26, 5, '#5a7a9a', ink, 2.2)
+        b(-20, -12, 40, 9, 3, '#8fb3c9', ink, 1.6)
+        e(0, 6, 8, 8, '#fff6d9', ink, 1.6)
+        poly('#e35a4a', '', 0, -4, 2, 4, 2, 0, 10)
+        for (const d of [-1, 1]) line('#fff6d9', 2.2, d * 10, 6, d * 16, 6 - d * 0)
       } else if (key === 'cart') {
         // The free dock hand's little handcart.
         b(-16, -10, 30, 16, 3, '#c98a4a', ink, 2)

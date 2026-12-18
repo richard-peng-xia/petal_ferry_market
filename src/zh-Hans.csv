@@ -327,6 +327,7 @@ ui.rate,{n} fps · {g} guests,每秒{n}帧 · {g}位客人
 ui.unlockall,Unlock all scenes and areas,解锁全部场景和区域
 ui.spawn20,Spawn 20 customers here,在这里生成20位客人
 ui.allmach,Give all machines,获得全部机器
+ui.overview,Bird's-eye view,鸟瞰整个场景
 ui.open,Open,已解锁
 ui.empty,Empty for now,暂时是空的
 ui.till,Stand by the register to take payment.,在收银台边站一会儿就能收钱。
@@ -414,6 +415,14 @@ z14,Drying yard,晒鱼场
 z15,Jam bun kitchen,果酱面包坊
 z16,High tea garden,高坡茶园
 z17,Third table,第三张茶桌
+z18,Cow pasture,牧场
+z19,Sheep pen,羊圈
+z20,Farm shop,农场小店
+z21,Knitting table,织围巾台
+z22,Milk tea table,奶茶台
+z23,Pasture land,东坡地
+z24,Sheep hill land,羊坡地
+z25,Orchard land,果园地
 s.net,Catch basket,渔获筐
 s.fishgrill,Fish grill,烤鱼架
 s.fishdry,Drying racks,晒鱼架
@@ -443,6 +452,8 @@ job.griller,Grill cook,烤鱼师傅
 job.farmer,Farmer,麦农
 job.baker,Baker,面包师
 job.teapick,Tea picker,采茶工
+job.milk,Milkmaid,挤奶工
+job.shear,Shepherd,牧羊人
 job.roaster,Tea roaster,炒茶师
 job.teaserver,Tea server,茶博士
 npc.fisher,Old Shen,沈伯
@@ -452,11 +463,45 @@ npc.farmer,Mai Mai,麦麦
 npc.baker,Ah Song,阿松
 npc.wcash,Tang Tang,糖糖
 npc.teapick,Lü Zhi,绿枝
+npc.milk,Nai Nai,奶奶糖
+npc.shear,Yun Duo,云朵
+npc.vfcash,Mai Sui,麦穗
 npc.roaster,Lao Chen,老陈
 npc.teaserver,Qing Ye,青叶
 npc.cclean,Xiao Lu,小露
 npc.ccash2,Ming Ming,茗茗
 mach.cable,Cable car,缆车
+mach.sorter,Sorting conveyor,分拣传送带
+mach.d.sorter,Takes goods from {from} and sends each kind to {to}.,把{from}的货按种类分送到{to}。
+ui.block.ingredient,Missing ingredient: {item},缺少原料：{item}
+ui.block.carrier,Nobody carries {item} here,没人搬运：{item}
+ui.block.boat,{item} has not arrived by boat,等小船运来：{item}
+ui.dest,Destination: {place},目的地：{place}
+ui.dest.auto,Destination: auto,目的地：自动
+ui.dest.off,Do not ship,不发
+ui.accept.on,Accepting,收
+ui.accept.off,Not accepting,不收
+ui.target,Target {n},目标{n}
+ui.reqs,Requests now,当前需求
+ui.reqsNone,Nothing requested right now.,现在没有需求。
+ui.req,{item} × {n},{item}×{n}
+ui.staff.cfg,Assign,分工
+ui.staff.any,Carries anything that is requested (own routes first),搬任何需要的货（先走自己的线路）
+ui.staff.items,Only these products:,只搬这些货：
+ui.staff.routes,Routes:,线路：
+ui.staff.hint,Tap products to limit what this helper carries. With nothing chosen they carry whatever is requested.,点商品可以限定这位伙伴只搬什么；什么都不选就搬任何需要的货。
+ui.staff.on,Carries,搬
+ui.staff.off,Skips,不搬
+ui.belt.carry,Carries: {items},运送：{items}
+ui.belt.route,{from} → {to},{from} → {to}
+ui.belt.track,{n} on the track,带上{n}件
+ui.belt.filter,Tap a product to stop or allow it on this conveyor.,点商品可以让这条传送带不运它或运它。
+ui.belt.spur,Spur {n}: {to},支线{n}：{to}
+ui.belt.on,Carries,运
+ui.belt.off,Skips,不运
+ui.shop.theme,Sells: {items},售卖：{items}
+ui.gap,Helping out,帮忙补位
+ui.shop.hint,Tap a product to stop stocking it here; set a target to keep only that many.,点商品可以让这里不再进货；设目标库存就只补到那么多。
 mach.d.cable,Carries leaves from {from} down to {to}.,把{from}的茶青吊运到{to}。
 ui.tide,Next tide in {n} s,下一潮 {n}秒
 ui.tideNow,The tide is in!,涨潮啦！
@@ -521,6 +566,10 @@ opt.pace1,Normal,正常
 opt.pace2,Fast,快
 opt.shake,Camera shake,镜头晃动
 opt.labels,Show staff names,显示伙伴名字
+opt.toolshow,Show harvest tool,显示收割工具
+opt.toolshow0,Always,总是显示
+opt.toolshow1,Only while harvesting,只在收割时
+opt.toolshow2,Hidden,隐藏
 act.locate,Find,找到
 msg.focus,{name} is in {place}.,{name}在{place}。
 job.type.farm,Farm,农活
@@ -530,7 +579,26 @@ job.type.ship,Shipping,物流
 job.type.shop,Shop,店面
 job.type.craft,Craft,手艺
 s.toast,Jam toast table,果酱吐司台
+s.meadow,Flower meadow,花海
+s.pail,Milk pail,奶桶
+s.cheese,Cheese dairy,奶酪坊
+s.icecream,Ice cream churn,冰淇淋机
+s.shear,Shearing bench,剪毛台
+s.spin,Spinning wheel,纺车
+s.farmshop,Farm shop,农场小店
+s.knit,Knitting table,织围巾台
+s.milktea,Milk tea table,奶茶台
+sc.pond,Pond,池塘
+sc.barn,Barn,牛棚
+sc.tree,Apple tree,苹果树
 p.toast,Jam toast,果酱吐司
+r.milk,Milk,牛奶
+p.cheese,Cheese,奶酪
+p.icecream,Ice cream,冰淇淋
+p.milktea,Milk tea,奶茶
+r.wool,Wool,羊毛
+p.yarn,Yarn,毛线
+p.scarf,Scarf,围巾
 ui.sendto,Ships to: {places},发往：{places}
 ui.via.boat,by boat,小船
 ui.via.belt,by conveyor,传送带
@@ -587,3 +655,62 @@ tidy.home,{item} × {n}: {from} → {to},{item}×{n}：{from} → {to}
 tidy.cash,{item} × {n}: {from} → refunded {c},{item}×{n}：{from} → 折现{c}
 tidy.boat,the boat,船上
 msg.tidy,The save was tidied up: {n} stranded stacks returned or refunded.,存档已整理：{n}处滞留的货物已退回或折现。
+a.duck,Duck,鸭子
+a.cow,Cow,奶牛
+a.sheep,Sheep,绵羊
+ui.pet,Petted the {name}: +{n},摸了摸{name}，+{n}
+ui.petlater,The {name} has had its cuddle for now.,{name}刚被摸过，过一会儿再来。
+ui.petfar,Walk closer to pet it.,走近一点才能摸。
+a.say.duck,Quack,嘎
+a.say.cow,Moo,哞
+a.say.sheep,Baa,咩
+sc.fence,Fence,围栏
+find.wild0,Found a lily of the valley! +{n},发现了一株铃兰！+{n}
+find.wild1,Found some bluebells! +{n},发现了一丛蓝铃花！+{n}
+find.wild2,Found a wild lily! +{n},发现了一朵野百合！+{n}
+find.wild3,Found a four-leaf clover! +{n},找到一株四叶草！+{n}
+find.mush,Picked a mushroom: +{n},采到一朵蘑菇：+{n}
+find.fly,Caught a butterfly (and let it go): +{n},捉到一只蝴蝶（又放飞了）：+{n}
+find.apple,Picked up a fallen apple: +{n},捡到一个掉下来的苹果：+{n}
+find.chest,A hidden treasure chest! +{n},发现了藏起来的宝箱！+{n}
+find.picnic,A little picnic under the apple trees: +{n},在苹果树下野餐了一会儿：+{n}
+msg.land,New land!,新的土地！
+mount.walk,On foot,步行
+mount.bike,Bicycle,自行车
+mount.pony,Pony,小马
+mount.got,You have a {name}! Tap the button above Staff to ride.,有了{name}！点"伙伴"上面的按钮就能骑上去。
+ride.bike,Ride,骑车
+ride.pony,Ride,骑马
+ride.off,Get off,下来
+up.mount,Getting around,代步
+up.mount.next,"Next: {name}, {n}× walking speed",下一级：{name}，步行速度的{n}倍
+up.mount.max,The fastest way around,已经是最快的了
+opt.daynight,Day and night,昼夜变化
+opt.daynight.d,A gentle light through the day,一天里光线慢慢变化
+opt.weather,Weather,天气
+opt.weather.d,Light rain now and then; rain waters the herbs,偶尔下小雨，雨会给药草浇水
+opt.minimap,Minimap,小地图
+opt.minimap.d,Top-left corner; tap it for the full map,左上角，点一下打开全图
+map.mini,"Minimap of {name}, tap for the full map",{name}小地图，点一下看全图
+map.full,Map of {name},{name}全图
+map.fullbtn,Map of this scene,本场景全图
+map.found,"Found: {wild} wildflowers · {mush} mushrooms · {fly} butterflies · {apple} apples · {shell} shells · chests {chest}/{all}",已发现：野花{wild} · 蘑菇{mush} · 蝴蝶{fly} · 苹果{apple} · 贝壳{shell} · 宝箱{chest}/{all}
+map.picnic,Picnic spot,野餐点
+map.pinned,Showing the way to {name},正在给你指路：{name}
+ui.dbgrain,Rain now (on/off),下雨（开/关）
+ui.dbgtime,Skip a minute (a sixteenth of a day),时间快进一分钟（十六分之一天）
+find.shell,Found a pretty shell! +{n},捡到一枚漂亮的贝壳！+{n}
+find.rest1,A rest by the stream: +{n},在小溪边歇了一会儿：+{n}
+find.rest2,A rest in the lakeside gazebo: +{n},在湖边的亭子里歇了一会儿：+{n}
+find.rest3,A rest on a park bench: +{n},在公园长椅上歇了一会儿：+{n}
+find.rest4,A rest in the lantern pavilion: +{n},在花灯亭里歇了一会儿：+{n}
+find.rest5,A rest under the beach umbrella: +{n},在沙滩伞下歇了一会儿：+{n}
+find.rest6,A rest by the haystacks: +{n},靠着草垛歇了一会儿：+{n}
+find.rest7,A cup of tea in the hilltop pavilion: +{n},在山顶亭子里喝了杯茶：+{n}
+map.rest,Resting place,歇脚处
+sc.stream,Stream,小溪
+sc.rock,Rocks,石头
+sc.lake,Lake,湖
+sc.pavilion,Pavilion,亭子
+sc.windmill,Windmill,风车
+sc.hay,Haystack,草垛
