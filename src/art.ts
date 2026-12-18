@@ -1962,6 +1962,13 @@ export function makeSprite(key: string) {
         at(0, -2, 0.56, () => head(1))
       } else if (key === 'drip') {
         e(0, 2, 6, 8, '#5fb9e0', '#2f6a8a', 1.5)
+      } else if (key === 'junction') {
+        // Sorter junction box: a little hut with a sorting arrow on each side.
+        b(-18, -6, 36, 26, 5, '#5a7a9a', ink, 2.2)
+        b(-20, -12, 40, 9, 3, '#8fb3c9', ink, 1.6)
+        e(0, 6, 8, 8, '#fff6d9', ink, 1.6)
+        poly('#e35a4a', '', 0, -4, 2, 4, 2, 0, 10)
+        for (const d of [-1, 1]) line('#fff6d9', 2.2, d * 10, 6, d * 16, 6 - d * 0)
       } else if (key === 'cart') {
         // The free dock hand's little handcart.
         b(-16, -10, 30, 16, 3, '#c98a4a', ink, 2)

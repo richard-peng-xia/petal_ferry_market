@@ -14,6 +14,8 @@ for (const j of jobs) {
 }
 s.firstStock = true
 s.player = { x: 30, y: 16 }
+// BOAT=2 node tests/autodiag.mjs: start with an upgraded boat (the default hold is the usual bottleneck).
+if (process.env.BOAT) s.boat.lv = +process.env.BOAT
 const scene = (r) => t(regions[r].key)
 const name = (p) => scene(p.r) + '·' + t(p.key)
 // Samples over time.

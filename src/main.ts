@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { Market, fresh, settle, padCost, slots, statOf, rep, type State } from './game'
+import type { Machine } from './data'
 import { boatPeriod, boatCap, boatUpCost, shipTargets, importsOf, fmt, toolNames, cutRadius, ECON, importPremium, demandWave, landOf, crateOf, madeIn } from './data'
 import {
   t,
@@ -636,6 +637,7 @@ function team(keep = false) {
     for (const j of mine) {
       const r1 = helperRow(j, upKinds.map((_, i) => () => (s.hired[j.id].lv[i] < maxLevel ? jobUpCost(j, s.hired[j.id].lv[i]) : 0)))
       button(r1.querySelector('.ups') as HTMLElement, t('act.locate'), () => locate(j.id), 'small', false, 'find-' + j.id)
+      if (j.kind === 'carry' || j.routes.length) button(r1.querySelector('.ups') as HTMLElement, t('ui.staff.cfg'), () => staffPanel(j), 'small', false, 'cfg-' + j.id)
       // Tapping anywhere on the row (not a button) also finds the helper.
       r1.classList.add('tap')
       r1.addEventListener('click', (ev) => {
@@ -760,27 +762,20 @@ function crateSettings(p: Station, keep = false) {
       void save()
       crateSettings(p, true)
     }, rule.limit === 0 ? 'small' : 'primary small', false, 'ship-' + p.id + '-' + g)
-    button(box, t(rule.mode === 'auto' ? 'ui.ship.mode.auto' : 'ui.ship.mode.manual'), () => {
-      m.setRule(p.id, g, { mode: rule.mode === 'auto' ? 'manual' : 'auto' })
+    // Destination (1.11.0): every product has one or two fitting places, so the choice is simply
+    // auto (where it is asked for) → each open destination → do not ship.
+    const places = regions.filter((reg) => reg.id !== p.r && m.regionOpen(reg.id) && shipTargets(g, p.r).some((q) => q.r === reg.id && m.isOpen(q.group)))
+    const chosen = rule.limit === 0 ? -2 : rule.mode === 'manual' ? +(Object.keys(rule.split).find((k) => rule.split[k] > 0) ?? -1) : -1
+    const label = chosen === -2 ? t('ui.dest.off') : chosen >= 0 ? t('ui.dest', { place: t(regions[chosen].key) + (demandWave(chosen) > 1.15 ? ' ↑' : '') }) : t('ui.dest.auto')
+    button(box, label, () => {
+      const order = [-1, ...places.map((reg) => reg.id), -2]
+      const next = order[(order.indexOf(chosen) + 1) % order.length]
+      if (next === -2) m.setRule(p.id, g, { limit: 0 })
+      else if (next === -1) m.setRule(p.id, g, { limit: rule.limit === 0 ? -1 : rule.limit, mode: 'auto', split: {} })
+      else m.setRule(p.id, g, { limit: rule.limit === 0 ? -1 : rule.limit, mode: 'manual', split: { [next]: 1 } })
       void save()
       crateSettings(p, true)
-    }, rule.mode === 'manual' ? 'primary small' : 'small', false, 'mode-' + p.id + '-' + g)
-    if (rule.mode === 'manual') {
-      // One share button per scene that can take this product.
-      const places = regions.filter((reg) => reg.id !== p.r && m.regionOpen(reg.id) && shipTargets(g, p.r).some((q) => q.r === reg.id && m.isOpen(q.group)))
-      const total = places.reduce((a, reg) => a + (rule.split[reg.id] || 0), 0)
-      for (const reg of places) {
-        const share = rule.split[reg.id] || 0,
-          wave = demandWave(reg.id)
-        // Each destination: its price for this product, the demand swell and how many it can still take.
-        const r2 = row(t(reg.key) + (wave > 1.15 ? ' ↑' : wave < 0.85 ? ' ↓' : ''), t('info.price', { n: Math.round(price[g] * importPremium[reg.id]) }) + ' · ' + t('ui.item.demand') + ' ' + ((m.destinations(g, p.r).find((d) => d.r === reg.id)?.room ?? 0) + ''), 'boat')
-        button(r2, share ? t('ui.ship.share', { n: share, pct: Math.round((100 * share) / total) }) : t('ui.ship.off1'), () => {
-          m.setRule(p.id, g, { split: { ...rule.split, [reg.id]: (share + 1) % 4 } })
-          void save()
-          crateSettings(p, true)
-        }, share ? 'primary small' : 'small', false, 'split-' + p.id + '-' + g + '-' + reg.id)
-      }
-    }
+    }, chosen === -1 ? 'small' : 'primary small', false, 'mode-' + p.id + '-' + g)
   }
   heading(t('ui.nextload'))
   const next = text('')
@@ -958,11 +953,107 @@ function logisticsPanel() {
   }
   if (!surplus) text(t('ui.flow.surplusNone'))
 }
-function inspect(p: Station) {
+// Requests a station has open, with a warning for any that cannot be filled.
+function requestRows(p: Station) {
+  heading(t('ui.reqs'))
+  const reqs = m.requests(p.r).filter((q) => q.p.id === p.id)
+  if (!reqs.length) text(t('ui.reqsNone'))
+  for (const q of reqs) {
+    const why = m.blocker(p, q.g)
+    row(t('ui.req', { item: t(goods[q.g]), n: q.n }), why ? '⚠ ' + t('ui.block.' + why, { item: t(goods[q.g]) }) : '', 'i' + q.g)
+  }
+}
+// Per-product choices of a counter or workshop: accept or not, and a target stock (10 / 20 / all).
+function acceptRow(p: Station, g: number, r1: HTMLElement) {
+  const box = document.createElement('div')
+  box.className = 'ups'
+  r1.append(box)
+  button(box, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+  const on = m.accepts(p, g)
+  button(box, t(on ? 'ui.accept.on' : 'ui.accept.off'), () => {
+    const all = m.takesList(p),
+      cur = all.filter((x) => m.accepts(p, x))
+    m.setCfg(p.id, { accept: on ? cur.filter((x) => x !== g) : [...cur, g] })
+    inspect(p, true)
+  }, on ? 'primary small' : 'small', false, 'accept-' + p.id + '-' + g)
+  const tg = m.targetOf(p, g),
+    def = m.defaultTarget(p, g)
+  const steps = [...new Set([def, 10, 20, p.cap])]
+  button(box, t('ui.target', { n: tg }), () => {
+    const next = steps[(steps.indexOf(tg) + 1) % steps.length]
+    const target = { ...(m.s.cfg[p.id]?.target || {}) }
+    if (next === def) delete target[g]
+    else target[g] = next
+    m.setCfg(p.id, { target })
+    inspect(p, true)
+  }, tg === def ? 'small' : 'primary small', false, 'target-' + p.id + '-' + g)
+}
+// A helper's assignment: product filter and routes.
+function staffPanel(j: Job, keep = false) {
+  const s = m.s
+  panel(t(j.who) + ' · ' + t(j.key), keep)
+  const cfg = s.staffCfg[j.id] || {}
+  text(cfg.items?.length ? t('ui.staff.items') : t('ui.staff.any'))
+  text(t('ui.staff.hint'), 'dim')
+  const pairs: [string, string][] = cfg.routes?.length ? cfg.routes : [...j.routes, ...m.gapRoutes(j.r)]
+  const items = [...new Set(pairs.flatMap(([a]) => (P[a] ? (P[a].kind === 'land' ? P[a].items : [m.cargoOf(P[a])]) : [])))].filter((g) => g >= 0)
+  for (const g of items) {
+    const on = !cfg.items?.length || cfg.items.includes(g)
+    const r1 = row(t(goods[g]), '', 'i' + g)
+    button(r1, t(on ? 'ui.staff.on' : 'ui.staff.off'), () => {
+      const cur = cfg.items?.length ? cfg.items : items
+      m.setStaffCfg(j.id, { items: on ? cur.filter((x) => x !== g) : [...cur, g] })
+      staffPanel(j, true)
+    }, on ? 'primary small' : 'small', false, 'sitem-' + j.id + '-' + g)
+  }
+  heading(t('ui.staff.routes'))
+  const all: [string, string][] = [...j.routes, ...m.gapRoutes(j.r)]
+  for (const [a, b] of all) {
+    if (!P[a] || !P[b]) continue
+    const on = !cfg.routes?.length || cfg.routes.some(([x, y]) => x === a && y === b)
+    const r1 = row(t(P[a].key) + ' → ' + t(P[b].key), j.routes.some(([x, y]) => x === a && y === b) ? '' : t('ui.gap'), P[b].kind === 'ferry' ? 'boat' : 'gear')
+    button(r1, t(on ? 'opt.on' : 'opt.off'), () => {
+      const cur = cfg.routes?.length ? cfg.routes : all
+      m.setStaffCfg(j.id, { routes: on ? cur.filter(([x, y]) => !(x === a && y === b)) : [...cur, [a, b]] })
+      staffPanel(j, true)
+    }, on ? 'primary small' : 'small', false, 'sroute-' + j.id + '-' + a + '-' + b)
+  }
+  button(content, t('act.locate'), () => locate(j.id), 'wide', false, 'find-' + j.id)
+}
+// A conveyor, sorter, rail or cable car: what it carries, where, the items riding it, and its filter.
+function beltPanel(mc: Machine, keep = false) {
+  const s = m.s
+  panel(t(mc.key) + ' · ' + t(regions[mc.r].key), keep)
+  const st = s.mach[mc.id]
+  const from = P[mc.from]
+  text(mc.kind === 'sorter' ? t('mach.d.sorter', { from: t(from.key), to: mc.to.map((id) => t(P[id].key)).join('、') }) : t('ui.belt.route', { from: t(from.key), to: mc.to.map((id) => t(P[id].key)).join('、') }))
+  const carried = m.beltItems(mc)
+  text(t('ui.belt.carry', { items: carried.length ? carried.map((g) => t(goods[g])).join('、') : '—' }) + ' · ' + t('ui.belt.track', { n: st?.items.length || 0 }))
+  const all = from.kind === 'land' ? from.items : mc.kind === 'rail' ? [19] : [from.item]
+  if (all.length > 1 || from.kind === 'land') text(t('ui.belt.filter'), 'dim')
+  for (const g of all) {
+    const on = carried.includes(g)
+    const r1 = row(t(goods[g]), '', 'i' + g)
+    button(r1, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+    button(r1, t(on ? 'ui.belt.on' : 'ui.belt.off'), () => {
+      m.setBeltCfg(mc.id, { items: on ? carried.filter((x) => x !== g) : [...carried, g] })
+      beltPanel(mc, true)
+    }, on ? 'primary small' : 'small', false, 'bitem-' + mc.id + '-' + g)
+  }
+  if (mc.kind === 'sorter') mc.to.forEach((id, k) => text(t('ui.belt.spur', { n: k + 1, to: t(P[id].key) })))
+  heading(t('ui.reqs'))
+  const reqs = m.requests(mc.r).filter((q) => mc.to.includes(q.p.id) && all.includes(q.g))
+  if (!reqs.length) text(t('ui.reqsNone'))
+  for (const q of reqs) {
+    const why = m.blocker(q.p, q.g)
+    row(t(q.p.key) + '：' + t('ui.req', { item: t(goods[q.g]), n: q.n }), why ? '⚠ ' + t('ui.block.' + why, { item: t(goods[q.g]) }) : '', 'i' + q.g)
+  }
+}
+function inspect(p: Station, keep = false) {
   const s = m.s,
     st = m.sta(p.id)
-  if (p.kind === 'ferry') return crateSettings(p)
-  panel(t(p.key))
+  if (p.kind === 'ferry') return crateSettings(p, keep)
+  panel(t(p.key), keep)
   if (p.kind === 'land') {
     text(t('ui.land.info'))
     for (const [k, g] of p.items.entries()) {
@@ -980,9 +1071,10 @@ function inspect(p: Station) {
     if (parts.length) text(t('ui.sendto', { places: parts.join(' ') }))
     slots(p).forEach((a, k) => {
       const ri = row(t('info.needs', { item: t(goods[a]), n: p.recipe.filter((z) => z === a).length }), t('info.stock', { n: st.i[k], max: p.cap }), 'i' + a)
-      button(ri, t('act.detail'), () => itemCard(a), 'small', false, 'detail-' + a)
+      acceptRow(p, a, ri)
     })
     if (price[p.item]) text(t('info.price', { n: price[p.item] }))
+    requestRows(p)
   } else if (p.kind === 'source') {
     const r0 = row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }) + ' · ' + t('info.time', { n: p.time }) + (p.water ? ' · ' + t('info.water', { n: Math.round(st.w * 100) }) : ''), 'i' + p.item)
     button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
@@ -990,12 +1082,14 @@ function inspect(p: Station) {
     if (rt.local.length) text(t('ui.sendto', { places: rt.local.map((l) => l.name + '（' + t(l.via) + '）').join(' ') }))
     text(t(p.id === 'h.well' ? 'ui.well.info' : 'ui.source'))
   } else if (p.kind === 'shelf') {
-    text(t('ui.shelf'))
+    text(t('ui.shop.theme', { items: p.items.map((g) => t(goods[g])).join('、') }))
+    text(t('ui.shop.hint'), 'dim')
     const local = (g: number) => madeIn(p.r).includes(g)
     p.items.forEach((g, j) => {
       const r1 = row(t(goods[g]), t('info.stock', { n: st.i[j], max: p.cap }) + ' · ' + t(local(g) ? 'info.price' : 'info.ship', { n: Math.round(price[g] * (local(g) ? 1 : importPremium[p.r])) }), 'i' + g)
-      button(r1, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+      acceptRow(p, g, r1)
     })
+    requestRows(p)
   } else if (p.kind === 'plot') {
     text(t('plot.stand'))
     text(t('info.buy', { n: p.cost, cash: s.cash }))
@@ -1042,7 +1136,8 @@ function inspect(p: Station) {
   else if (p.kind === 'pass') {
     text(t('ui.bell') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
     const r0 = row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }), 'i' + p.item)
-    button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
+    acceptRow(p, p.item, r0)
+    requestRows(p)
   }
   else if (p.kind === 'desk') text(t('ui.desk.info') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
   else if (p.kind === 'room') text(t('ui.room.info') + ' ' + t(st.t === 1 ? 'ui.stay' : st.t === 2 ? 'ui.dirty' : st.w ? 'ui.clean' : 'ui.towel'))
@@ -1384,10 +1479,31 @@ surface.addEventListener('pointerup', (e) => {
   stop()
   if (moved || performance.now() - down > 280 || !shade.hidden) return
   const point = scene.atPoint(first[0] * ratio, first[1] * ratio)
+  // Helpers first, then stations, then conveyors and sorters (their track, which ends at a station).
+  const helper = jobs.find((j) => j.r === m.s.region && m.s.hands[j.id] && Math.abs(point.x - m.s.hands[j.id].x) <= 0.7 && point.y <= m.s.hands[j.id].y + 0.3 && point.y >= m.s.hands[j.id].y - 2.4)
+  const segNear = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = b.x - a.x,
+      dy = b.y - a.y,
+      l2 = dx * dx + dy * dy || 1e-6
+    const u = clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / l2, 0, 1)
+    return Math.hypot(point.x - (a.x + dx * u), point.y - (a.y + dy * u)) < 0.75
+  }
+  const belt = machines.find((mc) => mc.r === m.s.region && m.s.mach[mc.id] && (mc.kind === 'belt' || mc.kind === 'sorter' || mc.kind === 'cable' || mc.kind === 'rail') && [mc.path, ...mc.branches].some((pts) => pts.some((q, k) => k > 0 && segNear(pts[k - 1], q))))
   const hit = m.active.find((p) => Math.abs(point.x - p.x) <= 1.35 && point.y <= p.y + 0.5 && point.y >= p.y - 3.55)
-  if (hit)
+  // A helper in front of a station must not hide it: one passing through or working there yields to
+  // the station, one standing idle wins only when the tap is nearer to them.
+  let who = helper
+  if (helper && hit) {
+    const hh = m.s.hands[helper.id]
+    const busy = hh.ph === 1 || hh.ph === 2 || hh.ph === 4
+    if (busy || Math.hypot(point.x - hh.x, point.y - (hh.y - 1)) > Math.hypot(point.x - hit.x, point.y - (hit.y - 1.2))) who = undefined
+  }
+  if (who || belt || hit)
     setTimeout(() => {
-      if (shade.hidden && finger === null) inspect(hit)
+      if (!(shade.hidden && finger === null)) return
+      if (who) staffPanel(who)
+      else if (hit) inspect(hit)
+      else if (belt) beltPanel(belt)
     }, 30)
 })
 for (const k of ['lostpointercapture', 'pointercancel'])
@@ -1528,6 +1644,15 @@ function run(dt: number, rate: number) {
       .filter((mc) => s.mach[mc.id] && (mc.kind === 'belt' || mc.kind === 'rail' || mc.kind === 'cable'))
       .map((mc) => mc.id + ':' + s.mach[mc.id].items.length)
       .join(',')
+    // Screen position of each built track in this scene (a sorter's junction), so a test can tap it.
+    d.machs = machines
+      .filter((mc) => mc.r === s.region && s.mach[mc.id] && mc.path.length > 1)
+      .map((mc) => {
+        const q = mc.kind === 'sorter' ? mc.path[mc.path.length - 1] : mc.path[Math.floor(mc.path.length / 2)]
+        const sc = scene.screenOf(q)
+        return mc.id + ':' + Math.round(sc.x / ratio) + ',' + Math.round(sc.y / ratio)
+      })
+      .join(' ')
   }
   if (saver >= 5 && launched && !hidden && !busy) {
     saver = 0

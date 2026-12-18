@@ -127,6 +127,17 @@ export class Island extends Phaser.Scene {
     for (let i = 0; i < shown; i++) this.icon('' + item, x, y - 7 * i, scale, depth + i * 0.01)
     if (n > max) this.text('×' + n, x, y - 7 * shown - 24, false, -1, depth + 1)
   }
+  // Warning badge above a station whose request cannot be filled, with the reason.
+  private warn(p: Station, x: number, y: number, pulse: number) {
+    const m = this.market
+    for (const g of m.takesList(p)) {
+      const why = m.blocker(p, g)
+      if (!why) continue
+      this.icon('bang', x - 70, y - 2 + pulse * 2, 0.8, 803)
+      this.text(t('ui.block.' + why, { item: t(goods[g]) }), x + 12, y, false, -1, 803)
+      return
+    }
+  }
   // Pan to a helper (or any point) for a moment and highlight it.
   focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
     this.focus = { x: p.x, y: p.y, until: this.seconds + seconds, id }
@@ -221,6 +232,9 @@ export class Island extends Phaser.Scene {
       ins.forEach((g, k) => {
         if (st.i[k]) this.pile(g, st.i[k], x - 74 + k * 20, y - 32 - k * 4, 0.5, depth + 0.4, 6)
       })
+      // A request that cannot be filled: a warning badge with the reason (missing ingredient, no carrier, no boat).
+      if (!(distance(s.player, p) < 4.5)) this.warn(p, x, y - dy - 34, pulse)
+      else if (st.p <= 0) this.warn(p, x, y - dy - 62, pulse)
       if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
       if (p.id === 't.griddle' && st.p > 0 && !s.motion) {
         const flip = Math.max(0, 1 - Math.abs(st.p - p.time / 2) * 3)
@@ -251,6 +265,7 @@ export class Island extends Phaser.Scene {
       }
       const lack = p.kind === 'shelf' ? m.missing(p) : []
       if (lack.length) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
+      else if (p.kind === 'shelf') this.warn(p, x, y - dy - 34, pulse)
       if (p.kind === 'ferry' && distance(s.player, p) < 4.5) {
         const abroad = m.routesOf(p).abroad
         if (abroad.length) this.text(t('ui.sendto', { places: abroad.slice(0, 3).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）' }), x, y - dy - 34, false, -1, 802)
@@ -384,8 +399,46 @@ export class Island extends Phaser.Scene {
   private belts(r: number) {
     const s = this.market.s
     for (const mc of machines) {
-      if (mc.r !== r || !s.mach[mc.id] || (mc.kind !== 'belt' && mc.kind !== 'rail' && mc.kind !== 'cable')) continue
+      if (mc.r !== r || !s.mach[mc.id] || (mc.kind !== 'belt' && mc.kind !== 'rail' && mc.kind !== 'cable' && mc.kind !== 'sorter')) continue
       const rail = mc.kind === 'rail'
+      if (mc.kind === 'sorter') {
+        // Main line, a junction box, one spur per destination, and the items on whichever part they ride.
+        const lines = [mc.path, ...mc.branches]
+        for (const pts of lines)
+          for (let k = 1; k < pts.length; k++) {
+            const a = pts[k - 1],
+              b = pts[k],
+              vertical = Math.abs(b.x - a.x) < 0.01,
+              n = Math.max(1, Math.round(distance(a, b) / 0.5))
+            for (let j = 0; j <= n; j++) this.image('belt' + Number(vertical), (a.x + (b.x - a.x) * (j / n)) * X, (a.y + (b.y - a.y) * (j / n)) * Y, 30, 22, 2, () => beltTile(vertical))
+          }
+        const jn = mc.path[mc.path.length - 1]
+        this.icon('junction', jn.x * X, jn.y * Y - 14, 0.9, 2.5)
+        const st = s.mach[mc.id]
+        const along = (pts: Point[], f: number) => {
+          let total = 0
+          for (let k = 1; k < pts.length; k++) total += distance(pts[k - 1], pts[k])
+          let d = f * total
+          for (let k = 1; k < pts.length; k++) {
+            const a = pts[k - 1],
+              b = pts[k],
+              len = distance(a, b)
+            if (d <= len || k === pts.length - 1) {
+              const l = clamp(d / Math.max(len, 1e-6), 0, 1)
+              return { x: (a.x + (b.x - a.x) * l) * X, y: (a.y + (b.y - a.y) * l) * Y }
+            }
+            d -= len
+          }
+          return { x: pts[0].x * X, y: pts[0].y * Y }
+        }
+        st.items.forEach((prog, i) => {
+          const g = st.carry?.[i] ?? P[mc.from].item,
+            k = st.dest?.[i] ?? 0
+          const q = prog <= 1 ? along(mc.path, prog) : along(mc.branches[Math.min(k, mc.branches.length - 1)], prog - 1)
+          this.icon('' + g, q.x, q.y - 10, 0.62, 3)
+        })
+        continue
+      }
       if (mc.kind === 'cable') {
         // Towers at both ends, a wire between, gondolas riding it.
         const a = mc.path[0],

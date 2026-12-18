@@ -79,7 +79,17 @@ export type Hand = {
   task: string
 }
 export type Hire = { lv: number[] }
-export type Mach = { lv: number; items: number[]; t: number }
+// items: progress of each item on the track (0..1 on the main line; a sorter's items continue 1..2 down a
+// spur). carry/dest (sorters only): the item id and the spur index of each tracked item.
+export type Mach = { lv: number; items: number[]; t: number; carry?: number[]; dest?: number[] }
+// Per-station logistics choices (1.11.0): which products a counter or workshop accepts (undefined = all
+// of its list) and a target stock per product (undefined = the station's capacity).
+export type StationCfg = { accept?: number[]; target?: Record<string, number> }
+// Per-helper choices: only these products (undefined = any), only these routes (undefined = the job's
+// own routes plus any uncovered request in the scene).
+export type StaffCfg = { items?: number[]; routes?: [string, string][] }
+// Per-conveyor choice: only these products ride it (undefined = whatever it can carry).
+export type BeltCfg = { items?: number[] }
 export type Drop = Point & { r: number; age: number; cash: number }
 const zeros = (n: number) => Array<number>(n).fill(0)
 export type Boat = { lv: number; t: number; cargo: Cargo[] }
@@ -89,7 +99,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 10,
+  version: 11,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -138,6 +148,9 @@ export const fresh = () => ({
   boat: { lv: 0, t: 30, cargo: [] as Cargo[] } as Boat,
   tidy: [] as Tidy[], // what the last migration moved or refunded, shown once
   cols: {} as Record<string, number[]>, // slot order (item ids) each counted station was saved with
+  cfg: {} as Record<string, StationCfg>, // counters and workshops: accepted products and targets
+  staffCfg: {} as Record<string, StaffCfg>, // helpers: product and route assignment
+  beltCfg: {} as Record<string, BeltCfg>, // conveyors and sorters: item filter
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -220,6 +233,10 @@ export class Market {
   crateWait: number[] = zeros(regions.length) // seconds goods have waited in each crate with nowhere to go
   private handT: number[] = zeros(regions.length)
   private destCache = new Map<string, { r: number; room: number; score: number }[]>()
+  // Seconds each request (station:item) has been open, so helpers serve the longest-waiting first.
+  private reqAge = new Map<string, number>()
+  private reqTick = 0
+  private gapCache = new Map<number, [string, string][]>()
   target = ''
   hold = 0
   interval = 0
@@ -293,6 +310,7 @@ export class Market {
     this.openKey = key
     this.solidCache.clear()
     this.visibleCache.clear()
+    this.gapCache.clear()
   }
   // Stations that exist right now in a region.
   visible(r: number) {
@@ -525,6 +543,7 @@ export class Market {
     }
     this.boatStep(dt)
     this.waiting(dt)
+    this.ageRequests(dt)
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
@@ -624,6 +643,137 @@ export class Market {
       this.effect('hand', land, g, r)
       break
     }
+  }
+  // Requests (1.11.0): every counter, workshop, crate and upkeep station asks for the exact products it
+  // is short of. Ages are kept per request so the oldest is served first.
+  requests(r: number): { p: Station; g: number; n: number; age: number }[] {
+    const out: { p: Station; g: number; n: number; age: number }[] = []
+    for (const p of this.visible(r)) {
+      if (p.kind === 'land' || p.kind === 'source' && !p.water) continue
+      for (const g of this.takesList(p)) {
+        const n = this.need(p, g)
+        if (n > 0) out.push({ p, g, n, age: this.reqAge.get(p.id + ':' + g) || 0 })
+      }
+    }
+    return out.sort((a, b) => b.age - a.age)
+  }
+  // The products a station can take at all.
+  takesList(p: Station): number[] {
+    if (p.kind === 'make') return slots(p)
+    if (p.kind === 'shelf' || p.kind === 'ferry' || p.kind === 'bath' || p.kind === 'spring') return p.items
+    if (p.kind === 'pass') return [p.item]
+    if (p.kind === 'room') return [19]
+    if (p.kind === 'source' && p.water) return [18]
+    return []
+  }
+  private ageRequests(dt: number) {
+    this.reqTick -= dt
+    if (this.reqTick > 0) return
+    this.reqTick = 0.5
+    for (let r = 0; r < regions.length; r++) {
+      if (!this.regionOpen(r)) continue
+      for (const p of this.visible(r)) {
+        if (p.kind === 'land' || (p.kind === 'source' && !p.water)) continue
+        for (const g of this.takesList(p)) {
+          const k = p.id + ':' + g
+          if (this.need(p, g) > 0) this.reqAge.set(k, (this.reqAge.get(k) || 0) + 0.5)
+          else this.reqAge.delete(k)
+        }
+      }
+    }
+  }
+  // Station choices: accepted products and target stock.
+  accepts(p: Station, g: number) {
+    const a = this.s.cfg[p.id]?.accept
+    return !a || a.includes(g)
+  }
+  // Stock to keep by default: six batches of each ingredient at a workshop, half a counter (one
+  // helper's load), a full pile elsewhere. Small targets keep the boat and the helpers serving every request in turn
+  // instead of filling one shelf to the brim while a workshop waits for its last ingredient.
+  defaultTarget(p: Station, g: number) {
+    if (p.kind === 'make') return Math.min(p.cap, 6 * Math.max(1, p.recipe.filter((z) => z === g).length))
+    if (p.kind === 'shelf') return Math.min(p.cap, 20)
+    return p.cap
+  }
+  targetOf(p: Station, g: number) {
+    const t = this.s.cfg[p.id]?.target?.[g]
+    return Number.isFinite(t) ? Math.min(p.cap, t as number) : this.defaultTarget(p, g)
+  }
+  setCfg(id: string, patch: StationCfg) {
+    const s = this.s,
+      next = { ...(s.cfg[id] || {}), ...patch }
+    if (next.accept && next.accept.length === this.takesList(P[id]).length) delete next.accept
+    if (next.target && !Object.keys(next.target).length) delete next.target
+    if (!next.accept && !next.target) delete s.cfg[id]
+    else s.cfg[id] = next
+    this.invalidate()
+    this.commit()
+  }
+  setStaffCfg(id: string, patch: StaffCfg) {
+    const s = this.s,
+      next = { ...(s.staffCfg[id] || {}), ...patch }
+    if (next.items && !next.items.length) delete next.items
+    if (next.routes && !next.routes.length) delete next.routes
+    if (!next.items && !next.routes) delete s.staffCfg[id]
+    else s.staffCfg[id] = next
+    this.commit()
+  }
+  setBeltCfg(id: string, patch: BeltCfg) {
+    const s = this.s,
+      next = { ...(s.beltCfg[id] || {}), ...patch }
+    if (!next.items) delete s.beltCfg[id]
+    else s.beltCfg[id] = next
+    this.commit()
+  }
+  // What a conveyor or sorter can carry: its source's product, or every product of a landing pile.
+  beltItems(mc: { from: string; id: string; kind?: string }) {
+    const from = P[mc.from]
+    const all = from.kind === 'land' ? from.items : from.kind === 'laundry' || mc.kind === 'rail' ? [19] : [from.item]
+    const f = this.s.beltCfg[mc.id]?.items
+    return f ? all.filter((g) => f.includes(g)) : all
+  }
+  // Routes nobody hired covers in a scene (supply station → station that takes its product), so idle
+  // helpers can fill those requests too. Cached until hires or unlocks change.
+  gapRoutes(r: number): [string, string][] {
+    this.refresh()
+    let v = this.gapCache.get(r)
+    if (v) return v
+    const covered = new Set<string>()
+    for (const j of jobs) if (j.r === r && this.s.hired[j.id]) for (const [a, b] of j.routes) covered.add(a + '>' + b)
+    v = []
+    const vis = this.visible(r)
+    for (const from of vis) {
+      if (from.kind !== 'make' && from.kind !== 'source' && from.kind !== 'laundry' && from.kind !== 'land') continue
+      if (from.kind === 'source' && from.sweep) continue
+      const items = from.kind === 'land' ? from.items : [this.cargoOf(from)]
+      for (const to of vis) {
+        if (to.id === from.id || !items.some((g) => this.takesList(to).includes(g))) continue
+        if (to.kind === 'ferry' && from.kind === 'land') continue
+        if (!covered.has(from.id + '>' + to.id)) v.push([from.id, to.id])
+      }
+    }
+    this.gapCache.set(r, v)
+    return v
+  }
+  // Why a station cannot get a product right now: '' (nothing wrong), 'ingredient' (no open scene makes
+  // it), 'carrier' (made here or landed, but nobody carries it) or 'boat' (made abroad, not shipped).
+  blocker(p: Station, g: number): '' | 'ingredient' | 'carrier' | 'boat' {
+    if (this.need(p, g) <= 0) return ''
+    const st = this.sta(p.id)
+    const have = p.kind === 'make' ? st.i[slots(p).indexOf(g)] : p.kind === 'pass' ? st.n : p.kind === 'shelf' ? st.i[p.items.indexOf(g)] : 1
+    if (have > 0) return ''
+    const maker = regions.find((reg) => this.regionOpen(reg.id) && madeIn(reg.id).includes(g))
+    if (!maker) return 'ingredient'
+    if (maker.id !== p.r) {
+      const land = landOf(p.r)
+      const landed = land && land.items.includes(g) && this.sta(land.id).i[land.items.indexOf(g)] > 0
+      if (!landed) return 'boat'
+      const fed = machines.some((mc) => this.s.mach[mc.id] && mc.from === land.id && mc.to.includes(p.id) && this.beltItems(mc).includes(g))
+      return fed || this.dockStaffed(p.r) ? '' : 'carrier'
+    }
+    const belt = machines.some((mc) => this.s.mach[mc.id] && mc.to.includes(p.id) && this.beltItems(mc).includes(g))
+    const helper = jobs.some((j) => j.r === p.r && this.s.hired[j.id] && (j.kind === 'carry' || j.routes.length))
+    return belt || helper ? '' : 'carrier'
   }
   // Whether a scene's landing pile has a hired dock worker or a crane.
   dockStaffed(r: number) {
@@ -936,7 +1086,7 @@ export class Market {
       const land = landOf(reg.id)
       if (!land || !land.items.includes(g)) continue
       let need = 0
-      for (const q of this.visible(reg.id)) if (q.kind !== 'land' && importsOf(q).includes(g)) need += this.room(q, g)
+      for (const q of this.visible(reg.id)) if (q.kind !== 'land' && importsOf(q).includes(g)) need += this.need(q, g)
       if (need <= 0) continue
       const piled = this.sta(land.id).i[land.items.indexOf(g)],
         afloat = this.s.boat.cargo.filter((c) => c.g === g && c.to === reg.id).length
@@ -956,6 +1106,18 @@ export class Market {
   shipRoom(g: number, from: number) {
     return this.destinations(g, from).reduce((a, d) => a + d.room, 0)
   }
+  // Crate stock in scene r that could sail right now (wanted somewhere, not held back by a rule).
+  shippable(r: number) {
+    const crate = crateOf(r)
+    if (!crate || !this.regionOpen(r)) return 0
+    const cs = this.sta(crate.id)
+    let n = 0
+    for (const [k, g] of crate.items.entries()) {
+      if (!cs.i[k] || this.rule(crate.id, g).limit === 0) continue
+      n += Math.min(cs.i[k], this.shipRoom(g, r))
+    }
+    return n
+  }
   rule(crateId: string, g: number): ShipRule {
     return this.s.ship[crateId]?.[g] ?? { limit: -1, mode: 'auto', split: {} }
   }
@@ -970,65 +1132,70 @@ export class Market {
     this.invalidate()
     this.commit()
   }
-  // Plan the next boat's load from a scene's crate: [item, count, destination scene] entries.
+  // Plan the next boat's load from a scene's crate: [item, count, destination scene] entries. Crates
+  // are loaded in scene order, so the hold is shared out (1.11.0): a scene gets room in proportion to
+  // what it has waiting against what the later stops have, and within a scene each product gets its
+  // share. The first product of the first scene can no longer fill the boat on every call while a
+  // workshop elsewhere waits for its last ingredient.
   nextLoad(r: number): [number, number, number][] {
     const crate = crateOf(r)
     if (!crate) return []
     const cs = this.sta(crate.id)
-    let space = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
+    const free = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
+    const mine = this.shippable(r)
+    let later = 0
+    for (const reg of regions) if (reg.id > r) later += this.shippable(reg.id)
+    let space = mine + later > 0 ? Math.min(free, Math.max(Math.min(mine, 4), Math.ceil((free * mine) / (mine + later)))) : free
     const out: [number, number, number][] = []
-    for (const [k, g] of crate.items.entries()) {
-      if (!cs.i[k] || space <= 0) continue
+    const add = (g: number, n: number, to: number) => {
+      const row = out.find((o) => o[0] === g && o[2] === to)
+      if (row) row[1] += n
+      else out.push([g, n, to])
+      space -= n
+    }
+    const loaded = (g: number) => out.reduce((a, o) => a + (o[0] === g ? o[1] : 0), 0)
+    // What a product could still send: its stock, the shipping limit and the room at its destinations.
+    const could = (g: number, k: number) => {
       const rule = this.rule(crate.id, g)
-      if (rule.limit === 0) continue
-      let max = Math.min(cs.i[k], space, rule.limit < 0 ? 99 : rule.limit)
-      let dests = this.destinations(g, r)
-      if (rule.mode === 'manual') dests = dests.filter((d) => (rule.split[d.r] || 0) > 0)
-      if (!dests.length) continue
-      if (rule.mode === 'manual') {
-        // Proportional split by the chosen shares, each capped by the room there.
-        const total = dests.reduce((a, d) => a + (rule.split[d.r] || 0), 0)
+      if (rule.limit === 0) return 0
+      return Math.max(0, Math.min(cs.i[k], rule.limit < 0 ? 99 : rule.limit, this.shipRoom(g, r)) - loaded(g))
+    }
+    const total = crate.items.reduce((a, g, k) => a + could(g, k), 0),
+      budget = space
+    // Two passes: each product up to its share of the room, then whatever still fits.
+    for (const pass of [0, 1]) {
+      for (const [k, g] of crate.items.entries()) {
+        if (space <= 0) break
+        let max = Math.min(could(g, k), space)
+        if (pass === 0 && total > budget) max = Math.min(max, Math.max(1, Math.floor((budget * could(g, k)) / total)))
+        if (max <= 0) continue
+        const rule = this.rule(crate.id, g)
+        let dests = this.destinations(g, r)
+          .map((d) => ({ ...d, room: d.room - (out.find((o) => o[0] === g && o[2] === d.r)?.[1] || 0) }))
+          .filter((d) => d.room > 0)
+        if (rule.mode === 'manual') dests = dests.filter((d) => (rule.split[d.r] || 0) > 0)
+        if (!dests.length) continue
+        // Shared in proportion to the chosen split, or to each scene's score (room × import price ×
+        // demand swell): the best-paying scene gets the most but no scene with room is left out.
+        const weight = (d: { r: number; score: number }) => (rule.mode === 'manual' ? rule.split[d.r] || 0 : d.score)
+        const sum = dests.reduce((a, d) => a + weight(d), 0) || 1
         let left = max
         for (const d of dests) {
-          const n = Math.min(d.room, Math.round((max * (rule.split[d.r] || 0)) / total), left)
+          const n = Math.min(d.room, Math.round((max * weight(d)) / sum), left)
           if (n > 0) {
-            out.push([g, n, d.r])
+            add(g, n, d.r)
+            d.room -= n
             left -= n
-            space -= n
-          }
-        }
-        max = left
-        for (const d of dests) if (max > 0 && d.room > 0) {
-          const extra = Math.min(d.room, max)
-          const row = out.find((o) => o[0] === g && o[2] === d.r)
-          if (row) row[1] += extra
-          else out.push([g, extra, d.r])
-          max -= extra
-          space -= extra
-        }
-      } else {
-        // Automatic: the load is shared in proportion to each scene's score (room × import price ×
-        // demand swell), so the best-paying scene gets the most but no scene with room is left out.
-        const total = dests.reduce((a, d) => a + d.score, 0)
-        let left = max
-        for (const d of dests) {
-          const n = Math.min(d.room, Math.round((max * d.score) / total), left)
-          if (n > 0) {
-            out.push([g, n, d.r])
-            left -= n
-            space -= n
           }
         }
         // Rounding leftovers, and room freed by capped scenes, go to the best scenes with room.
         for (const d of dests) {
           if (left <= 0) break
-          const row = out.find((o) => o[0] === g && o[2] === d.r)
-          const extra = Math.min(d.room - (row ? row[1] : 0), left)
+          const extra = Math.min(d.room, left)
           if (extra <= 0) continue
-          if (row) row[1] += extra
-          else out.push([g, extra, d.r])
+          add(g, extra, d.r)
+          d.room -= extra
           left -= extra
-          space -= extra
         }
       }
     }
@@ -1218,41 +1385,78 @@ export class Market {
         }
         continue
       }
-      if (m.kind !== 'belt' && m.kind !== 'rail' && m.kind !== 'cable') continue
+      if (m.kind !== 'belt' && m.kind !== 'rail' && m.kind !== 'cable' && m.kind !== 'sorter') continue
       const mc = s.mach[m.id],
         from = P[m.from],
-        src = this.sta(from.id)
-      let len = 0
-      for (let k = 1; k < m.path.length; k++) len += distance(m.path[k - 1], m.path[k])
+        src = this.sta(from.id),
+        sorter = m.kind === 'sorter'
+      if (sorter) {
+        mc.carry ||= []
+        mc.dest ||= []
+      }
+      const pathLen = (pts: Point[]) => {
+        let l = 0
+        for (let k = 1; k < pts.length; k++) l += distance(pts[k - 1], pts[k])
+        return l
+      }
+      const len = pathLen(m.path) + (sorter ? Math.max(...m.branches.map(pathLen)) : 0)
       const speed = (m.kind === 'cable' ? 1.6 + 0.5 * mc.lv : 2.2 + 0.8 * mc.lv) / Math.max(1, len),
-        gap = (m.kind === 'cable' ? 1.2 : 0.45) / Math.max(1, len)
-      const item = m.kind === 'rail' ? 19 : from.item
+        gap = (m.kind === 'cable' ? 1.2 : 0.45) / Math.max(1, len),
+        end = sorter ? 2 : 1
+      const allowed = this.beltItems(m)
       // A conveyor into a crate yields to the player standing at its source with room on the stack:
       // the player transfers before machines run, so without this the belt would take every output.
       const yields = this.target === from.id && s.bag.length < this.max && m.to.some((id) => P[id]?.kind === 'ferry')
-      // Pull a new item onto the track, but only while some destination can still take it: a belt into a
-      // crate must not strip the output pile for goods no open scene wants.
+      // What to pull next. A plain belt carries its source's product while some destination asks for
+      // more than is already on the track. A sorter looks at every product waiting on its pile and takes
+      // the one with the biggest open request among its spurs, remembering which spur it is for.
       mc.t -= dt
       const last = mc.items[mc.items.length - 1]
-      const wanted = m.to.reduce((a, id) => a + (P[id] ? this.need(P[id], item) : 0), 0) > mc.items.length
-      if (mc.t <= 0 && src.n > 0 && !yields && wanted && mc.items.length < 20 && (last === undefined || last > gap)) {
-        this.takeOne(from, item)
+      let pull = -1,
+        spur = 0
+      if (sorter) {
+        let bestN = 0
+        for (const g of allowed) {
+          if (this.supply(from, g) <= 0) continue
+          m.to.forEach((id, k) => {
+            const inflight = mc.carry!.filter((c, i) => c === g && mc.dest![i] === k).length
+            const n = (P[id] ? this.need(P[id], g) : 0) - inflight
+            if (n > bestN) {
+              bestN = n
+              pull = g
+              spur = k
+            }
+          })
+        }
+      } else {
+        const item = m.kind === 'rail' ? 19 : from.item
+        if (allowed.includes(item) && src.n > 0 && m.to.reduce((a, id) => a + (P[id] ? this.need(P[id], item) : 0), 0) > mc.items.length) pull = item
+      }
+      if (mc.t <= 0 && pull >= 0 && !yields && mc.items.length < 20 && (last === undefined || last > gap)) {
+        this.takeOne(from, pull)
         mc.items.push(0)
+        if (sorter) {
+          mc.carry!.push(pull)
+          mc.dest!.push(spur)
+        }
         mc.t = 0.12
       }
-      // Advance. The lead item blocks when the destination is full.
+      // Advance. The lead item blocks when its destination is full; the others keep their spacing.
       for (let k = 0; k < mc.items.length; k++) {
-        const limit = k === 0 ? 1 : mc.items[k - 1] - gap
+        const limit = k === 0 ? end : mc.items[k - 1] - gap
         mc.items[k] = Math.min(limit, mc.items[k] + dt * speed)
       }
-      if (mc.items.length && mc.items[0] >= 1) {
+      if (mc.items.length && mc.items[0] >= end) {
+        const item = sorter ? mc.carry![0] : m.kind === 'rail' ? 19 : from.item
+        const targets = sorter ? [m.to[mc.dest![0]], ...m.to.filter((_, k) => k !== mc.dest![0])] : m.to
         let ok = false
-        for (const id of m.to) {
+        for (const id of targets) {
           const dest = P[id],
             ds = this.sta(id)
+          if (!dest) continue
           if (dest.kind === 'make') {
             const k = slots(dest).indexOf(item)
-            if (k >= 0 && ds.i[k] < dest.cap) {
+            if (k >= 0 && ds.i[k] < dest.cap && this.accepts(dest, item)) {
               ds.i[k]++
               ok = true
             }
@@ -1261,14 +1465,20 @@ export class Market {
             ok = true
           } else if (dest.kind === 'shelf' || dest.kind === 'ferry') {
             const k = dest.items.indexOf(item)
-            if (k >= 0 && ds.i[k] < dest.cap && (dest.kind === 'shelf' || this.need(dest, item) > 0)) {
+            if (k >= 0 && ds.i[k] < dest.cap && this.accepts(dest, item) && (dest.kind === 'shelf' || this.need(dest, item) > 0)) {
               ds.i[k]++
               ok = true
             }
           }
           if (ok) break
         }
-        if (ok) mc.items.shift()
+        if (ok) {
+          mc.items.shift()
+          if (sorter) {
+            mc.carry!.shift()
+            mc.dest!.shift()
+          }
+        }
       }
     }
   }
@@ -1571,15 +1781,15 @@ export class Market {
     return true
   }
   // Helpers -----------------------------------------------------------------
-  private need(to: Station, cargo: number) {
+  need(to: Station, cargo: number) {
     const st = this.sta(to.id)
     if (to.kind === 'make') {
       const k = slots(to).indexOf(cargo)
-      return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+      return k < 0 || !this.accepts(to, cargo) ? 0 : Math.max(0, this.targetOf(to, cargo) - st.i[k])
     }
     if (to.kind === 'shelf') {
       const k = to.items.indexOf(cargo)
-      return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+      return k < 0 || !this.accepts(to, cargo) ? 0 : Math.max(0, this.targetOf(to, cargo) - st.i[k])
     }
     if (to.kind === 'ferry') {
       // A crate wants only what some open scene can still take: surplus stays on the source pile or
@@ -1590,11 +1800,11 @@ export class Market {
     }
     if (to.kind === 'room') return cargo === 19 && !st.w && st.t !== 1 ? 1 : 0
     if (to.kind === 'bath' || to.kind === 'spring') return cargo === to.items[0] ? Math.max(0, to.cap - st.n) : 0
-    if (to.kind === 'pass') return cargo === to.item ? Math.max(0, to.cap - st.n) : 0
+    if (to.kind === 'pass') return cargo === to.item && this.accepts(to, cargo) ? Math.max(0, this.targetOf(to, cargo) - st.n) : 0
     if (to.kind === 'source') return to.water && cargo === 18 && st.w < 0.55 ? 2 : 0
     return 0
   }
-  private supply(from: Station, g = -1) {
+  supply(from: Station, g = -1) {
     const st = this.sta(from.id)
     if (from.kind === 'land') {
       const k = from.items.indexOf(g)
@@ -1602,7 +1812,7 @@ export class Market {
     }
     return from.kind === 'source' || from.kind === 'make' || from.kind === 'laundry' ? st.n : 0
   }
-  private cargoOf(from: Station) {
+  cargoOf(from: Station) {
     return from.kind === 'laundry' ? 19 : from.item
   }
   // Every item a helper could pick up here (landing piles hold several kinds).
@@ -1639,28 +1849,12 @@ export class Market {
         return
       }
     }
-    let best: { score: number; from: Station; to: Station; g: number } | undefined
-    for (const [a, b] of j.routes) {
-      const from = P[a],
-        to = P[b]
-      if (!this.exists(from) || !this.exists(to)) continue
-      for (const g of this.cargos(from)) {
-      const have = this.supply(from, g),
-        want = this.need(to, g)
-      if (!have || !want) continue
-      let score = Math.min(have, want)
-      if (to.kind === 'shelf' && this.sta(to.id).i[to.items.indexOf(g)] === 0) score += 10
-      // Feed higher-tier recipes: a brewed tea is worth more than the dried herb sold raw.
-      if (to.kind === 'make' && price[to.item] > price[g] * 1.5) score += 8
-      if (to.kind === 'room' || to.kind === 'bath') score += 15
-      if (to.kind === 'source') score += 10
-      if (to.kind === 'ferry') score += this.sta(to.id).i[to.items.indexOf(g)] === 0 ? 4 : -2
-      if (to.kind === 'make' && this.sta(to.id).i[slots(to).indexOf(g)] >= 4) score -= 5
-      if (from.kind === 'make' && this.sta(from.id).n >= from.cap - 1) score += 6
-      if (from.kind === 'land') score += 12
-      if (!best || score > best.score) best = { score, from, to, g }
-      }
-    }
+    // Candidate routes: the player's assignment if any, else the job's own routes; a carrier with
+    // nothing to do on them helps with any request in the scene that no hired helper covers. A
+    // product filter narrows what the helper will carry.
+    const cfg = s.staffCfg[j.id]
+    let best = this.pick(j, cfg, cfg?.routes?.length ? cfg.routes : j.routes)
+    if (!best && !cfg?.routes?.length && j.kind === 'carry') best = this.pick(j, cfg, this.gapRoutes(j.r))
     if (best) {
       h.cargo = best.g
       h.from = best.from.id
@@ -1673,6 +1867,34 @@ export class Market {
       h.ph = 3
       // A server only leaves the counter when burgers are waiting on the bench.
     }
+  }
+  // The most useful carry among some routes: the biggest fillable request, longest-waiting first.
+  private pick(j: Job, cfg: StaffCfg | undefined, pairs: [string, string][]) {
+    let best: { score: number; from: Station; to: Station; g: number } | undefined
+    for (const [a, b] of pairs) {
+      const from = P[a],
+        to = P[b]
+      if (!from || !to || !this.exists(from) || !this.exists(to)) continue
+      for (const g of this.cargos(from)) {
+      if (cfg?.items?.length && !cfg.items.includes(g)) continue
+      const have = this.supply(from, g),
+        want = this.need(to, g)
+      if (!have || !want) continue
+      let score = Math.min(have, want)
+      score += Math.min(20, (this.reqAge.get(to.id + ':' + g) || 0) * 0.5)
+      if (to.kind === 'shelf' && this.sta(to.id).i[to.items.indexOf(g)] === 0) score += 10
+      // Feed higher-tier recipes: a brewed tea is worth more than the dried herb sold raw.
+      if (to.kind === 'make' && price[to.item] > price[g] * 1.5) score += 8
+      if (to.kind === 'room' || to.kind === 'bath') score += 15
+      if (to.kind === 'source') score += 10
+      if (to.kind === 'ferry') score += this.sta(to.id).i[to.items.indexOf(g)] === 0 ? 4 : -2
+      if (to.kind === 'make' && this.sta(to.id).i[slots(to).indexOf(g)] >= 4) score -= 5
+      if (from.kind === 'make' && this.sta(from.id).n >= from.cap - 1) score += 6
+      if (from.kind === 'land') score += 12
+      if (!best || score > best.score) best = { score, from, to, g }
+      }
+    }
+    return best
   }
   private helper(j: Job, dt: number) {
     const s = this.s,
@@ -1782,9 +2004,9 @@ export class Market {
         if (!h.qty) h.ph = 0
       } else {
         // Destination full: find another taker for the same cargo, else wait.
-        const alt = jobById[j.id].routes
+        const alt = [...jobById[j.id].routes, ...this.gapRoutes(j.r)]
           .map(([, b]) => P[b])
-          .find((q) => q.id !== p.id && this.exists(q) && this.need(q, g) > 0)
+          .find((q) => q && q.id !== p.id && this.exists(q) && this.need(q, g) > 0)
         if (alt) h.to = alt.id
         else if (j.at) {
           // Counter full: go back to serving and bring the stack along for later.

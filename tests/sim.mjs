@@ -79,9 +79,9 @@ if (process.argv[1].endsWith('sim.mjs')) {
     const s = fresh(), m = new Market(s)
     s.open.push('v.duck', 'v.berry', 'v.bee', 'r1', 'r2', 'i.cafe')
     const crate = G.crateOf(0)
-    assert(crate.items.includes(22) && crate.items.includes(5), 'village crate accepts honey and bouquets ' + crate.items)
+    assert(crate.items.includes(22) && crate.items.includes(6), 'village crate accepts honey and egg cartons ' + crate.items)
     m.sta('v.ferry').i[crate.items.indexOf(22)] = 5
-    m.sta('v.ferry').i[crate.items.indexOf(5)] = 3
+    m.sta('v.ferry').i[crate.items.indexOf(6)] = 3
     s.player = { x: 30, y: 12 }
     s.guests = []
     let arrived = false
@@ -89,7 +89,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
     // The boat loads on one call and unloads on the next, so goods ride it visibly for a whole period.
     // The free dock hand then carries arrivals on, so count the landing pile and the counters together.
     const hillHoney0 = () => landed(1, 22) + m.sta('h.shelf').i[byId['h.shelf'].items.indexOf(22)]
-    const innBouquets = () => landed(2, 5) + m.sta('i.cshelf').i[byId['i.cshelf'].items.indexOf(5)]
+    const innBouquets = () => landed(2, 6) + m.sta('i.cshelf').i[byId['i.cshelf'].items.indexOf(6)]
     let afloat = false
     for (let i = 0; i < 75 * 30 && !arrived; i++) {
       m.step(1 / 30)
@@ -103,16 +103,18 @@ if (process.argv[1].endsWith('sim.mjs')) {
     assert(m.missing(byId['i.cshelf']).some(([g, r]) => g === 16 && r === 1), 'café reports missing tea from the hillside')
     // The player can carry arrivals from the landing pile to the counter too.
     s.region = 2
-    m.sta('i.land').i[G.landOf(2).items.indexOf(5)] = 3
+    m.sta('i.land').i[G.landOf(2).items.indexOf(6)] = 3
     at(m, 'i.land', 0, 0.3)
     tick(m, 1)
-    assert(s.bag.includes(5), 'player picked bouquets off the landing pile: ' + s.bag)
+    assert(s.bag.includes(6), 'player picked egg cartons off the landing pile: ' + s.bag)
     at(m, 'i.cshelf')
     tick(m, 1)
-    assert(m.sta('i.cshelf').i[0] >= 1, 'bouquets reached the café shelf')
+    assert(m.sta('i.cshelf').i[byId['i.cshelf'].items.indexOf(6)] >= 1, 'egg cartons reached the café shelf')
     // Offline: a full crate is delivered while the game was closed, and the free dock hand puts it on the shelf.
     const hillHoney = () => landed(1, 22) + m.sta('h.shelf').i[byId['h.shelf'].items.indexOf(22)] + s.boat.cargo.filter((c) => c.g === 22).length
     const hadHoney = hillHoney()
+    // (The apothecary keeps half a shelf by default; ask for a full one so all 8 jars are wanted.)
+    m.setCfg('h.shelf', { target: { 22: 40 } })
     m.sta('v.ferry').i[crate.items.indexOf(22)] = 8
     s.at -= 3600e3
     G.settle(s)
@@ -130,7 +132,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
       s.hands[id] = { x: j.home.x, y: j.home.y, ph: 0, from: '', to: '', cargo: -1, qty: 0, delay: 0, task: '' }
     }
     m.sta('v.jar').n = 6
-    m.sta('v.wrap').n = 6
+    m.sta('v.pack').n = 6
     s.player = { x: 30, y: 12 }
     let crateFilled = false, landed = false, cafe = false
     for (let i = 0; i < 120 * 30 && !cafe; i++) {
@@ -139,7 +141,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
       const cs = m.sta('v.ferry')
       if (cs.i.some((n) => n > 0)) crateFilled = true
       if (m.landing(2).length) landed = true
-      if (m.sta('i.cshelf').i[0] > 0 || m.sta('h.shelf').i[3] > 0) cafe = true
+      if (m.sta('i.cshelf').i[byId['i.cshelf'].items.indexOf(6)] > 0) cafe = true
     }
     assert(crateFilled, 'clerk filled the crate')
     assert(landed, 'boat unloaded onto the landing pile')
@@ -153,14 +155,13 @@ if (process.argv[1].endsWith('sim.mjs')) {
     m.setRule('v.ferry', 22, { limit: -1, mode: 'auto' })
     const auto = m.nextLoad(0).filter(([g]) => g === 22)
     assert(auto.length >= 1 && auto[0][2] >= 0, 'auto mode picks a destination scene: ' + JSON.stringify(auto))
-    // Strawberry jam can go to the apothecary (scene 1) or the café (scene 2): split it, or send it to one place only.
+    // Strawberry jam is an ingredient for the inn's toast table (and the windmill's jam buns when open):
+    // the crate ships it there only, and a manual choice can pin one destination.
     m.sta('v.ferry').i[G.crateOf(0).items.indexOf(7)] = 12
-    m.setRule('v.ferry', 7, { mode: 'manual', split: { 1: 1, 2: 1 } })
-    const manual = m.nextLoad(0).filter(([g]) => g === 7)
-    assert(manual.some(([, , to]) => to === 1) && manual.some(([, , to]) => to === 2), 'manual split sends jam to both scenes: ' + JSON.stringify(manual))
-    m.setRule('v.ferry', 7, { mode: 'manual', split: { 2: 2 } })
+    assert(!G.byId['h.shelf'].items.includes(7) && !G.byId['n.shelf'].items.includes(7), 'jam is no longer resold at the apothecary or the night stall')
+    m.setRule('v.ferry', 7, { mode: 'manual', split: { 2: 1 } })
     const only = m.nextLoad(0).filter(([g]) => g === 7)
-    assert(only.length && only.every(([, , to]) => to === 2), 'manual split can target one scene: ' + JSON.stringify(only))
+    assert(only.length && only.every(([, , to]) => to === 2), 'manual choice sends jam to the inn only: ' + JSON.stringify(only))
     m.setRule('v.ferry', 7, { limit: -1, mode: 'auto', split: {} })
     m.setRule('v.ferry', 22, { limit: -1, mode: 'auto', split: {} })
     assert(!s.ship['v.ferry'], 'default rules are not stored')
@@ -169,19 +170,23 @@ if (process.argv[1].endsWith('sim.mjs')) {
     // With 12 jars and several open scenes that want jam, auto mode shares them rather than sending all to one place.
     const openDests = m.destinations(7, 0).length
     assert(openDests < 2 || autoJam.length >= 2, 'auto mode shares jam between scenes: ' + JSON.stringify(autoJam) + ' of ' + openDests)
-    assert(autoJam.reduce((a, [, n]) => a + n, 0) === 12, 'auto mode ships the whole crate: ' + JSON.stringify(autoJam))
-    // 1.9.0: more buyers. Roasted tea sells at the café and the night stall, lanterns at the village market
-    // and the market street, herbal tea at the seafood stall; the crates follow the data.
-    assert([2, 4].every((r) => G.shipTargets(33, 7).some((q) => q.r === r)), 'roasted tea has buyers at the inn and the night market')
-    assert([0, 3].every((r) => G.shipTargets(25, 4).some((q) => q.r === r)), 'lanterns have buyers at the village and the town')
-    assert(G.shipTargets(16, 1).some((q) => q.r === 5), 'herbal tea has a buyer at the pier')
-    assert(G.crateOf(7).items.includes(33) && G.landOf(2).items.includes(33), 'crate and landing lists follow the new buyers')
+    // The load is what the destinations ask for (the toast table keeps six jars by default), never more.
+    const asked = m.shipRoom(7, 0)
+    assert(autoJam.reduce((a, [, n]) => a + n, 0) === Math.min(12, asked), 'auto mode ships what is asked for: ' + JSON.stringify(autoJam) + ' asked ' + asked)
+    // 1.11.0: shops with a theme. Every product is sold in one or two places; every shelf lists 2–5.
+    for (const p of G.stations) if (p.kind === 'shelf') assert(p.items.length >= 2 && p.items.length <= 5, p.id + ' sells 2–5 products: ' + p.items)
+    for (let g = 0; g < G.goods.length; g++) {
+      const sold = G.stations.filter((p) => (p.kind === 'shelf' && p.items.includes(g)) || (p.kind === 'pass' && p.item === g))
+      assert(sold.length <= 2, G.t(G.goods[g]) + ' is sold in at most two places: ' + sold.map((p) => p.id))
+    }
+    assert(G.shipTargets(25, 4).every((q) => q.r === 3), 'lanterns only travel to the market street')
+    assert(!G.crateOf(7).items.includes(33), 'roasted tea stays on the terraces')
     // Offline: with staff hired, crates fill and landings empty between boats.
-    m.sta('v.wrap').n = 8
+    m.sta('v.pack').n = 8
     s.boat.cargo = []
     s.at -= 3600e3
     G.settle(s)
-    assert(m.sta('v.wrap').n < 8, 'clerk loaded the crate while away: ' + m.sta('v.wrap').n)
+    assert(m.sta('v.pack').n < 8, 'clerk loaded the crate while away: ' + m.sta('v.pack').n)
     log('PASS shipping staff: clerk → crate → boat → landing → dock worker → café; limits; offline logistics')
   }
   // 2. Hire pads drain cash while standing, then helpers work.

@@ -457,6 +457,37 @@ npc.teaserver,Qing Ye,青叶
 npc.cclean,Xiao Lu,小露
 npc.ccash2,Ming Ming,茗茗
 mach.cable,Cable car,缆车
+mach.sorter,Sorting conveyor,分拣传送带
+mach.d.sorter,Takes goods from {from} and sends each kind to {to}.,把{from}的货按种类分送到{to}。
+ui.block.ingredient,Missing ingredient: {item},缺少原料：{item}
+ui.block.carrier,Nobody carries {item} here,没人搬运：{item}
+ui.block.boat,{item} has not arrived by boat,等小船运来：{item}
+ui.dest,Destination: {place},目的地：{place}
+ui.dest.auto,Destination: auto,目的地：自动
+ui.dest.off,Do not ship,不发
+ui.accept.on,Accepting,收
+ui.accept.off,Not accepting,不收
+ui.target,Target {n},目标{n}
+ui.reqs,Requests now,当前需求
+ui.reqsNone,Nothing requested right now.,现在没有需求。
+ui.req,{item} × {n},{item}×{n}
+ui.staff.cfg,Assign,分工
+ui.staff.any,Carries anything that is requested (own routes first),搬任何需要的货（先走自己的线路）
+ui.staff.items,Only these products:,只搬这些货：
+ui.staff.routes,Routes:,线路：
+ui.staff.hint,Tap products to limit what this helper carries. With nothing chosen they carry whatever is requested.,点商品可以限定这位伙伴只搬什么；什么都不选就搬任何需要的货。
+ui.staff.on,Carries,搬
+ui.staff.off,Skips,不搬
+ui.belt.carry,Carries: {items},运送：{items}
+ui.belt.route,{from} → {to},{from} → {to}
+ui.belt.track,{n} on the track,带上{n}件
+ui.belt.filter,Tap a product to stop or allow it on this conveyor.,点商品可以让这条传送带不运它或运它。
+ui.belt.spur,Spur {n}: {to},支线{n}：{to}
+ui.belt.on,Carries,运
+ui.belt.off,Skips,不运
+ui.shop.theme,Sells: {items},售卖：{items}
+ui.gap,Helping out,帮忙补位
+ui.shop.hint,Tap a product to stop stocking it here; set a target to keep only that many.,点商品可以让这里不再进货；设目标库存就只补到那么多。
 mach.d.cable,Carries leaves from {from} down to {to}.,把{from}的茶青吊运到{to}。
 ui.tide,Next tide in {n} s,下一潮 {n}秒
 ui.tideNow,The tide is in!,涨潮啦！

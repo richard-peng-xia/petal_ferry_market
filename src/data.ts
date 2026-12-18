@@ -332,7 +332,7 @@ const gate = (id: string, r: number, x: number, y: number, to: number) =>
 // Region 0: Reed Landing (starting village)
 source('v.bed', 0, 4, 10.2, 's.bed', 0, 0.5, { cap: 40, sweep: true, flat: true })
 make('v.wrap', 0, 8, 10.2, 's.wrap', 5, [0, 0], 1.2)
-shelf('v.shelf', 0, 13, 10.2, [5, 6, 7, 22, 16, 31, 37, 25])
+shelf('v.shelf', 0, 13, 10.2, [5, 6, 7, 22])
 till('v.till', 0, 17, 10.2, 'v.shelf')
 plot('v.p.duck', 0, 6, 5.35, 'z1', 48, 'v.duck')
 source('v.nest', 0, 4, 5.35, 's.nest', 1, 2, { group: 'v.duck', yield: 4, cap: 40 })
@@ -368,7 +368,7 @@ source('h.well', 1, 4, 10.2, 's.well', 18, 0.4, { cap: 24, yield: 3 })
 make('h.rack', 1, 9, 10.2, 's.rack', 15, [12, 12], 1.5)
 make('h.pot', 1, 14, 10.2, 's.brew', 16, [15, 13], 2, { group: 'h.mum' })
 make('h.stove', 1, 19, 10.2, 's.stove', 17, [14, 14, 15], 2.5, { group: 'h.osm' })
-shelf('h.shelf', 1, 25, 10.2, [15, 16, 17, 22, 7, 35], { key: 's.apoth' })
+shelf('h.shelf', 1, 25, 10.2, [15, 16, 17, 22], { key: 's.apoth' })
 till('h.till', 1, 29, 10.2, 'h.shelf')
 hire('h.h.water', 1, 2.3, 13.2, 'h.water')
 hire('h.h.herb', 1, 6.5, 13.2, 'h.herb')
@@ -395,7 +395,7 @@ add(base('i.bath', 2, 34, 5.35, 'bath', 's.bath', { cap: 24, items: [20] }))
 add(base('i.laundry', 2, 12, 10.2, 'laundry', 's.laundry', { item: 19, time: 1.2, cap: 24 }))
 source('i.paper', 2, 18, 10.2, 's.paper', 20, 1.2, { cap: 40, yield: 2 })
 plot('i.p.cafe', 2, 28, 10.2, 'z11', 2000, 'i.cafe')
-shelf('i.cshelf', 2, 26, 10.2, [5, 16, 7, 37, 29, 36, 6, 35, 33], { group: 'i.cafe', key: 's.cafe' })
+shelf('i.cshelf', 2, 26, 10.2, [16, 36, 37, 35, 6], { group: 'i.cafe', key: 's.cafe' })
 make('i.toast', 2, 22, 10.2, 's.toast', 37, [31, 7], 1.5, { group: 'i.cafe' })
 till('i.ctill', 2, 30, 10.2, 'i.cshelf', { group: 'i.cafe' })
 plot('i.p.spring', 2, 37, 10.2, 'z12', 3200, 'i.spring', { group: 'i.cafe' })
@@ -408,6 +408,7 @@ hire('i.h.ccash', 2, 32, 13.2, 'i.ccash', { group: 'i.cafe' })
 build('i.b.washer', 2, 14.5, 13.2, 'i.washer')
 build('i.b.kiosk', 2, 7.5, 13.2, 'i.kiosk')
 build('i.b.rail', 2, 15, 7.5, 'i.rail')
+build('i.b.sorter', 2, 20, 13.2, 'i.sorter', { group: 'i.cafe' })
 deco('i.d1', 2, 40, 5.35, 'lantern', 800)
 deco('i.d2', 2, 44, 5.35, 'pots', 1000)
 deco('i.d3', 2, 42, 10.2, 'bench', 1300)
@@ -422,7 +423,7 @@ make('t.oven', 3, 17, 5.35, 's.oven', 9, [4], 2, { group: 't.bake' })
 make('t.build', 3, 22, 5.35, 's.build', 11, [10, 9], 1.2, { group: 't.bake' })
 add(base('t.pass', 3, 27, 5.35, 'pass', 's.pass', { group: 't.bake', cap: 24, item: 11, q: { x: 1, y: 0 } }))
 make('t.fry', 3, 4, 10.2, 's.chip', 8, [3, 3], 2)
-shelf('t.shelf', 3, 9, 10.2, [8, 7, 22, 17, 31, 34, 25], { key: 's.street' })
+shelf('t.shelf', 3, 9, 10.2, [8, 17, 34, 25], { key: 's.street' })
 till('t.till', 3, 13, 10.2, 't.shelf')
 add(base('t.tab1', 3, 21, 10.2, 'table', 's.table', { group: 't.bake', time: 8 }))
 add(base('t.tab2', 3, 25, 10.2, 'table', 's.table', { group: 't.bake', time: 8 }))
@@ -439,6 +440,7 @@ build('t.b.belt1', 3, 6, 4.65, 't.belt1')
 build('t.b.belt2', 3, 15, 4.65, 't.belt2', { group: 't.bake' })
 build('t.b.selfpay', 3, 11, 13.2, 't.selfpay')
 build('t.b.boost', 3, 8, 7.5, 't.boost')
+build('t.b.sorter', 3, 6, 8.6, 't.sorter')
 deco('t.d1', 3, 38, 5.35, 'flags', 1500)
 deco('t.d2', 3, 38, 10.2, 'fountain', 2400)
 deco('t.d3', 3, 44, 5.35, 'lantern', 1800)
@@ -452,7 +454,7 @@ plot('n.p.sweet', 4, 18.5, 5.35, 'z13', 4000, 'n.sweet')
 source('n.sugar', 4, 16, 5.35, 's.sugar', 26, 1.5, { group: 'n.sweet', yield: 3, cap: 40 })
 make('n.tang', 4, 21, 5.35, 's.tang', 27, [26, 26], 1.5, { group: 'n.sweet' })
 make('n.lamp', 4, 6, 10.2, 's.lamp', 25, [23, 23, 24], 2.4)
-shelf('n.shelf', 4, 13, 10.2, [25, 27, 5, 22, 7, 29, 34, 11, 33], { key: 's.nightstall' })
+shelf('n.shelf', 4, 13, 10.2, [25, 27, 29], { key: 's.nightstall' })
 till('n.till', 4, 17, 10.2, 'n.shelf')
 hire('n.h.lamp', 4, 6, 13.2, 'n.lamp')
 hire('n.h.stock', 4, 10, 13.2, 'n.stock')
@@ -470,7 +472,7 @@ source('f.net', 5, 4, 5.35, 's.net', 28, 0, { cap: 60, tide: 40, burst: 35 })
 make('f.grill', 5, 9, 5.35, 's.fishgrill', 29, [28], 2)
 plot('f.p.dry', 5, 14, 5.35, 'z14', 5000, 'f.dry')
 make('f.dry', 5, 14, 5.35, 's.fishdry', 34, [28, 28], 2.5, { group: 'f.dry' })
-shelf('f.shelf', 5, 16, 10.2, [29, 34, 8, 7, 31, 22, 25, 16], { key: 's.seastall' })
+shelf('f.shelf', 5, 16, 10.2, [29, 34, 8], { key: 's.seastall' })
 till('f.till', 5, 20, 10.2, 'f.shelf')
 hire('f.h.fish', 5, 6.5, 7.5, 'f.fish')
 hire('f.h.cook', 5, 11, 13.2, 'f.cook')
@@ -488,7 +490,7 @@ make('w.mill', 6, 10, 5.35, 's.windmill', 4, [30], 2, { wind: true })
 make('w.oven', 6, 15, 5.35, 's.breadoven', 31, [4, 4], 2)
 plot('w.p.jam', 6, 21, 5.35, 'z15', 7000, 'w.jam')
 make('w.churn', 6, 21, 5.35, 's.jambun', 35, [31, 7], 1.5, { group: 'w.jam' })
-shelf('w.shelf', 6, 12, 10.2, [31, 35, 16, 7, 22, 29, 6, 37], { key: 's.bakery' })
+shelf('w.shelf', 6, 12, 10.2, [31, 35], { key: 's.bakery' })
 till('w.till', 6, 16, 10.2, 'w.shelf')
 hire('w.h.farm', 6, 6.5, 7.5, 'w.farm')
 hire('w.h.baker', 6, 13, 7.5, 'w.baker')
@@ -513,7 +515,7 @@ add(base('c.tab1', 7, 27, 10.2, 'table', 's.table', { time: 7 }))
 add(base('c.tab2', 7, 31, 10.2, 'table', 's.table', { time: 7 }))
 plot('c.p.tab3', 7, 35, 10.2, 's.table', 8000, 'c.tab3')
 add(base('c.tab3', 7, 35, 10.2, 'table', 's.table', { group: 'c.tab3', time: 7 }))
-shelf('c.shelf', 7, 12, 10.2, [33, 36, 31, 7, 17, 25, 27, 35], { key: 's.teastall' })
+shelf('c.shelf', 7, 12, 10.2, [33, 36], { key: 's.teastall' })
 till('c.till', 7, 16, 10.2, 'c.shelf')
 hire('c.h.pick', 7, 6.5, 7.5, 'c.pick')
 hire('c.h.roast', 7, 18.5, 7.5, 'c.roast')
@@ -823,13 +825,14 @@ export type Machine = {
   id: string
   r: number
   key: string
-  kind: 'belt' | 'sprinkler' | 'selfpay' | 'washer' | 'boost' | 'kiosk' | 'rail' | 'cable' | 'crane'
+  kind: 'belt' | 'sprinkler' | 'selfpay' | 'washer' | 'boost' | 'kiosk' | 'rail' | 'cable' | 'crane' | 'sorter'
   from: string
   to: string[]
   at: string
   cost: number
   need: number // hired helpers required anywhere
-  path: Point[] // belt track in tiles
+  path: Point[] // belt track in tiles (a sorter's main line, up to the junction)
+  branches: Point[][] // sorter only: one spur per destination, from the junction
 }
 export const machines: Machine[] = []
 const machine = (
@@ -840,7 +843,7 @@ const machine = (
   cost: number,
   need: number,
   extra: Partial<Machine> = {},
-) => machines.push({ id, r, key, kind, from: '', to: [], at: '', cost, need, path: [], ...extra })
+) => machines.push({ id, r, key, kind, from: '', to: [], at: '', cost, need, path: [], branches: [], ...extra })
 const belt = (id: string, r: number, from: string, to: string, cost: number, need: number, path: Point[]) =>
   machine(id, r, 'mach.belt', 'belt', cost, need, { from, to: [to], path })
 belt('v.belt1', 0, 'v.bed', 'v.wrap', 700, 7, [
@@ -865,6 +868,30 @@ belt('h.belt1', 1, 'h.mint', 'h.rack', 900, 7, [
 machine('h.selfpay', 1, 'mach.selfpay', 'selfpay', 1200, 8, { at: 'h.till' })
 machine('i.washer', 2, 'mach.washer', 'washer', 1800, 10, { at: 'i.laundry' })
 machine('i.kiosk', 2, 'mach.kiosk', 'kiosk', 2000, 10, { at: 'i.desk' })
+// Sorting conveyor (1.11.0): takes whatever waits on the inn's landing pile and sends each product down
+// the spur of the counter or workshop that asked for it (bread and jam to the toast table, the rest to
+// the café counter).
+machine('i.sorter', 2, 'mach.sorter', 'sorter', 2400, 11, {
+  from: 'i.land',
+  to: ['i.toast', 'i.cshelf'],
+  path: [
+    { x: 11.2, y: 13.6 },
+    { x: 11.2, y: 12.6 },
+    { x: 19.5, y: 12.6 },
+  ],
+  branches: [
+    [
+      { x: 19.5, y: 12.6 },
+      { x: 22, y: 12.6 },
+      { x: 22, y: 11.6 },
+    ],
+    [
+      { x: 19.5, y: 12.6 },
+      { x: 26, y: 12.6 },
+      { x: 26, y: 11.6 },
+    ],
+  ],
+})
 machine('i.rail', 2, 'mach.rail', 'rail', 2600, 11, {
   from: 'i.laundry',
   to: [1, 2, 3, 4, 5, 6].map((k) => 'i.room' + k),
@@ -883,6 +910,28 @@ belt('t.belt2', 3, 't.mill', 't.oven', 2800, 14, [
   { x: 15.85, y: 4.8 },
 ])
 machine('t.selfpay', 3, 'mach.selfpay', 'selfpay', 2600, 14, { at: 't.till' })
+// Splitting conveyor (1.11.0): lotus roots from the pond go to whichever of the griddle and the fryer
+// asks, so neither starves while the other overflows.
+machine('t.sorter', 3, 'mach.sorter', 'sorter', 2000, 14, {
+  from: 't.pond',
+  to: ['t.griddle', 't.fry'],
+  path: [
+    { x: 2.6, y: 6.2 },
+    { x: 2.6, y: 7.6 },
+  ],
+  branches: [
+    [
+      { x: 2.6, y: 7.6 },
+      { x: 8, y: 7.6 },
+      { x: 8, y: 6.7 },
+    ],
+    [
+      { x: 2.6, y: 7.6 },
+      { x: 2.6, y: 8.9 },
+      { x: 4, y: 8.9 },
+    ],
+  ],
+})
 machine('t.boost', 3, 'mach.boost', 'boost', 3000, 15, { at: 't.griddle' })
 belt('n.belt1', 4, 'n.cpaper', 'n.lamp', 4500, 18, [
   { x: 4.6, y: 6.2 },

@@ -84,12 +84,15 @@ try {
   }, 20000)
   await shot('belt')
   console.log('PASS conveyor carries flowers to the bench')
-  // 4b. Delivery boat: bouquets dropped in the village crate reach the café by boat.
+  // 4b. Delivery boat: egg cartons dropped in the village crate reach the café by boat.
   await dbg()
   await tap('#unlockall')
   await closePanel()
-  await walk(8, 11.0)
-  await until((s) => s.bag.split(',').filter((x) => x === '5').length >= 1, 25000)
+  await walk(8, 6.2)
+  await until((s) => s.bag.split(',').filter((x) => x === '6').length >= 1, 25000)
+  // Round the wrapping bench (solid at x 7–9, y 8.1–9.7) on the way down to the pier.
+  await walk(5.5, 7.6)
+  await walk(5.5, 11.0)
   await walk(8.8, 14.4)
   await until((s) => sta(s, 'v.ferry') && sta(s, 'v.ferry').i.some((n) => n > 0), 8000)
   await shot('crate')
@@ -133,27 +136,41 @@ try {
   await until((s) => s.hired.includes('v.clerk'), 6000)
   await walk(8.8, 14.4)
   await wait(400)
-  const [tx, ty] = (await state()).tap.split(',').map(Number)
-  await page.touchscreen.tap(tx, ty)
-  await page.locator('button[id^="ship-v.ferry-"]').first().waitFor({ timeout: 4000 })
+  // (The clerk works at this crate; if a tap lands on them instead, close and tap again.)
+  for (let i = 0; i < 3; i++) {
+    const [tx, ty] = (await state()).tap.split(',').map(Number)
+    await page.touchscreen.tap(tx, ty)
+    if (await page.locator('button[id^="ship-v.ferry-"]').first().waitFor({ timeout: 2500 }).then(() => true, () => false)) break
+    await closePanel()
+    await wait(600)
+  }
+  await page.locator('button[id^="ship-v.ferry-"]').first().waitFor({ timeout: 1000 })
   await shot('crate-panel')
-  // Strawberry jam: auto mode names a destination; manual mode lets us split it across scenes.
-  await page.locator('[id="mode-v.ferry-7"]').tap()
-  await page.locator('button[id^="split-v.ferry-7-"]').first().waitFor({ timeout: 3000 })
-  const splits = page.locator('button[id^="split-v.ferry-7-"]')
-  const nSplit = await splits.count()
-  assert(nSplit >= 2, 'jam has several destinations: ' + nSplit)
-  await splits.nth(0).tap()
-  await page.locator('button[id^="split-v.ferry-7-"]').nth(1).tap()
+  // Strawberry jam (1.11.0): the destination cycles auto → its one buyer, the inn → do not ship → auto.
+  const mode = () => page.locator('[id="mode-v.ferry-7"]')
+  const auto = await mode().textContent()
+  assert(auto.includes('自动'), 'jam ships automatically by default: ' + auto)
+  await mode().tap()
   await wait(200)
-  const on = await page.locator('button[id^="split-v.ferry-7-"].primary').count()
-  assert(on >= 2, 'two destinations share the jam: ' + on)
+  const named = await mode().textContent()
+  assert(named.includes('湖畔客栈'), 'jam can be pinned to the inn: ' + named)
   await shot('crate-manual')
+  // Jam has two buyers (the inn's toast table and the windmill's jam-bun table), then 不发, then auto.
+  let held = false
+  for (let i = 0; i < 3 && !held; i++) {
+    await mode().tap()
+    await wait(200)
+    held = (await mode().textContent()).includes('不发')
+  }
+  assert(held, 'jam can be held back')
+  await mode().tap()
+  await wait(200)
+  assert((await mode().textContent()) === auto, 'back to auto')
   await page.locator('#detail-7').tap()
   await page.locator('#content h3').first().waitFor({ timeout: 3000 })
   await shot('itemcard')
   await closePanel()
-  console.log('PASS shipping clerk hired; crate panel: limits, auto/manual with a jam split, item card')
+  console.log('PASS shipping clerk hired; crate panel: limits, destination cycle, item card')
   // Logistics overview and the staff locate button.
   await tap('#map')
   await tap('#logistics')
@@ -268,11 +285,13 @@ try {
   assert(millTag.includes('w.mill='), 'windmill present')
   console.log('PASS windmill village renders with the wind factor')
   await sail(7)
-  await until((s) => beltOf(s, 'c.cable') > 0, 30000)
+  // The cable car pulls only while the roasting pan asks for leaves (1.11.0); the lower terrace's belt
+  // may have filled it already, so either moving leaves or a stocked pan proves the chain.
+  await until((s) => beltOf(s, 'c.cable') > 0 || (sta(s, 'c.roast') && sta(s, 'c.roast').i[0] >= 2), 30000)
   await walk(13, 8)
   await wait(1200)
   await shot('cablecar')
-  console.log('PASS tea terraces: cable car carries leaves')
+  console.log('PASS tea terraces: cable car carries leaves (or the pan is stocked)')
   // 8. Menus: buying an upgrade keeps the scroll position and updates the row in place.
   await dbg()
   await tap('#give5k')
@@ -315,7 +334,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM10\./.test(code), code.slice(0, 8))
+  assert(/^PFM11\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

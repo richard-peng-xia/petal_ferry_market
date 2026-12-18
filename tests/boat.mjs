@@ -46,9 +46,9 @@ for (const [region, where] of [
   assert(sailed, where + ': cargo was on the boat at some point')
   assert.equal(m.sta('v.ferry').i.reduce((a, b) => a + b, 0), 0, where + ': the crate was emptied')
   const honeyOnShelf = stock(m, 'h.shelf', 22),
-    jamOnShelf = stock(m, 'h.shelf', 7) + stock(m, 'i.cshelf', 7) + stock(m, 'i.toast', 7)
+    jamAtToast = stock(m, 'i.toast', 7)
   assert(honeyOnShelf >= 6, where + ': honey reached the apothecary counter: ' + honeyOnShelf + ' (landing ' + landed(m, 1, 22) + ')')
-  assert(jamOnShelf >= 6, where + ': jam reached a counter: ' + jamOnShelf + ' hill landing ' + landed(m, 1, 7) + ' inn landing ' + landed(m, 2, 7))
+  assert(jamAtToast >= 6, where + ': jam reached the toast table as an ingredient: ' + jamAtToast + ' inn landing ' + landed(m, 2, 7))
   assert(valid(s), where + ': state valid')
   log('PASS boat chain in the', where + ': crate → boat → landing → counter, nobody hired')
 }
@@ -60,39 +60,40 @@ for (const [region, where] of [
   s.st['i.cshelf'] = { n: 0, p: 0, i: [0, 0, 0], w: 1, t: 0, paid: 0, m: 0 }
   s.st['i.land'] = { n: 0, p: 0, i: [0, 0, 0], w: 1, t: 0, paid: 0, m: 0 }
   s.st['h.shelf'] = { n: 0, p: 0, i: [0, 0, 0, 0], w: 1, t: 0, paid: 0, m: 0 }
-  s.st['v.ferry'] = { n: 0, p: 0, i: [0, 5, 0], w: 1, t: 0, paid: 0, m: 0 } // 5 jam in the old 3-slot crate
   const crate = crateOf(0)
-  assert.equal(crate.items[1], 7, 'crate slot 1 is still jam')
+  const jamSlot = crate.items.indexOf(7)
+  const short = crate.items.map((g, k) => (k === jamSlot ? 5 : 0)).slice(0, jamSlot + 1)
+  s.st['v.ferry'] = { n: 0, p: 0, i: short, w: 1, t: 0, paid: 0, m: 0 } // 5 jam in a crate saved with fewer slots
   run(m, 3 * boatPeriod(0) + 10)
-  const jam = stock(m, 'h.shelf', 7) + stock(m, 'i.cshelf', 7) + stock(m, 'i.toast', 7)
-  assert(jam >= 5, 'jam from the short crate reached a counter: ' + jam)
+  const jam = stock(m, 'i.toast', 7)
+  assert(jam >= 5, 'jam from the short crate reached the toast table: ' + jam)
   assert(m.sta('i.cshelf').i.length === byId['i.cshelf'].items.length, 'café shelf slots repaired')
   assert(m.sta('v.ferry').i.every((n) => Number.isFinite(n)), 'no NaN in the crate')
   assert(valid(s), 'state valid after repair')
   log('PASS older save with short slot arrays ships and delivers after repair')
 }
-// 3. Nothing is sent where it is not used: with the café closed, bouquets have no destination, the crate
-// refuses them, and the boat leaves honey for the apothecary only.
+// 3. Nothing is sent where it is not used: with the café closed, egg cartons have no destination, the
+// crate refuses them, and the boat leaves honey for the apothecary only.
 {
   const s = fresh(),
     m = new Market(s)
   s.open.push('v.duck', 'v.berry', 'v.bee', 'r1', 'r2')
   s.region = 0
-  assert.deepEqual(m.destinations(5, 0), [], 'bouquets have no open destination')
+  assert.deepEqual(m.destinations(6, 0), [], 'egg cartons have no open destination')
   assert(m.destinations(22, 0).length === 1 && m.destinations(22, 0)[0].r === 1, 'honey goes to the hillside only')
-  // The player cannot drop bouquets in the crate.
-  s.bag = [5, 5, 22]
+  // The player cannot drop egg cartons in the crate.
+  s.bag = [6, 6, 22]
   s.player = { x: byId['v.ferry'].x, y: byId['v.ferry'].y + 1.1 }
   tick(m, 1.5)
-  assert.equal(stock(m, 'v.ferry', 5), 0, 'crate refused bouquets')
+  assert.equal(stock(m, 'v.ferry', 6), 0, 'crate refused egg cartons')
   assert.equal(stock(m, 'v.ferry', 22), 1, 'crate took the honey')
-  assert(s.bag.includes(5), 'bouquets stayed on the stack')
+  assert(s.bag.includes(6), 'egg cartons stayed on the stack')
   // Goods already in the crate with no destination stay put, and the boat does not take them.
   s.player = { x: 30, y: 12 }
-  m.sta('v.ferry').i[crateOf(0).items.indexOf(5)] = 4
+  m.sta('v.ferry').i[crateOf(0).items.indexOf(6)] = 4
   run(m, 2 * boatPeriod(0) + 3)
-  assert.equal(stock(m, 'v.ferry', 5), 4, 'bouquets not shipped: ' + stock(m, 'v.ferry', 5))
-  assert.equal(landed(m, 2, 5), 0, 'nothing landed at the inn')
+  assert.equal(stock(m, 'v.ferry', 6), 4, 'egg cartons not shipped: ' + stock(m, 'v.ferry', 6))
+  assert.equal(landed(m, 2, 6), 0, 'nothing landed at the inn')
   assert(m.crateWait[0] > 2, 'the crate reports goods waiting with nowhere to go')
   // The stock limit: with the apothecary full of honey, no more honey is loaded.
   m.sta('h.shelf').i[byId['h.shelf'].items.indexOf(22)] = 40
@@ -107,11 +108,18 @@ for (const [region, where] of [
   const { s, m } = world(0)
   m.sta('v.ferry').i[crateOf(0).items.indexOf(22)] = 40
   const d = m.destinations(22, 0)
-  assert(d.length === 1 && d[0].room === 40, 'room equals the apothecary counter room: ' + JSON.stringify(d))
+  // (A counter keeps half a shelf by default; the room is what it still asks for.)
+  assert(d.length === 1 && d[0].room === m.defaultTarget(byId['h.shelf'], 22), 'room equals what the apothecary counter asks for: ' + JSON.stringify(d))
+  // Ask for a full shelf (40): with 30 there and 6 on the pile, 4 more may sail.
+  m.setCfg('h.shelf', { target: { 22: 40 } })
   m.sta('h.shelf').i[byId['h.shelf'].items.indexOf(22)] = 30
   m.sta('h.land').i[landOf(1).items.indexOf(22)] = 6
   m.invalidate()
   assert.equal(m.destinations(22, 0)[0].room, 4, 'room = counter room 10 − 6 already on the pile')
+  // Below the default target nothing more is asked for: the request is what the counter is short of.
+  m.setCfg('h.shelf', { target: {} })
+  m.invalidate()
+  assert.equal(m.destinations(22, 0).length, 0, 'a counter above its target asks for nothing')
   log('PASS per-destination stock limit')
 }
 // 5. Offline: the chain runs between boats while the game is closed, dock hand included.

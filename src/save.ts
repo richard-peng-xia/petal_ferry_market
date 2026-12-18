@@ -2,10 +2,11 @@ import { gzipSync, gunzipSync } from 'fflate'
 import { fresh, fixSlots, slots, Market, type State, type Tidy } from './game'
 import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod, price, crateOf, landOf, makerOf } from './data'
 import colsV8 from './cols-v8.json'
+import colsV10 from './cols-v10.json'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 10
+export const SCHEMA = 11
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -57,8 +58,37 @@ export function valid(s: State) {
           [a.from, a.to, a.task].every((x) => typeof x === 'string' && (x === '' || Object.hasOwn(byId, x))),
       ) &&
       Object.entries(s.mach).every(
-        ([id, a]) => Object.hasOwn(machineById, id) && integer(a.lv, 2) && Number.isFinite(a.t) && list(a.items, (x) => number(x, 1), 24),
+        ([id, a]) =>
+          Object.hasOwn(machineById, id) &&
+          integer(a.lv, 2) &&
+          Number.isFinite(a.t) &&
+          list(a.items, (x) => number(x, 2), 24) &&
+          (a.carry === undefined || list(a.carry, (x) => integer(x, goods.length - 1), 24)) &&
+          (a.dest === undefined || list(a.dest, (x) => integer(x, 8), 24)),
       ) &&
+      !!s.cfg &&
+      typeof s.cfg === 'object' &&
+      Object.entries(s.cfg).every(
+        ([id, a]) =>
+          Object.hasOwn(byId, id) &&
+          !!a &&
+          typeof a === 'object' &&
+          (a.accept === undefined || list(a.accept, (x) => integer(x, goods.length - 1), 12)) &&
+          (a.target === undefined || (typeof a.target === 'object' && Object.entries(a.target).every(([g, n]) => integer(+g, goods.length - 1) && integer(n, 1000)))),
+      ) &&
+      !!s.staffCfg &&
+      typeof s.staffCfg === 'object' &&
+      Object.entries(s.staffCfg).every(
+        ([id, a]) =>
+          Object.hasOwn(jobById, id) &&
+          !!a &&
+          typeof a === 'object' &&
+          (a.items === undefined || list(a.items, (x) => integer(x, goods.length - 1), 12)) &&
+          (a.routes === undefined || list(a.routes, (x) => Array.isArray(x) && x.length === 2 && x.every((id: unknown) => typeof id === 'string' && Object.hasOwn(byId, id)), 40)),
+      ) &&
+      !!s.beltCfg &&
+      typeof s.beltCfg === 'object' &&
+      Object.entries(s.beltCfg).every(([id, a]) => Object.hasOwn(machineById, id) && !!a && typeof a === 'object' && (a.items === undefined || list(a.items, (x) => integer(x, goods.length - 1), 12))) &&
       list(
         s.guests,
         (g) =>
@@ -161,8 +191,50 @@ export function repair<T>(s: T): T {
     for (const k of ['n', 'p', 'w', 't', 'paid', 'm'] as const) if (!Number.isFinite(a[k])) a[k] = k === 'w' ? 1 : 0
   }
   if (!Array.isArray(o.tidy)) o.tidy = []
+  for (const k of ['cfg', 'staffCfg', 'beltCfg']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}
   stampCols(o)
   return s
+}
+// Bring every slot array to today's item lists. `cols` in the save says which item each saved slot
+// held; a save without that record is read in the order of the oldest snapshot its era shares
+// (`fallback`). Stock of an item a station no longer lists goes back to its maker's pile or is refunded,
+// and the move is listed in `tidy`. Arrays stay by item id after this, so nothing is misplaced later.
+function reconcile(s: any, tidy: Tidy[], fallback: Record<string, number[]>) {
+  if (!s.st || typeof s.st !== 'object') return
+  const cols: Record<string, number[]> = s.cols && typeof s.cols === 'object' ? { ...s.cols } : {}
+  const gone: { id: string; g: number; n: number }[] = []
+  for (const [id, a] of Object.entries(s.st) as [string, any][]) {
+    const p = byId[id]
+    if (!p || !a || typeof a !== 'object') continue
+    const was = Array.isArray(cols[id]) ? cols[id] : fallback[id]
+    if (!Array.isArray(was)) continue
+    cols[id] = was
+    const now = slots(p),
+      arr = Array.isArray(a.i) ? a.i : []
+    was.forEach((g, k) => {
+      const n = Number.isFinite(arr[k]) ? Math.floor(arr[k]) : 0
+      if (n > 0 && !now.includes(g)) gone.push({ id, g, n })
+    })
+  }
+  s.cols = cols
+  repair(s)
+  if (!gone.length) return
+  const m = new Market(s)
+  for (const { id, g, n } of gone) sendHome(m, s, tidy, g, n, id, makerOf(g))
+}
+// Put n of item g back on its output pile in scene r, or refund it at the base price; records the move.
+function sendHome(m: Market, s: any, tidy: Tidy[], g: number, n: number, from: string, r: number) {
+  const src = r >= 0 && m.regionOpen(r) ? stations.find((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item === g && !p.sweep && m.exists(p)) : undefined
+  let back = 0
+  if (src) {
+    const st = m.sta(src.id)
+    back = Math.min(n, Math.max(0, src.cap - st.n))
+    st.n += back
+  }
+  const cash = (n - back) * (price[g] || 0)
+  s.cash += cash
+  if (back) tidy.push({ g, n: back, from, to: src!.id, cash: 0 })
+  if (n - back) tidy.push({ g, n: n - back, from, to: '', cash })
 }
 // Version 1 saves (single map, six linear zones) carry over cash, upgrades and helpers.
 function up1(o: any): any {
@@ -308,24 +380,12 @@ function up5(o: any): any {
 // the pile is full or the maker's scene is closed. Each move is recorded in `tidy` for the player.
 function up6(o: any): any {
   const s: any = { ...o, version: 7, st: { ...(o.st || {}) }, boat: { ...(o.boat || { lv: 0, t: 30, cargo: [] }) }, tidy: [] }
-  repair(s)
+  const tidy: Tidy[] = []
+  // Saves older than the v8 snapshot keep its slot order (the lists only grew until then).
+  reconcile(s, tidy, colsV8 as Record<string, number[]>)
   s.boat.cargo = Array.isArray(s.boat.cargo) ? s.boat.cargo.filter((c: any) => c && integer(c.g, goods.length - 1)) : []
-  const m = new Market(s),
-    tidy: Tidy[] = []
-  // Put n of item g back on its output pile in scene r; whatever does not fit is refunded.
-  const home = (g: number, n: number, from: string, r: number) => {
-    const src = r >= 0 && m.regionOpen(r) ? stations.find((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item === g && !p.sweep && m.exists(p)) : undefined
-    let back = 0
-    if (src) {
-      const st = m.sta(src.id)
-      back = Math.min(n, Math.max(0, src.cap - st.n))
-      st.n += back
-    }
-    const cash = (n - back) * (price[g] || 0)
-    s.cash += cash
-    if (back) tidy.push({ g, n: back, from, to: src!.id, cash: 0 })
-    if (n - back) tidy.push({ g, n: n - back, from, to: '', cash })
-  }
+  const m = new Market(s)
+  const home = (g: number, n: number, from: string, r: number) => sendHome(m, s, tidy, g, n, from, r)
   for (const reg of regions) {
     if (!m.regionOpen(reg.id)) continue
     const crate = crateOf(reg.id),
@@ -375,18 +435,47 @@ function up7(o: any): any {
 // counts of a v8 save are moved to the new slots by item id using the v8 order snapshot, and from now
 // on every save records its own slot order (`cols`), so no future change can misplace stock.
 function up8(o: any): any {
-  const s: any = { ...o, version: 9, st: { ...(o.st || {}) } }
-  const old = colsV8 as Record<string, number[]>
-  for (const [id, a] of Object.entries(s.st) as [string, any][]) {
-    const p = byId[id]
-    if (!p || !a || !old[id]) continue
-    s.st[id] = { ...a, i: remap(a.i, old[id], slots(p)) }
-  }
+  const s: any = { ...o, version: 9, st: { ...(o.st || {}) }, tidy: Array.isArray(o.tidy) ? [...o.tidy] : [] }
+  reconcile(s, s.tidy, colsV8 as Record<string, number[]>)
   return s
 }
 // Version 9 → 10: the harvest-tool display option (shown only while harvesting by default).
 function up9(o: any): any {
   return { ...o, version: 10, toolShow: 1 }
+}
+// Version 10 → 11: shops were simplified (each counter sells 3–5 products of its own kind, each product
+// is sold in one or two fitting places), so stock of a product a counter no longer lists goes back to
+// its output pile or is refunded at the base price, as does crate stock and boat cargo with no
+// remaining destination. The move is listed in `tidy`. Logistics choices (cfg, staffCfg, beltCfg)
+// start empty, which means: everything flows to wherever it is asked for.
+function up10(o: any): any {
+  const s: any = { ...o, version: 11, st: { ...(o.st || {}) }, boat: { ...(o.boat || { lv: 0, t: 30, cargo: [] }) }, cfg: {}, staffCfg: {}, beltCfg: {}, tidy: Array.isArray(o.tidy) ? [...o.tidy] : [] }
+  const tidy: Tidy[] = s.tidy
+  // v9 and v10 saves record their own slot order; the v10 snapshot stands in if it is missing.
+  reconcile(s, tidy, colsV10 as Record<string, number[]>)
+  const m = new Market(s)
+  // Boat cargo bound for a scene that no longer uses the product.
+  const keep: any[] = []
+  for (const c of Array.isArray(s.boat.cargo) ? s.boat.cargo : []) {
+    if (!c || !integer(c.g, goods.length - 1)) continue
+    const to = integer(c.to, regions.length - 1, -1) ? c.to : -1
+    if ((to >= 0 && m.regionOpen(to) && m.uses(to, c.g)) || (to < 0 && m.takers(c.g, -1).length)) keep.push({ g: c.g, to })
+    else sendHome(m, s, tidy, c.g, 1, 'boat', makerOf(c.g))
+  }
+  s.boat.cargo = keep
+  // Crate stock whose product no open scene uses any more.
+  for (const reg of regions) {
+    if (!m.regionOpen(reg.id)) continue
+    const crate = crateOf(reg.id),
+      cs = m.sta(crate.id)
+    for (const [k, g] of crate.items.entries())
+      if (cs.i[k] > 0 && !m.takers(g, reg.id).length) {
+        const n = cs.i[k]
+        cs.i[k] = 0
+        sendHome(m, s, tidy, g, n, crate.id, reg.id)
+      }
+  }
+  return s
 }
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
@@ -402,6 +491,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 7) s = up7(s)
     if (s && s.version === 8) s = up8(s)
     if (s && s.version === 9) s = up9(s)
+    if (s && s.version === 10) s = up10(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {
