@@ -76,6 +76,10 @@ The game needs HTTPS (or `localhost`); double-clicking `index.html` will not wor
 
 Reed Landing (芦苇渡) now runs 78 tiles wide. East of the village lies an open estate: a flowing flower meadow you can sweep (it regrows), a winding path, a pond, the barn with a cow pasture (milk → cheese, and with honeycomb → ice cream), a sheep pen (wool → yarn), a farm shop, and an orchard. Ducks, cows and sheep wander in their pens, look up when you pass, and can be tapped for a small petting bonus once every 45 seconds. Milk also goes to the tea terraces' milk-tea table, yarn to the market street's knitting table (scarves), cheese to the windmill bakery and ice cream to the night stall. Since 1.13.0 the estate is bought as three parcels of land (fenced and overgrown until then); the passenger dock is on the shore just east of the meadow. Wandering turns up rare wildflowers, mushrooms, butterflies, fallen apples, three hidden chests and a picnic spot. A gentle day and night (16-minute days on the real clock), occasional light rain that waters the herbs, birds and wind in the grass; each can be turned off in Settings. A minimap sits under the counters; tap it for the full map with points of interest that show you the way. Buy a bicycle, then a pony, in 升级 and ride with the button above 伙伴. See GDD 7d and 7e.
 
+## Bigger scenes (1.14.0)
+
+Every other scene grew about 26 tiles east into open land with its own landmarks: a stream and footbridge on the herb hillside, a lake and gazebo by the inn, a canal park in the river town, a moon gate and lantern pond at the night market, a beach at the fishing harbour, a second windmill and sunflowers at the windmill village, and a hilltop pavilion with bamboo on the tea terraces. Each has finds, a hidden chest and a resting place. The working areas did not move; the lanes everywhere are now winding paths, and passenger docks sit on the shore by the shops. See GDD 7f.
+
 ## Save conversion in 1.4.0 (中文见更新说明)
 
 Income grew about 2.5× (sweep harvests, batch piles, bulk buyers, faster processing), so every cost is multiplied by `ECON = 2.5` in `src/data.ts`, and the v4 → v5 migration multiplies cash, pad progress, offline income rate and coin drops by the same factor. Unlocks, staff, machines and upgrade levels carry over unchanged; the stack upgrade keeps its level with the new, larger capacity; the harvest tool starts at level 0. Field stock is capped to the new 40 plants; shelf and crate stock is kept. The player sees a one-time 存档已按新经济换算 toast.
@@ -150,9 +154,10 @@ CHROME=/path/to/chromium npm test
 - `tests/auto.mjs`: fully automated chains with no player (eggs → café, jam → bakery and café, a filtered conveyor, the sorter, a helper assigned to one product, counter accept/target, warnings).
 - `tests/estate.mjs`: the estate (1.12.0): milk → cheese / ice cream / milk tea and wool → yarn → scarf with no player, the farm shop, the bakery and night stall buyers, animals wandering, greeting and petting, the v11 → v12 migration.
 - `tests/explore.mjs`: land parcels and fences, never getting stuck, discoveries, chests and the picnic, riding, rain and the day, the v12 → v13 migration.
+- `tests/scenes.mjs`: every scene grew, docks on the shore, every station, pad, dock, chest and resting place reachable from the landing, the open land pays out, helpers saved inside a landmark step out.
 - `tests/autodiag.mjs [minutes]`: automation diagnostic (full piles, starved stations, idle helpers, blocked belts).
 - `tests/mkstale.mjs`: regenerates `tests/fixtures/v5-stale.txt`.
-- `tests/shots-ship.mjs`, `tests/shots-tools.mjs`, `tests/shots-staff.mjs`, `tests/shots-cart.mjs`, `tests/shots-auto.mjs`, `tests/shots-estate.mjs`, `tests/shots-explore.mjs`: the pull-request screenshots (`SHOTS=dir`).
+- `tests/shots-ship.mjs`, `tests/shots-tools.mjs`, `tests/shots-staff.mjs`, `tests/shots-cart.mjs`, `tests/shots-auto.mjs`, `tests/shots-estate.mjs`, `tests/shots-explore.mjs`, `tests/shots-scenes.mjs`: the pull-request screenshots (`SHOTS=dir`).
 - `tests/pace.mjs [minutes]`: pacing bot; prints the unlock timeline and income per 5 minutes (`npm run pace`).
 - `tests/play.mjs`: headless browser checklist (joystick, stack, hires working alone, crowds and queues, conveyor, ferry, herb loop, inn loop, save round-trip, no console errors).
 - `tests/layout.mjs`: HUD bounds at iPad sizes, resize, pagehide/pageshow.

@@ -694,8 +694,23 @@ opt.minimap.d,Top-left corner; tap it for the full map,左上角，点一下打�
 map.mini,"Minimap of {name}, tap for the full map",{name}小地图，点一下看全图
 map.full,Map of {name},{name}全图
 map.fullbtn,Map of this scene,本场景全图
-map.found,"Found: {wild} wildflowers · {mush} mushrooms · {fly} butterflies · {apple} apples · chests {chest}/{all}",已发现：野花{wild} · 蘑菇{mush} · 蝴蝶{fly} · 苹果{apple} · 宝箱{chest}/{all}
+map.found,"Found: {wild} wildflowers · {mush} mushrooms · {fly} butterflies · {apple} apples · {shell} shells · chests {chest}/{all}",已发现：野花{wild} · 蘑菇{mush} · 蝴蝶{fly} · 苹果{apple} · 贝壳{shell} · 宝箱{chest}/{all}
 map.picnic,Picnic spot,野餐点
 map.pinned,Showing the way to {name},正在给你指路：{name}
 ui.dbgrain,Rain now (on/off),下雨（开/关）
 ui.dbgtime,Skip a minute (a sixteenth of a day),时间快进一分钟（十六分之一天）
+find.shell,Found a pretty shell! +{n},捡到一枚漂亮的贝壳！+{n}
+find.rest1,A rest by the stream: +{n},在小溪边歇了一会儿：+{n}
+find.rest2,A rest in the lakeside gazebo: +{n},在湖边的亭子里歇了一会儿：+{n}
+find.rest3,A rest on a park bench: +{n},在公园长椅上歇了一会儿：+{n}
+find.rest4,A rest in the lantern pavilion: +{n},在花灯亭里歇了一会儿：+{n}
+find.rest5,A rest under the beach umbrella: +{n},在沙滩伞下歇了一会儿：+{n}
+find.rest6,A rest by the haystacks: +{n},靠着草垛歇了一会儿：+{n}
+find.rest7,A cup of tea in the hilltop pavilion: +{n},在山顶亭子里喝了杯茶：+{n}
+map.rest,Resting place,歇脚处
+sc.stream,Stream,小溪
+sc.rock,Rocks,石头
+sc.lake,Lake,湖
+sc.pavilion,Pavilion,亭子
+sc.windmill,Windmill,风车
+sc.hay,Haystack,草垛

@@ -20,7 +20,7 @@ import {
   HEIGHT,
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
-import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds } from './data'
+import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches } from './data'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
@@ -632,7 +632,7 @@ export class Island extends Phaser.Scene {
         continue
       }
       const drop = f.fall > 0 ? (f.fall / 0.6) * 90 : 0
-      const key = f.kind === 'wild' ? 'wild' + f.sub : f.kind === 'mush' ? 'mush' : 'apple'
+      const key = f.kind === 'wild' ? 'wild' + f.sub : f.kind === 'shell' ? 'shell' + f.sub : f.kind === 'mush' ? 'mush' : 'apple'
       this.icon(key, x, y - 12 - drop, f.kind === 'apple' ? 0.42 : 0.5, y).setAlpha(fade)
       if (f.kind === 'wild' && !calm && (sec + f.id * 0.7) % 3 < 0.5) this.icon('spark', x + 8, y - 30, 0.35 + 0.2 * Math.sin(sec * 12), y + 1)
     }
@@ -743,18 +743,11 @@ export class Island extends Phaser.Scene {
         this.icon('blade', x, y - 10, 0.55, y - 1).setRotation(Math.sin(sec * 1.7 + x * 0.05) * 0.12 + gust * 0.35)
       }
     }
-    // Ground birds in the estate peck about and fly off when the player comes near.
-    if (r === 0) {
+    // Ground birds in the open land peck about and fly off when the player comes near.
+    if (r !== 4) {
       if (this.gbirdRegion !== r) {
         this.gbirdRegion = r
-        this.gbirds = [
-          { x: 30.5, y: 10.2 },
-          { x: 31.2, y: 10.4 },
-          { x: 36.2, y: 14.6 },
-          { x: 47, y: 9.7 },
-          { x: 47.6, y: 9.9 },
-          { x: 70, y: 9.6 },
-        ].map((p) => ({ x: p.x, y: p.y, fly: 0, home: p, back: 0 }))
+        this.gbirds = (perches[r] || []).map((p) => ({ x: p.x, y: p.y, fly: 0, home: p, back: 0 }))
       }
       const q = this.market.s.player
       for (const b of this.gbirds) {
@@ -1134,7 +1127,7 @@ export class Island extends Phaser.Scene {
         Y0 = a.pos.y * Y
       if (a.kind === 'find') {
         const k = findKinds[Math.floor(a.g / 10)],
-          key = k === 'wild' ? 'wild' + (a.g % 10) : k === 'fly' ? 'fly0' : k === 'mush' ? 'mush' : 'apple'
+          key = k === 'wild' ? 'wild' + (a.g % 10) : k === 'shell' ? 'shell' + (a.g % 10) : k === 'fly' ? 'fly0' : k === 'mush' ? 'mush' : 'apple'
         if (rr < 1) this.icon(key, X0, Y0 - 30 - rr * 60, 0.6 * (1 - rr * 0.4), 950).setAlpha(1 - rr * 0.8)
         for (let j = 0; j < 4 * many; j++) this.icon('spark', X0 + Math.cos(j * 1.6) * rr * 40, Y0 - 30 + Math.sin(j * 1.6) * rr * 26, 0.45 * (1 - rr * 0.6), 951).setAlpha(Math.max(0, 1 - rr))
         continue

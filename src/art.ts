@@ -1101,6 +1101,9 @@ export function terrain(r: number, open: string[] = []) {
     }
     const left = 58,
       right = W - 58
+    // The scene-wide patterns (terraces, field stripes, sand, cobbles) cover the working core only; the
+    // open land east of it is painted by wilds() (1.14.0).
+    const coreRight = r === 0 ? right : Math.min(right, reg.core * X)
     b(left, 66, right - left, 607, 108, pal.edge, pal.edge, 4)
     b(left + 2, 68, right - left - 4, 599, 104, '#a9744a')
     b(left + 2, 65, right - left - 4, 590, 104, pal.soil)
@@ -1109,36 +1112,36 @@ export function terrain(r: number, open: string[] = []) {
     b(left + 12, 58, right - left - 24, 563, 100, pal.grass[2])
     if (r === 7)
       for (let k = 0; k < 6; k++) {
-        b(left + 30 + k * 8, 100 + k * 82, right - left - 60 - k * 16, 44, 18, k % 2 ? '#86b872' : '#6fa86a')
-        line('#9a8a6a', 3, left + 30 + k * 8, 144 + k * 82, right - 30 - k * 8, 144 + k * 82)
-        for (let x = left + 60; x < right - 60; x += 46) e(x + (k % 2) * 23, 122 + k * 82, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
+        b(left + 30 + k * 8, 100 + k * 82, coreRight - left - 60 - k * 16, 44, 18, k % 2 ? '#86b872' : '#6fa86a')
+        line('#9a8a6a', 3, left + 30 + k * 8, 144 + k * 82, coreRight - 30 - k * 8, 144 + k * 82)
+        for (let x = left + 60; x < coreRight - 60; x += 46) e(x + (k % 2) * 23, 122 + k * 82, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
       }
     if (r === 6)
       for (let y = 96; y < 560; y += 30) {
-        line(y % 60 ? '#c9a63a66' : '#f4de8a66', 8, left + 24, y, right - 24, y)
-        for (let x = left + 40 + (y % 60 ? 15 : 0); x < right - 40; x += 30) line('#b8891f', 1.5, x, y - 9, x, y + 4)
+        line(y % 60 ? '#c9a63a66' : '#f4de8a66', 8, left + 24, y, coreRight - 24, y)
+        for (let x = left + 40 + (y % 60 ? 15 : 0); x < coreRight - 40; x += 30) line('#b8891f', 1.5, x, y - 9, x, y + 4)
       }
     if (r === 5) {
-      b(left + 12, 58, right - left - 24, 563, 100, '#f0e2bd')
+      b(left + 12, 58, coreRight - left - 24, 563, 100, '#f0e2bd')
       for (let i = 0; i < W * 1.2; i++) {
-        const x = left + 20 + random() * (right - left - 40),
+        const x = left + 20 + random() * (coreRight - left - 40),
           y = 70 + random() * 540
         e(x, y, 4 + random() * 5, 2.5 + random() * 2, i % 3 ? '#e2cfa0' : '#fff4d8', '#cbb688', 0.6)
       }
-      for (let x = left + 40; x < right - 60; x += 420) {
+      for (let x = left + 40; x < coreRight - 60; x += 420) {
         for (let j = 0; j < 6; j++) b(x + j * 14, 120, 13, 46, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
         e(x + 42, 146, 8, 5, '#ffffff66')
       }
     }
     if (r === 1)
       for (let k = 0; k < 4; k++) {
-        b(left + 40 + k * 10, 120 + k * 120, right - left - 80 - k * 20, 50, 20, k % 2 ? '#bfd27a' : '#a9c364')
-        line('#8da05a', 2, left + 40 + k * 10, 170 + k * 120, right - 40 - k * 10, 170 + k * 120)
+        b(left + 40 + k * 10, 120 + k * 120, coreRight - left - 80 - k * 20, 50, 20, k % 2 ? '#bfd27a' : '#a9c364')
+        line('#8da05a', 2, left + 40 + k * 10, 170 + k * 120, coreRight - 40 - k * 10, 170 + k * 120)
       }
     if (r === 3) {
-      b(left + 12, 58, right - left - 24, 563, 100, '#d6c6a6')
+      b(left + 12, 58, coreRight - left - 24, 563, 100, '#d6c6a6')
       for (let i = 0; i < W * 1.4; i++) {
-        const x = left + 20 + random() * (right - left - 40),
+        const x = left + 20 + random() * (coreRight - left - 40),
           y = 70 + random() * 540
         e(x, y, 6 + random() * 5, 3.5 + random() * 2.5, i % 3 ? '#c9b48e' : '#e5d6b8', '#b9a384', 0.8)
       }
@@ -1154,19 +1157,33 @@ export function terrain(r: number, open: string[] = []) {
         if (i % 20 === 0 && r === 4) e(x + 6, y - 2, 2.5, 2.5, '#ffe9a0')
       }
     }
-    // Packed sand paths edged in small cobbles.
-    const route = (x: number, y: number, w: number, h: number) => {
-      b(x - 4, y - 4, w + 8, h + 8, Math.min(w, h) * 0.45, pal.sand[0])
-      b(x, y, w, h, Math.min(w, h) * 0.45, pal.sand[1])
-      b(x + 3, y + 3, w - 6, h - 6, Math.min(w, h) * 0.43, pal.sand[2])
+    // Packed sand paths (1.14.0: winding instead of straight lanes). They still pass under every
+    // station row, so nothing in the working core moves; the open land east of the core gets its own
+    // paths in estate() and wilds().
+    const far = Math.min(right - 60, reg.core * X - 58)
+    const lane = (pts: number[][], half: number, upright = false) => {
+      const way = smooth(pts)
+      for (const [w, col] of [
+        [half + 4, pal.sand[0]],
+        [half, pal.sand[1]],
+        [half - 4, pal.sand[2]],
+      ] as [number, string][])
+        for (const [x, y] of way) e(x, y, upright ? w : w * 1.2, upright ? w * 1.15 : w, col)
     }
-    // The village keeps its straight lanes; east of x = 1700 the estate is painted by estate() below.
-    const far = r === 0 ? Math.min(right - 60, 1700) : right - 60
-    route(154, 401, far - 170, 112)
-    route(181, 191, far - 215, 85)
-    for (let a = 313; a < far - 100; a += 480) route(a, 200, 98, 293)
-    route(far - 170, 200, 98, 293)
-    route(120, 520, far - 120, 60)
+    const wave = (x0: number, x1: number, y: number, amp: number) => {
+      const pts: number[][] = []
+      for (let x = x0; x < x1; x += 190) pts.push([x, y + Math.sin(x / 210 + r * 1.7) * amp])
+      pts.push([x1, y])
+      return pts
+    }
+    lane(wave(216, far - 70, 457, 9), 52)
+    lane(wave(228, far - 80, 233, 7), 38)
+    for (let a = 313; a < far - 100; a += 480) {
+      const cx = a + 49
+      lane([[cx, 240], [cx + 9, 320], [cx - 7, 400], [cx, 452]], 44, true)
+    }
+    lane([[far - 121, 240], [far - 112, 330], [far - 128, 410], [far - 121, 452]], 44, true)
+    lane(wave(150, far - 30, 550, 5), 26)
     for (let i = 0; i < W / 4; i++) {
       const x = 154 + random() * (far - 190),
         y = 418 + random() * 77
@@ -1270,14 +1287,304 @@ export function terrain(r: number, open: string[] = []) {
         lantern(x, 505, 0.7, '#ffb347')
       }
     }
-    // The dock at the far right, the river bank beyond and a hint of what is next.
-    if (r < 4 && r !== 0) {
-      fence(far - 36, 340, 2)
-      fence(far - 36, 525, 2)
+    // Clouds over the water beyond the east end, and the open land of every other scene (1.14.0).
+    if (r !== 0) {
       for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
+      wilds(r, random, far, right, pal)
     }
     if (r === 0) estate(random, right, pal, open)
   })
+}
+// A smooth curve through control points (Catmull-Rom), sampled densely for stamping paths and streams.
+function smooth(pts: number[][]) {
+  const out: number[][] = []
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)],
+      p1 = pts[i],
+      p2 = pts[i + 1],
+      p3 = pts[Math.min(pts.length - 1, i + 2)]
+    for (let t = 0; t < 1; t += 0.04) {
+      const t2 = t * t,
+        t3 = t2 * t
+      out.push([
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+      ])
+    }
+  }
+  if (pts.length) out.push(pts[pts.length - 1])
+  return out
+}
+// Landmarks of the open land (1.14.0).
+function pavilion(x: number, y: number, k = 1, roof = '#c9533a', pillar = '#b8763a') {
+  at(x, y, k, () => {
+    e(0, 4, 96, 16, '#56763844')
+    b(-74, -14, 148, 16, 3, '#d8c8a8', ink, 2)
+    for (const a of [-60, -22, 22, 60]) b(a - 5, -92, 10, 80, 2, pillar, ink, 1.6)
+    b(-66, -40, 132, 6, 2, pillar, ink, 1.2)
+    poly(roof, ink, 3, -92, -90, 0, -140, 92, -90)
+    poly(roof, ink, 2.5, -100, -90, 100, -90, 86, -78, -86, -78)
+    line('#ffffff44', 3, -60, -100, 0, -132)
+    e(0, -144, 6, 6, '#e8b84a', ink, 1.5)
+  })
+}
+function windmill(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 4, 66, 13, '#56763844')
+    poly('#f4ead2', ink, 2.5, -36, 0, 36, 0, 22, -124, -22, -124)
+    poly('#c9533a', ink, 2.5, -30, -122, 30, -122, 0, -156)
+    b(-10, -34, 20, 34, [10, 10, 0, 0], '#8a5a3a', ink, 2)
+    b(-8, -84, 16, 18, 3, '#bfe0f0', ink, 1.6)
+    for (let j = 0; j < 4; j++) {
+      const a = j * (Math.PI / 2) + 0.5
+      at(0, -128, 1, () => {
+        line(ink, 4, 0, 0, 96, 0)
+        b(20, -12, 72, 12, 2, '#fff8e8', ink, 1.5)
+        for (let q = 30; q < 90; q += 14) line('#c8b898', 1.2, q, -12, q, 0)
+      }, a)
+    }
+    e(0, -128, 7, 7, ink)
+  })
+}
+function hay(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 6, 40, 9, '#56763844')
+    e(0, -18, 38, 26, '#e8c86a', '#a8822a', 2)
+    for (const rr of [8, 16, 24]) e(-10, -18, rr * 0.6, rr * 0.55, '', '#c8a24a', 1.4)
+    for (let j = 0; j < 8; j++) line('#f6dc8a', 1.5, -30 + j * 8, -40 + (j % 3) * 4, -26 + j * 8, -34 + (j % 3) * 4)
+  })
+}
+function willow(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(4, 3, 40, 10, '#39694040')
+    b(-6, -50, 12, 52, 5, '#8a6a4a', ink, 1.6)
+    e(0, -66, 46, 30, '#7fb860', '#5a8a44', 2)
+    for (let a = -40; a <= 40; a += 8) line(a % 16 ? '#9acb6a' : '#6fa84e', 3, a, -60, a + Math.sin(a) * 4, -18 - Math.abs(a) * 0.3)
+  })
+}
+function bamboo(x: number, y: number, h = 160) {
+  for (const [dx, k] of [
+    [0, 1],
+    [14, 0.86],
+    [-12, 0.92],
+  ]) {
+    const top = y - h * k
+    line('#4f8f3e', 7, x + dx, y, x + dx + 4, top)
+    line('#8cc86a', 2.5, x + dx - 1.5, y, x + dx + 2.5, top)
+    for (let yy = y - 24; yy > top; yy -= 26) line('#3a6a2e', 2, x + dx - 4, yy, x + dx + 5, yy)
+    for (let j = 0; j < 3; j++) leaf(x + dx + (j % 2 ? 10 : -10), top + 14 + j * 22, j % 2 ? 0.7 : -0.7, 1.1, '#5fae4a')
+  }
+}
+function umbrella(x: number, y: number, k = 1, col = '#ff7a6a') {
+  at(x, y, k, () => {
+    e(0, 4, 50, 10, '#a8864a44')
+    line('#8a6a4a', 4, 0, 0, -6, -84)
+    poly(col, ink, 2.5, -70, -70, -6, -110, 58, -78)
+    for (const a of [-40, -10, 22]) line('#ffffffaa', 3, -6, -110, a, -76)
+    poly('#4fa8e0', ink, 2, -44, 0, 28, -6, 40, 14, -32, 20)
+  })
+}
+function sandcastle(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 4, 56, 12, '#a8864a44')
+    b(-44, -30, 88, 32, 3, '#e8c88a', '#b8965a', 2)
+    for (const a of [-44, 26]) {
+      b(a, -60, 18, 32, 2, '#e8c88a', '#b8965a', 2)
+      for (let q = 0; q < 3; q++) b(a + q * 6, -66, 4, 7, 1, '#e8c88a', '#b8965a', 1)
+    }
+    b(-10, -16, 20, 18, [10, 10, 0, 0], '#c8a26a', '#b8965a', 1.5)
+    line(ink, 1.5, 0, -60, 0, -82)
+    poly('#e35a4a', '', 0, 0, -82, 16, -76, 0, -70)
+  })
+}
+function moongate(x: number, y: number) {
+  b(x - 120, y - 130, 240, 136, 6, '#efe4cc', '#a89a7a', 2.5)
+  e(x, y - 50, 62, 70, '#8fbf6a')
+  e(x, y - 50, 62, 70, '', '#a89a7a', 3)
+  b(x - 128, y - 138, 256, 14, 4, '#5a4a6a', ink, 2)
+  for (const a of [-100, 100]) lantern(x + a, y - 96, 0.8, '#ff6b4a')
+}
+// The open land east of each working core (1.14.0): a winding path through it, a landmark the player
+// walks around, flowers, rocks and trees. Pixel coordinates: tile x × 60, tile y × 43.
+function wilds(r: number, random: () => number, far: number, right: number, pal: Palette) {
+  const end = right - 70,
+    E = far + 58
+  const sandy = r === 5
+  const way = (pts: number[][], half = 26) => {
+    for (const [w, col] of [
+      [half + 4, sandy ? '#e8d4a0' : pal.sand[0]],
+      [half, sandy ? '#f4e2b4' : pal.sand[1]],
+      [half - 4, sandy ? '#fff0c8' : pal.sand[2]],
+    ] as [number, string][])
+      for (const [x, y] of smooth(pts)) e(x, y, w * 1.2, w, col)
+  }
+  const flowers = (x0: number, x1: number, y0: number, y1: number, n: number, cols: string[]) => {
+    for (let i = 0; i < n; i++) {
+      const x = x0 + random() * (x1 - x0),
+        y = y0 + random() * (y1 - y0)
+      if (i % 4 === 0) e(x, y, 5 + random() * 3, 2.4, pal.tuft[i % 2])
+      else if (r === 4) e(x, y, 2.5, 2.5, cols[i % cols.length])
+      else petal(x, y, 3 + random() * 3, cols[i % cols.length])
+    }
+  }
+  // A stream (hill) or canal (town) runs north to south; the path crosses it on a bridge.
+  const river = (x: number, stone: boolean) => {
+    const pts = smooth([
+      [x - 10, 60],
+      [x + 14, 200],
+      [x - 6, 380],
+      [x + 10, 560],
+      [x, 690],
+    ])
+    for (const [w, col] of [
+      [34, stone ? '#b8b0a0' : pal.edge],
+      [26, pal.water],
+      [12, '#bdeee6'],
+    ] as [number, string][])
+      for (const [px, py] of pts) e(px, py, w, w * 0.8, col)
+    for (let i = 0; i < 10; i++) {
+      const [px, py] = pts[Math.floor(random() * pts.length)]
+      if (py > 320 && py < 470) continue
+      rock(px + (i % 2 ? 34 : -34), py, 0.45 + random() * 0.3)
+    }
+    // The bridge over the gap in the posts (rows 7.7–10.5, y 330–452).
+    if (stone) {
+      b(x - 70, 340, 140, 110, 14, '#cfc6b4', ink, 2.5)
+      for (let j = 0; j < 5; j++) line('#a89e8c', 1.5, x - 64, 356 + j * 20, x + 64, 356 + j * 20)
+      for (const d of [334, 446]) b(x - 74, d, 148, 10, 4, '#b8ae9a', ink, 1.6)
+    } else {
+      for (let j = 0; j < 8; j++) b(x - 64 + j * 16, 348, 15, 100, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+      for (const d of [338, 446]) b(x - 70, d, 140, 7, 3, '#b8763a', ink, 1.5)
+    }
+  }
+  if (r === 1) {
+    e(E + 700, 400, 560, 200, '#c8dc7a55')
+    way([[far - 60, 457], [E + 260, 420], [E + 540, 400], [E + 760, 430], [E + 1060, 520], [E + 1260, 470], [end, 440]])
+    river(55 * X, false)
+    // A little waterfall where the stream comes down from the rocks at the top.
+    for (let j = 0; j < 4; j++) rock(55 * X - 50 + j * 34, 110 + (j % 2) * 16, 0.9)
+    for (let j = 0; j < 6; j++) line('#ffffffcc', 3, 55 * X - 20 + j * 8, 120, 55 * X - 22 + j * 8, 190)
+    for (let j = 0; j < 30; j++) sprig(E + 640 + random() * 640, 300 + random() * 300, j % 2 ? '#5fb56a' : '#7cc77a', 0.9)
+    for (let j = 0; j < 4; j++) rock(66 * X - 50 + j * 30, 236 - (j % 2) * 24, 1 + (j % 2) * 0.4)
+    tree(64 * X + 60, 520, 0.9, pal.trees)
+    b(64 * X - 36, 540, 72, 12, 4, '#b8763a', ink, 2)
+    for (const a of [-30, 22]) b(64 * X + a, 550, 8, 18, 2, '#8a5a3a', ink, 1.2)
+    flowers(E + 80, end, 250, 640, 220, [white, '#ffd166', '#b8a0ff'])
+  } else if (r === 2) {
+    way([[far - 60, 457], [E + 120, 400], [54 * X, 330], [E + 560, 410], [E + 900, 420], [E + 1200, 410], [end, 430]])
+    // The lake, with a boardwalk from the north shore.
+    e(61.3 * X, 506, 300, 70, pal.edge)
+    e(61.3 * X, 506, 288, 62, pal.water, '#4aa8a0', 3)
+    e(61.3 * X - 60, 494, 150, 26, '#8fdcd0')
+    for (let j = 0; j < 6; j++) b(61.3 * X - 40, 438 + j * 12, 80, 11, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+    for (const [x, y, k] of [
+      [61.3 * X - 200, 520, 1],
+      [61.3 * X + 160, 530, 0.8],
+      [61.3 * X + 60, 486, 0.7],
+    ])
+      lilypad(x, y, k)
+    pavilion(54 * X, 236, 0.85, '#7a8fb0', '#a8b0c0')
+    for (let j = 0; j < 9; j++) pine(E + 1000 + (j % 5) * 100 + random() * 30, 150 + Math.floor(j / 5) * 80 + random() * 20, 0.9 + random() * 0.4)
+    flowers(E + 80, end, 300, 640, 160, [white, '#ffd6e0', '#c6b0ff'])
+  } else if (r === 3) {
+    e(E + 760, 420, 680, 200, '#cfe4a066')
+    way([[far - 60, 457], [E + 160, 430], [61 * X, 400], [E + 600, 420], [E + 900, 480], [E + 1200, 430], [end, 440]], 28)
+    river(61 * X, true)
+    // Round flower beds, willows, lamp posts and the bandstand.
+    for (const [x, y] of [
+      [E + 560, 560],
+      [E + 820, 300],
+      [E + 1240, 580],
+    ]) {
+      e(x, y, 56, 26, '#a8784a', ink, 2)
+      for (let j = 0; j < 14; j++) petal(x - 40 + random() * 80, y - 12 + random() * 20, 5, ['#ff7a8a', '#ffd166', '#ffffff', '#b8a0ff'][j % 4])
+    }
+    for (const x of [E + 380, E + 1040, E + 1420]) willow(x, 600, 0.9)
+    for (const x of [E + 460, E + 980, E + 1340]) {
+      line('#4a4d49', 4, x, 410, x, 340)
+      lantern(x, 334, 0.6, '#ffe27a')
+    }
+    pavilion(71 * X, 236, 0.85, '#5f8a6a', '#e8e0d0')
+    for (let x = E + 200; x < end; x += 260) bunting(x, 150, 4)
+    b(68 * X - 36, 540, 72, 12, 4, '#b8763a', ink, 2)
+    flowers(E + 80, end, 250, 640, 140, [white, '#ffd166', '#ff9fb0'])
+  } else if (r === 4) {
+    way([[far - 60, 457], [44 * X, 300], [E + 500, 420], [E + 900, 410], [E + 1200, 380], [end, 440]])
+    moongate(44 * X, 330)
+    e(51.2 * X, 506, 220, 62, '#2a3a5a')
+    e(51.2 * X, 506, 208, 54, '#1f4a6a', '#2a6a8a', 3)
+    for (let j = 0; j < 9; j++) {
+      const x = 51.2 * X - 170 + random() * 340,
+        y = 480 + random() * 50
+      e(x, y, 16, 10, '#ffb34733')
+      lantern(x, y, 0.45, j % 2 ? '#ff6b4a' : '#ffa33a')
+    }
+    pavilion(58 * X, 236, 0.85, '#8a2a3a', '#c8584a')
+    for (let x = E + 160; x < end; x += 150) {
+      e(x, 300, 46, 32, '#ffb34722')
+      lantern(x, 300, 0.9, x % 300 ? '#ff6b4a' : '#ffa33a')
+    }
+    flowers(E + 80, end, 250, 640, 160, ['#ffe9a0', '#ffb3c6', '#c6e0ff'])
+  } else if (r === 5) {
+    // A sandy beach on the shore side, beach grass above it.
+    b(E - 20, 360, end - E + 40, 300, 60, '#f0dca8')
+    b(E, 380, end - E, 270, 50, '#f8e8c0')
+    for (let i = 0; i < 120; i++) e(E + random() * (end - E), 400 + random() * 240, 3, 1.6, i % 3 ? '#e2cfa0' : '#fff4d8')
+    way([[far - 60, 457], [E + 300, 430], [E + 700, 450], [E + 1100, 430], [end, 440]], 22)
+    for (const [x, y] of [
+      [E + 520, 600],
+      [E + 980, 590],
+      [E + 1300, 610],
+    ]) {
+      e(x, y, 40, 16, '#6fc4d0', '#4a9aaa', 2)
+      for (let j = 0; j < 3; j++) rock(x - 30 + j * 30, y - 10 + (j % 2) * 18, 0.4)
+    }
+    umbrella(55 * X, 560, 0.9)
+    sandcastle(62 * X, 540, 0.9)
+    for (let j = 0; j < 5; j++) rock(68 * X - 60 + j * 30, 236 - (j % 2) * 24, 0.9 + (j % 2) * 0.5)
+    for (let j = 0; j < 60; j++) {
+      const x = E + random() * (end - E),
+        y = 340 + random() * 30
+      line('#9ab86a', 2, x, y, x + 4, y - 18 - random() * 10)
+      line('#b8d07a', 1.6, x + 5, y, x + 11, y - 14 - random() * 8)
+    }
+  } else if (r === 6) {
+    way([[far - 60, 457], [E + 300, 420], [E + 700, 440], [E + 1000, 470], [E + 1300, 440], [end, 440]])
+    windmill(60 * X, 236, 1.1)
+    hay(52 * X, 376, 1)
+    hay(54.2 * X, 380, 0.9)
+    hay(53 * X + 40, 560, 0.7)
+    // Sunflower fields in the top corner and along the shore.
+    for (let j = 0; j < 70; j++) {
+      const x = E + 840 + (j % 14) * 40 + random() * 10,
+        y = j < 42 ? 150 + Math.floor(j / 14) * 46 : 520 + Math.floor((j - 42) / 14) * 46
+      if (x > end) continue
+      line('#4f8f3e', 3, x, y + 30, x, y)
+      petal(x, y, 9, '#ffcf2a', 12)
+      e(x, y, 4, 4, '#6a4a2a')
+    }
+    flowers(E + 80, E + 800, 260, 640, 100, ['#ffd166', white, '#ffae6d'])
+  } else if (r === 7) {
+    e(58 * X, 280, 200, 70, '#9ac86a')
+    e(58 * X, 270, 170, 54, '#b4d87a')
+    way([[far - 60, 457], [E + 220, 420], [58 * X, 330], [E + 700, 420], [E + 1000, 450], [end, 440]])
+    pavilion(58 * X, 236, 0.85, '#4a5a3a', '#8a6a4a')
+    for (let x = E + 900; x < end; x += 70) bamboo(x + random() * 20, 250 + (x % 140 ? 0 : 30), 150 + random() * 40)
+    for (let k = 0; k < 2; k++) for (let x = E + 120; x < E + 760; x += 46) e(x + (k % 2) * 23, 560 + k * 40, 15, 8, '#4f9a4a', '#2f6a3a', 1.2)
+    for (let x = E; x < end; x += 220) e(x + 40, 140 + (x % 3) * 30, 120, 22, '#ffffff33')
+    flowers(E + 80, end, 300, 520, 100, [white, '#ffd6e0', '#c8e0a0'])
+  }
+  // Trees and flowers along the shore of the open land.
+  for (let i = 0; i < 26; i++) {
+    const x = E + 60 + random() * (end - E - 60),
+      k = 0.7 + random() * 0.4
+    if (r === 5) {
+      if (i % 4 === 0) rock(x, 640 + random() * 20, 0.6)
+      continue
+    }
+    if (i % 4 === 0) tree(x, 600 + random() * 20, k, i % 8 ? pal.trees : pal.blossom)
+    else if (r !== 4) daisy(x, 560 + random() * 60, 5 + random() * 3, i % 3 ? white : '#ffac65')
+  }
 }
 // The estate (1.12.0), east of the village, painted for the parcels that are bought (1.13.0): a flowing
 // flower meadow and the dock from the start; the barn, pond and pasture; the sheep pen; the orchard
@@ -1338,24 +1645,6 @@ function estate(random: () => number, right: number, pal: Palette, open: string[
   // Winding path from the end of the village lane eastwards, as far as the land that is bought, with a
   // branch down to the passenger dock and one up to the barn door: smooth through the control points,
   // stamped as three widths of packed sand.
-  const smooth = (pts: number[][]) => {
-    const out: number[][] = []
-    for (let i = 0; i < pts.length - 1; i++) {
-      const p0 = pts[Math.max(0, i - 1)],
-        p1 = pts[i],
-        p2 = pts[i + 1],
-        p3 = pts[Math.min(pts.length - 1, i + 2)]
-      for (let t = 0; t < 1; t += 0.04) {
-        const t2 = t * t,
-          t3 = t2 * t
-        out.push([
-          0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
-          0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
-        ])
-      }
-    }
-    return out
-  }
   const main = smooth(
     [
       [1640, 457],

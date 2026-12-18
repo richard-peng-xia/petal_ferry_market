@@ -296,6 +296,7 @@ export class Market {
   private appleTimer = 10
   private findId = 0
   rest = 0 // seconds the player has sat on the picnic blanket
+  private freed = new Set<number>()
   now = () => Date.now()
   forceRain = false // debug: rain now
   // How hard it rains right now (0 none, 1 full), or 0 with the weather option off.
@@ -571,6 +572,16 @@ export class Market {
       q.x = this.region.arrive.x
       q.y = this.region.arrive.y
     } else if (blocked(q.x, q.y, solid)) Object.assign(q, this.freeSpot(q, solid))
+    // Helpers and customers saved inside something solid (the layout changed) step out too, once per
+    // scene after loading.
+    if (!this.freed.has(s.region)) {
+      this.freed.add(s.region)
+      for (const j of jobs) {
+        const h = s.hands[j.id]
+        if (j.r === s.region && h && blocked(h.x, h.y, solid)) Object.assign(h, this.freeSpot(h, solid))
+      }
+      for (const g of s.guests) if (g.r === s.region && blocked(g.x, g.y, solid)) Object.assign(g, this.freeSpot(g, solid))
+    }
     const x = clamp(q.x + dt * this.vel.x, minX, w - minX),
       y = clamp(q.y + dt * this.vel.y, minY, maxY)
     if (!blocked(x, q.y, solid)) q.x = x
@@ -1867,14 +1878,14 @@ export class Market {
       this.findTimer = 6 + Math.random() * 6
       const z = open[Math.floor(Math.random() * open.length)],
         kind = z.kinds[Math.floor(Math.random() * z.kinds.length)]
-      const cap: Record<FindKind, number> = { wild: 2, mush: 3, fly: 4, apple: 3 }
+      const cap: Record<FindKind, number> = { wild: 2, mush: 3, fly: 4, apple: 3, shell: 3 }
       if (this.finds.filter((f) => f.kind === kind).length < cap[kind])
         for (let k = 0; k < 8; k++) {
           const x = z.x0 + Math.random() * (z.x1 - z.x0),
             y = z.y0 + Math.random() * (z.y1 - z.y0)
           if (blocked(x, y, solid, 0.25) || distance({ x, y }, q) < 2.5) continue
           // Four rare wildflowers; the four-leaf clover is the rarest.
-          const sub = kind === 'wild' ? [0, 0, 1, 1, 2, 2, 3][Math.floor(Math.random() * 7)] : 0
+          const sub = kind === 'wild' ? [0, 0, 1, 1, 2, 2, 3][Math.floor(Math.random() * 7)] : kind === 'shell' ? Math.floor(Math.random() * 3) : 0
           this.finds.push({ id: ++this.findId, kind, sub, x, y, age: 0, life: kind === 'fly' ? 60 : kind === 'wild' ? 120 : 150, vx: 0, vy: 0, fall: 0 })
           break
         }
@@ -1939,7 +1950,7 @@ export class Market {
           s.picnic = this.now()
           this.rest = 0
           this.effect('picnic', sp, n, r)
-          this.notice('find.picnic', { n })
+          this.notice(sp.r ? 'find.rest' + sp.r : 'find.picnic', { n })
           this.commit()
         }
       }

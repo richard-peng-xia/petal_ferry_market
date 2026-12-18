@@ -1471,7 +1471,7 @@ function fullMap() {
   $('panel').classList.add('wide')
   if (!thumb) return
   const f = s.found
-  text(t('map.found', { wild: f.wild || 0, mush: f.mush || 0, fly: f.fly || 0, apple: f.apple || 0, chest: s.chests.length, all: spots.filter((sp) => sp.kind === 'chest').length }), 'dim')
+  text(t('map.found', { wild: f.wild || 0, mush: f.mush || 0, fly: f.fly || 0, apple: f.apple || 0, shell: f.shell || 0, chest: s.chests.length, all: spots.filter((sp) => sp.kind === 'chest').length }), 'dim')
   const box = document.createElement('div')
   box.className = 'fullmap'
   const cv = document.createElement('canvas')
@@ -1502,7 +1502,7 @@ function fullMap() {
   }
   const pen = { duck: 'v.nest', cow: 'v.pail', sheep: 'v.wool' }
   for (const pe of pens) if (pe.r === s.region && m.isOpen(pe.group) && P[pen[pe.kind]]) pois.push({ id: pen[pe.kind], name: t('a.' + pe.kind) + ' · ' + t(P[pen[pe.kind]].key), x: (pe.x0 + pe.x1) / 2, y: (pe.y0 + pe.y1) / 2 + 0.6, kind: 'animal' })
-  for (const sp of spots) if (sp.r === s.region && sp.kind === 'picnic' && m.isOpen(sp.group)) pois.push({ id: '', name: t('map.picnic'), x: sp.x, y: sp.y, kind: 'picnic' })
+  for (const sp of spots) if (sp.r === s.region && sp.kind === 'picnic' && m.isOpen(sp.group)) pois.push({ id: '', name: t(sp.r ? 'map.rest' : 'map.picnic'), x: sp.x, y: sp.y, kind: 'picnic' })
   pois.forEach((q, i) => {
     const b = document.createElement('button')
     b.className = 'poi ' + q.kind + (i % 2 ? ' low' : '')

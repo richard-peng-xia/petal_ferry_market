@@ -324,6 +324,24 @@ Save schema 12: `pet` (animal id → last petted, ms). `up11` adds it; nothing e
 
 Save schema 13: `mount`, `ride`, `chests`, `picnic`, `found`, `daynight`, `weather`, `minimap`. `up12` adds them and gives a save that already opened estate plots the parcels they stand on (`v.cow` → 东坡地, `v.sheep`/`v.farm` → 羊坡地).
 
+### 7f. Bigger scenes (1.14.0)
+
+Every scene keeps its working core exactly where it was (`Region.core`, the old width; 29.3 for the village, whose estate is 7d/7e) and grows 26 tiles east into open land painted by `wilds()`:
+
+| Scene | Width | Open land |
+|---|---|---|
+| 药草坡 | 46 → 72 | a stream with a waterfall and a wooden footbridge (x 55; a column of solid posts with a gap at rows 7.7–10.5), wild herbs, a rock pile, a bench |
+| 湖畔客栈 | 50 → 76 | a lake (x 57–66) with a boardwalk and lilies, a gazebo, a pine grove |
+| 河畔镇 | 56 → 82 | a stone-edged canal and arch bridge (x 61), round flower beds, willows, lamp posts, a bandstand |
+| 花灯夜市 | 40 → 66 | a moon gate, a pond with floating lanterns, lantern posts, a red pavilion |
+| 渔港码头 | 46 → 72 | a sandy beach with tide pools, an umbrella and towel, a sandcastle, rocks; shells to find |
+| 风车面包村 | 46 → 72 | a second windmill, haystacks, two sunflower fields |
+| 茶山梯田 | 50 → 76 | a hilltop pavilion, a bamboo grove, tea rows, mist |
+
+Landmarks the player walks around are solid `scenery` stations. Each scene's passenger dock moved to the shore at its old x (row 14.9; arrival at x − 0.5, row 13.4), so the ferry still lands by the shops. Every open land has a find zone (shells instead of wildflowers on the beach), a hidden chest (320–680 base × ECON, rising with the scene) and a resting place (`picnic` spots; one shared five-minute cooldown), and perches for ground birds (`perches`). The straight sand lanes of every core became winding paths (Catmull-Rom curves stamped along gently waving centre lines) that still pass under every station row.
+
+Saves: nothing saved moves, so there is no schema change. On showing a scene, helpers and customers saved inside a solid footprint step to the nearest free spot once (the player already does every step). `tests/scenes.mjs` walks a quarter-tile grid from each scene's landing and checks that every station, pad, dock, chest and resting place is within reach.
+
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
 Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, honeycomb 2 per 6 s, mint 2 per 4 s, mum 2 per 6 s, osm 2 per 8 s (herbs grow at 0.3× when dry; water lasts 75 s), well 2 per 0.6 s, lotus 3 per 4 s (cap 16), flour 1 per 4 s, paper 1 per 2.4 s, coloured paper 2 per 3.5 s, candle 1 per 5 s, sugar 2 per 4 s.

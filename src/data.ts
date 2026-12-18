@@ -106,6 +106,7 @@ export type Region = {
   spawn: number // base seconds between customers
   arrive: Point // where the ferry drops the player
   pier: number // x of the delivery pier at the bottom shore (tiles)
+  core: number // width of the original working area (tiles); east of it lies open land (1.14.0)
 }
 export const regions: Region[] = [
   {
@@ -120,97 +121,105 @@ export const regions: Region[] = [
     spawn: 3.1,
     arrive: { x: 36.9, y: 13.4 },
     pier: 7.4,
+    core: 29.3,
   },
   {
     id: 1,
     key: 'map.2',
-    w: 46,
+    w: 72,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'hill',
     cost: 3600,
     goal: { stat: 'sold', n: 220 },
     spawn: 3.3,
-    arrive: { x: 38.5, y: 12 },
+    arrive: { x: 40.5, y: 13.4 },
     pier: 5,
+    core: 46,
   },
   {
     id: 2,
     key: 'map.3',
-    w: 50,
+    w: 76,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'inn',
     cost: 6000,
     goal: { stat: 'sold', n: 250 },
     spawn: 5.2,
-    arrive: { x: 42.5, y: 12 },
+    arrive: { x: 44.5, y: 13.4 },
     pier: 5,
+    core: 50,
   },
   {
     id: 3,
     key: 'map.4',
-    w: 56,
+    w: 82,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'town',
     cost: 9000,
     goal: { stat: 'checkins', n: 80 },
     spawn: 2.7,
-    arrive: { x: 48.5, y: 12 },
+    arrive: { x: 50.5, y: 13.4 },
     pier: 5,
+    core: 56,
   },
   {
     id: 4,
     key: 'map.5',
-    w: 40,
+    w: 66,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'night',
     cost: 15000,
     goal: { stat: 'served', n: 100 },
     spawn: 2.2,
-    arrive: { x: 32.5, y: 12 },
+    arrive: { x: 34.5, y: 13.4 },
     pier: 5,
+    core: 40,
   },
   {
     id: 5,
     key: 'map.6',
-    w: 46,
+    w: 72,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'pier',
     cost: 20000,
     goal: { stat: 'sold', n: 200 },
     spawn: 2.4,
-    arrive: { x: 38.5, y: 12 },
+    arrive: { x: 40.5, y: 13.4 },
     pier: 5,
+    core: 46,
   },
   {
     id: 6,
     key: 'map.7',
-    w: 46,
+    w: 72,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'wind',
     cost: 28000,
     goal: { stat: 'sold', n: 200 },
     spawn: 2.4,
-    arrive: { x: 38.5, y: 12 },
+    arrive: { x: 40.5, y: 13.4 },
     pier: 5,
+    core: 46,
   },
   {
     id: 7,
     key: 'map.8',
-    w: 50,
+    w: 76,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'tea',
     cost: 38000,
     goal: { stat: 'sold', n: 220 },
     spawn: 2.2,
-    arrive: { x: 42.5, y: 12 },
+    arrive: { x: 45.5, y: 13.4 },
     pier: 5,
+    core: 50,
   },
 ]
 export const goalStat = (r: Region) => r.goal.stat
@@ -442,7 +451,7 @@ build('h.b.selfpay', 1, 27, 13.2, 'h.selfpay')
 deco('h.d1', 1, 22, 5.35, 'birdbath', 350)
 deco('h.d2', 1, 28, 5.35, 'pots', 500)
 deco('h.d3', 1, 34, 5.35, 'bench', 700)
-gate('h.gate', 1, 41, 10.2, 2)
+gate('h.gate', 1, 41, 14.9, 2)
 
 // Region 2: Lakeside Inn
 add(base('i.desk', 2, 6, 10.2, 'desk', 's.desk', { time: 0.8 }))
@@ -474,7 +483,7 @@ build('i.b.sorter', 2, 20, 13.2, 'i.sorter', { group: 'i.cafe' })
 deco('i.d1', 2, 40, 5.35, 'lantern', 800)
 deco('i.d2', 2, 44, 5.35, 'pots', 1000)
 deco('i.d3', 2, 42, 10.2, 'bench', 1300)
-gate('i.gate', 2, 45, 10.2, 3)
+gate('i.gate', 2, 45, 14.9, 3)
 
 // Region 3: Riverside Town
 source('t.pond', 3, 4, 5.35, 's.dock', 3, 2, { yield: 4, cap: 48 })
@@ -509,7 +518,7 @@ deco('t.d1', 3, 38, 5.35, 'flags', 1500)
 deco('t.d2', 3, 38, 10.2, 'fountain', 2400)
 deco('t.d3', 3, 44, 5.35, 'lantern', 1800)
 deco('t.d4', 3, 44, 10.2, 'bench', 1600)
-gate('t.gate', 3, 51, 10.2, 4)
+gate('t.gate', 3, 51, 14.9, 4)
 
 // Region 4: Lantern Night Market
 source('n.cpaper', 4, 4, 5.35, 's.cpaper', 23, 1.5, { yield: 3, cap: 40 })
@@ -529,7 +538,7 @@ build('n.b.selfpay', 4, 15, 13.2, 'n.selfpay')
 deco('n.d1', 4, 26, 10.2, 'lanterntree', 3000)
 deco('n.d2', 4, 27, 5.35, 'flags', 2400)
 deco('n.d3', 4, 31, 10.2, 'bench', 2000)
-gate('n.gate', 4, 35, 10.2, 5)
+gate('n.gate', 4, 35, 14.9, 5)
 
 // Region 5: Fishing Pier. The catch comes in with the tide, in bursts.
 source('f.net', 5, 4, 5.35, 's.net', 28, 0, { cap: 60, tide: 40, burst: 35 })
@@ -546,7 +555,7 @@ build('f.b.selfpay', 5, 18, 13.2, 'f.selfpay')
 deco('f.d1', 5, 24, 5.35, 'flags', 3500)
 deco('f.d2', 5, 30, 5.35, 'lantern', 4000)
 deco('f.d3', 5, 30, 10.2, 'bench', 3000)
-gate('f.gate', 5, 41, 10.2, 6)
+gate('f.gate', 5, 41, 14.9, 6)
 
 // Region 6: Windmill Bakery Village. The mill grinds faster on windy days.
 source('w.wheat', 6, 4, 5.35, 's.wheat', 30, 0.5, { cap: 40, sweep: true, flat: true })
@@ -565,7 +574,7 @@ build('w.b.boost', 6, 17.5, 7.5, 'w.boost')
 deco('w.d1', 6, 28, 5.35, 'flags', 3600)
 deco('w.d2', 6, 34, 5.35, 'pots', 4200)
 deco('w.d3', 6, 30, 10.2, 'bench', 4000)
-gate('w.gate', 6, 41, 10.2, 7)
+gate('w.gate', 6, 41, 14.9, 7)
 
 // Region 7: Tea Terraces. A cable car brings leaves down from the high terrace; a tea house serves cups.
 source('c.tea1', 7, 4, 5.35, 's.tealow', 32, 0.6, { cap: 40, sweep: true, flat: true })
@@ -594,7 +603,27 @@ build('c.b.selfpay', 7, 14, 13.2, 'c.selfpay')
 deco('c.d1', 7, 40, 5.35, 'lantern', 4500)
 deco('c.d2', 7, 44, 5.35, 'birdbath', 4000)
 deco('c.d3', 7, 40, 10.2, 'bench', 4200)
-add(base('c.dock', 7, 46, 10.2, 'dock', 'ui.dock', { flat: true }))
+add(base('c.dock', 7, 46, 14.9, 'dock', 'ui.dock', { flat: true }))
+// Open land east of every scene (1.14.0). The working core keeps its place; the passenger docks moved
+// to the shore. Landmarks the player walks around are solid scenery, painted by wilds() in art.ts. A
+// stream or canal is a column of solid posts with a gap where the bridge crosses.
+const stream = (id: string, r: number, x: number) => {
+  for (const [k, y] of [4.95, 6.55, 8.15, 12.6, 14.2, 15.8].entries()) scenery(id + k, r, x, y, 'sc.stream')
+}
+stream('h.s.', 1, 55)
+scenery('h.rocks', 1, 66, 5.35, 'sc.rock')
+for (const [k, x] of [58, 60.2, 62.4, 64.6].entries()) scenery('i.lake' + k, 2, x, 13.0, 'sc.lake')
+scenery('i.gazebo', 2, 54, 5.35, 'sc.pavilion')
+stream('t.s.', 3, 61)
+scenery('t.band', 3, 71, 5.35, 'sc.pavilion')
+for (const [k, x] of [49, 51.2, 53.4].entries()) scenery('n.pond' + k, 4, x, 13.0, 'sc.lake')
+scenery('n.pav', 4, 58, 5.35, 'sc.pavilion')
+scenery('f.castle', 5, 62, 13.0, 'sc.rock')
+scenery('f.rocks', 5, 68, 5.35, 'sc.rock')
+scenery('w.mill2', 6, 60, 5.35, 'sc.windmill')
+scenery('w.hay1', 6, 52, 8.6, 'sc.hay')
+scenery('w.hay2', 6, 54.2, 8.6, 'sc.hay')
+scenery('c.pav', 7, 58, 5.35, 'sc.pavilion')
 
 // Delivery dock crates: one per scene on the pier at the bottom shore. A crate accepts the
 // products made in its scene that some shelf or counter in another scene lists.
@@ -917,10 +946,25 @@ export const spots: Spot[] = [
   { id: 'v.chest2', r: 0, kind: 'chest', x: 64.0, y: 14.6, group: 'v.l2', reward: 400 },
   { id: 'v.chest3', r: 0, kind: 'chest', x: 76.0, y: 14.4, group: 'v.l3', reward: 640 },
   { id: 'v.picnic', r: 0, kind: 'picnic', x: 73.4, y: 12.8, group: 'v.l3', reward: 30 },
+  // 1.14.0: a hidden chest and a resting place in the open land of every other scene.
+  { id: 'h.chest', r: 1, kind: 'chest', x: 69.8, y: 4.1, group: '', reward: 320 },
+  { id: 'h.rest', r: 1, kind: 'picnic', x: 64, y: 12.8, group: '', reward: 40 },
+  { id: 'i.chest', r: 2, kind: 'chest', x: 73.5, y: 4.3, group: '', reward: 380 },
+  { id: 'i.rest', r: 2, kind: 'picnic', x: 54, y: 6.9, group: '', reward: 45 },
+  { id: 't.chest', r: 3, kind: 'chest', x: 80, y: 14.3, group: '', reward: 440 },
+  { id: 't.rest', r: 3, kind: 'picnic', x: 68, y: 12.8, group: '', reward: 50 },
+  { id: 'n.chest', r: 4, kind: 'chest', x: 64, y: 14.4, group: '', reward: 500 },
+  { id: 'n.rest', r: 4, kind: 'picnic', x: 58, y: 6.9, group: '', reward: 55 },
+  { id: 'f.chest', r: 5, kind: 'chest', x: 70, y: 14.5, group: '', reward: 560 },
+  { id: 'f.rest', r: 5, kind: 'picnic', x: 55, y: 12.8, group: '', reward: 60 },
+  { id: 'w.chest', r: 6, kind: 'chest', x: 68, y: 14.2, group: '', reward: 620 },
+  { id: 'w.rest', r: 6, kind: 'picnic', x: 53, y: 12.8, group: '', reward: 65 },
+  { id: 'c.chest', r: 7, kind: 'chest', x: 73, y: 4.3, group: '', reward: 680 },
+  { id: 'c.rest', r: 7, kind: 'picnic', x: 58, y: 6.9, group: '', reward: 70 },
 ]
-export const findKinds = ['wild', 'mush', 'fly', 'apple'] as const
+export const findKinds = ['wild', 'mush', 'fly', 'apple', 'shell'] as const
 export type FindKind = (typeof findKinds)[number]
-export const findReward: Record<FindKind, number> = { wild: 10, mush: 6, fly: 4, apple: 4 }
+export const findReward: Record<FindKind, number> = { wild: 10, mush: 6, fly: 4, apple: 4, shell: 8 }
 export type Zone = { r: number; group: string; x0: number; y0: number; x1: number; y1: number; kinds: FindKind[] }
 export const zones: Zone[] = [
   { r: 0, group: '', x0: 28.4, y0: 10.6, x1: 36.0, y1: 15, kinds: ['wild', 'fly'] },
@@ -928,6 +972,24 @@ export const zones: Zone[] = [
   { r: 0, group: 'v.l1', x0: 40.2, y0: 9.9, x1: 52.4, y1: 15, kinds: ['wild', 'fly', 'mush'] },
   { r: 0, group: 'v.l2', x0: 54.8, y0: 11.8, x1: 64.2, y1: 15, kinds: ['wild', 'fly'] },
   { r: 0, group: 'v.l3', x0: 66.8, y0: 6.2, x1: 76.2, y1: 15, kinds: ['wild', 'fly', 'mush'] },
+  { r: 1, group: '', x0: 47, y0: 6.4, x1: 70.2, y1: 15, kinds: ['wild', 'fly', 'mush'] },
+  { r: 2, group: '', x0: 51, y0: 6.4, x1: 74.2, y1: 15, kinds: ['wild', 'fly', 'mush'] },
+  { r: 3, group: '', x0: 57, y0: 6.4, x1: 80.2, y1: 15, kinds: ['wild', 'fly'] },
+  { r: 4, group: '', x0: 41, y0: 6.4, x1: 64.2, y1: 15, kinds: ['wild', 'mush', 'fly'] },
+  { r: 5, group: '', x0: 47, y0: 9.4, x1: 70.2, y1: 15, kinds: ['shell', 'shell', 'fly'] },
+  { r: 6, group: '', x0: 47, y0: 6.4, x1: 70.2, y1: 15, kinds: ['wild', 'fly'] },
+  { r: 7, group: '', x0: 51, y0: 6.4, x1: 74.2, y1: 15, kinds: ['wild', 'fly', 'mush'] },
+]
+// Where small birds peck about in the open land of each scene (only drawn; they fly off when the
+// player comes near).
+export const perches: Point[][] = [
+  [{ x: 30.5, y: 10.2 }, { x: 31.2, y: 10.4 }, { x: 36.2, y: 14.6 }, { x: 47, y: 9.7 }, { x: 47.6, y: 9.9 }, { x: 70, y: 9.6 }],
+  ...regions.slice(1).map((r) => [
+    { x: r.core + 4, y: 9.4 },
+    { x: r.core + 4.7, y: 9.7 },
+    { x: r.core + 16, y: 13.8 },
+    { x: r.core + 21, y: 10.2 },
+  ]),
 ]
 export const appleTrees: (Point & { group: string })[] = [
   { x: 68, y: 5.35, group: 'v.l3' },
