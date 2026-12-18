@@ -554,3 +554,14 @@ ui.flow.shortNone,No shortages.,目前没有缺货。
 ui.flow.routes,Routes (last 5 minutes),航线（最近5分钟）
 ui.flow.boat,Boat: {place} in {n}s,小船：{n}秒后到{place}
 msg.arrived,Arrived: {items},到货：{items}
+g.waiting,Goods are waiting at the dock: take {item} to {place}.,码头有货待取：把{item}送到{place}
+ui.crateWait,Destinations are full; holding for now,目的地已满，先留着
+ui.nodest,No open scene needs this yet,还没有地方需要
+ui.dockhand,A free dock hand carries arrivals slowly; hire a dock worker to speed it up.,免费小帮手会慢慢搬到货，雇码头搬运工更快。
+ui.handtag,Dock hand at work,小帮手搬运中
+save.tidy,Save tidied up,存档已整理
+save.tidyInfo,"While updating the save, goods that had been sent where nothing could use them were returned or refunded at the base price:",升级存档时，发往无人需要之处的货物已退回或按基础价折现：
+tidy.home,{item} × {n}: {from} → {to},{item}×{n}：{from} → {to}
+tidy.cash,{item} × {n}: {from} → refunded {c},{item}×{n}：{from} → 折现{c}
+tidy.boat,the boat,船上
+msg.tidy,The save was tidied up: {n} stranded stacks returned or refunded.,存档已整理：{n}处滞留的货物已退回或折现。

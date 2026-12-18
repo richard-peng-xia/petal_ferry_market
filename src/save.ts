@@ -1,10 +1,10 @@
 import { gzipSync, gunzipSync } from 'fflate'
-import { fresh, type State } from './game'
-import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod } from './data'
+import { fresh, fixSlots, Market, type State, type Tidy } from './game'
+import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod, price, crateOf, landOf, makerOf } from './data'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 6
+export const SCHEMA = 7
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -113,11 +113,27 @@ export function valid(s: State) {
       integer(s.boat.lv, 2) &&
       Number.isFinite(s.boat.t) &&
       list(s.boat.cargo, (c) => !!c && integer(c.g, goods.length - 1) && integer(c.to, regions.length - 1, -1), 100) &&
-      list(s.drops, (a) => pos(a) && integer(a.r, regions.length - 1) && integer(a.cash, 1e6) && number(a.age, 1e4), 1200)
+      list(s.drops, (a) => pos(a) && integer(a.r, regions.length - 1) && integer(a.cash, 1e6) && number(a.age, 1e4), 1200) &&
+      list(s.tidy, (a) => !!a && integer(a.g, goods.length - 1) && integer(a.n, 1e6) && str(a.from) && str(a.to) && integer(a.cash, 1e9), 200)
     )
   } catch {
     return false
   }
+}
+// Shelves, crates and landing piles gain products between builds, and a save made earlier keeps
+// the shorter slot array. Pad every station's slots to today's item list (keeping the counts that
+// were there) and turn anything that is not a number back into 0. Safe to run on any version.
+export function repair<T>(s: T): T {
+  const o = s as any
+  if (!o || typeof o !== 'object' || !o.st || typeof o.st !== 'object') return s
+  for (const [id, a] of Object.entries(o.st) as [string, any][]) {
+    const p = byId[id]
+    if (!p || !a || typeof a !== 'object') continue
+    a.i = fixSlots(p, a.i)
+    for (const k of ['n', 'p', 'w', 't', 'paid', 'm'] as const) if (!Number.isFinite(a[k])) a[k] = k === 'w' ? 1 : 0
+  }
+  if (!Array.isArray(o.tidy)) o.tidy = []
+  return s
 }
 // Version 1 saves (single map, six linear zones) carry over cash, upgrades and helpers.
 function up1(o: any): any {
@@ -255,6 +271,66 @@ function up5(o: any): any {
   }
   return s
 }
+// Version 6 → 7: slot arrays are padded to the grown item lists (1.5.0 added products to shelves,
+// crates and landing piles; a save from before kept the short arrays, which poisoned every delivery:
+// the boat never loaded, arrivals vanished and dock workers idled). Then goods stranded where nothing
+// can use them (a crate item no open scene wants, a landing pile item no open counter here takes,
+// cargo bound for such a scene) go back to their output pile, or become cash at the base price when
+// the pile is full or the maker's scene is closed. Each move is recorded in `tidy` for the player.
+function up6(o: any): any {
+  const s: any = { ...o, version: 7, st: { ...(o.st || {}) }, boat: { ...(o.boat || { lv: 0, t: 30, cargo: [] }) }, tidy: [] }
+  repair(s)
+  s.boat.cargo = Array.isArray(s.boat.cargo) ? s.boat.cargo.filter((c: any) => c && integer(c.g, goods.length - 1)) : []
+  const m = new Market(s),
+    tidy: Tidy[] = []
+  // Put n of item g back on its output pile in scene r; whatever does not fit is refunded.
+  const home = (g: number, n: number, from: string, r: number) => {
+    const src = r >= 0 && m.regionOpen(r) ? stations.find((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item === g && !p.sweep && m.exists(p)) : undefined
+    let back = 0
+    if (src) {
+      const st = m.sta(src.id)
+      back = Math.min(n, Math.max(0, src.cap - st.n))
+      st.n += back
+    }
+    const cash = (n - back) * (price[g] || 0)
+    s.cash += cash
+    if (back) tidy.push({ g, n: back, from, to: src!.id, cash: 0 })
+    if (n - back) tidy.push({ g, n: n - back, from, to: '', cash })
+  }
+  for (const reg of regions) {
+    if (!m.regionOpen(reg.id)) continue
+    const crate = crateOf(reg.id),
+      cs = m.sta(crate.id)
+    for (const [k, g] of crate.items.entries()) {
+      if (cs.i[k] > 0 && !m.takers(g, reg.id).length) {
+        const n = cs.i[k]
+        cs.i[k] = 0
+        home(g, n, crate.id, reg.id)
+      }
+    }
+    const land = landOf(reg.id),
+      ls = m.sta(land.id)
+    for (const [k, g] of land.items.entries()) {
+      if (ls.i[k] > 0 && !m.uses(reg.id, g)) {
+        const n = ls.i[k]
+        ls.i[k] = 0
+        home(g, n, land.id, makerOf(g))
+      }
+    }
+  }
+  const keep: any[] = [],
+    gone = new Map<string, number>()
+  for (const c of s.boat.cargo) {
+    const to = integer(c.to, regions.length - 1, -1) ? c.to : -1
+    if (to >= 0 && m.regionOpen(to) && m.uses(to, c.g)) keep.push({ g: c.g, to })
+    else if (to < 0 && m.takers(c.g, -1).length) keep.push({ g: c.g, to: -1 })
+    else gone.set(c.g + '>' + to, (gone.get(c.g + '>' + to) || 0) + 1)
+  }
+  s.boat.cargo = keep
+  for (const [key, n] of gone) home(+key.split('>')[0], n, 'boat', makerOf(+key.split('>')[0]))
+  s.tidy = tidy
+  return s
+}
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
   try {
@@ -265,6 +341,8 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 3) s = up3(s)
     if (s && s.version === 4) s = up4(s)
     if (s && s.version === 5) s = up5(s)
+    if (s && s.version === 6) s = up6(s)
+    if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {
     return
@@ -298,7 +376,7 @@ export function decode(txt: string): State {
   if (crc(bytes) !== check || bytes.length < 18 || new DataView(bytes.buffer).getUint32(bytes.length - 4, true) > 1048576) throw Error()
   const obj = JSON.parse(new TextDecoder().decode(gunzipSync(bytes, { out: new Uint8Array(1048576) })))
   void head
-  if (valid(obj)) return obj
+  if (obj && obj.version === SCHEMA && valid(repair(obj))) return obj
   const s = migrate(obj)
   if (!s) throw Error()
   return s
@@ -321,7 +399,7 @@ export class Archive {
   }
   private accept(a: any): State | undefined {
     if (!a) return
-    if (valid(a.s)) return a.s
+    if (a.s && a.s.version === SCHEMA && valid(repair(a.s))) return a.s
     const m = migrate(a.s)
     if (m) this.migrated = true
     return m

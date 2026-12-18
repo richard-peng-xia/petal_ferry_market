@@ -697,6 +697,7 @@ function crateSettings(p: Station, keep = false) {
     box.className = 'ups'
     r.append(box)
     button(box, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+    if (!m.takers(g, p.r).length) text(t('ui.nodest'), 'dim')
     const limitLabel = (lim: number) => (lim < 0 ? t('ui.ship.auto') : lim === 0 ? t('ui.ship.off') : t('ui.ship.n', { n: lim }))
     button(box, limitLabel(rule.limit), () => {
       const i = limitSteps.indexOf(rule.limit)
@@ -859,11 +860,11 @@ function inspect(p: Station) {
   if (p.kind === 'land') {
     text(t('ui.land.info'))
     for (const [k, g] of p.items.entries()) {
-      const dest = m.visible(p.r).find((q) => importsOf(q).includes(g))
+      const dest = m.visible(p.r).find((q) => q.kind !== 'land' && importsOf(q).includes(g))
       const r1 = row(t(goods[g]), t('info.stock', { n: st.i[k], max: p.cap }) + (dest ? ' · ' + t('ui.goesto', { place: t(dest.key) }) : ''), 'i' + g)
       button(r1, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
     }
-    text(t('ui.clerkTip'), 'dim')
+    text(t(m.dockStaffed(p.r) ? 'ui.clerkTip' : 'ui.dockhand'), 'dim')
   } else if (p.kind === 'make') {
     const r0 = row(t(goods[p.item]), t('info.time', { n: p.time }) + ' · ' + t('info.stock', { n: st.n, max: p.cap }), 'i' + p.item)
     button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
@@ -935,6 +936,25 @@ function inspect(p: Station) {
   else if (p.kind === 'table') text(t('ui.wipe'))
   else if (p.kind === 'deco') text(t(p.key))
   if (p.id !== m.target) wide('act.find', () => pin(p))
+}
+// What the last migration did with goods that had been sent where nothing could use them.
+function tidyPanel() {
+  const s = m.s
+  if (!s.tidy.length) return
+  panel(t('save.tidy'))
+  text(t('save.tidyInfo'))
+  const place = (id: string) => (id === 'boat' ? t('tidy.boat') : P[id] ? t(regions[P[id].r].key) + '·' + t(P[id].key) : id)
+  let refunded = 0
+  for (const a of s.tidy) {
+    refunded += a.cash
+    row(t(a.to ? 'tidy.home' : 'tidy.cash', { item: t(goods[a.g]), n: a.n, from: place(a.from), to: a.to ? place(a.to) : '', c: fmt(a.cash) }), '', 'i' + a.g)
+  }
+  if (refunded) text(t('hud.gain', { n: fmt(refunded) }), 'dim')
+  wide('act.close', () => {
+    s.tidy = []
+    void save()
+    close()
+  }, 'tidyclose')
 }
 async function backup() {
   panel(t('save.menu'))
@@ -1382,7 +1402,7 @@ function run(dt: number, rate: number) {
     d.held = s.guests.filter((g) => g.r === s.region && g.it >= 0 && g.st >= 2 && g.st <= 6).map((g) => g.it).join(',')
     // Compact station states of the current region: id=n|inputs|water|state
     d.st = m.active
-      .filter((p) => ['source', 'make', 'shelf', 'room', 'bath', 'laundry', 'pass', 'table', 'spring', 'ferry'].includes(p.kind))
+      .filter((p) => ['source', 'make', 'shelf', 'room', 'bath', 'laundry', 'pass', 'table', 'spring', 'ferry', 'land'].includes(p.kind))
       .map((p) => {
         const a = m.sta(p.id)
         return p.id + '=' + a.n + '|' + a.i.join('.') + '|' + a.w + '|' + a.t
@@ -1492,7 +1512,7 @@ async function launch() {
     else if (kind === 'region') banner('msg.region', { name: t(regions[g].key) })
     else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
     else if (kind === 'rush') banner('msg.rush')
-    const sound: Record<string, string> = { firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)
@@ -1526,6 +1546,8 @@ async function launch() {
     m.s.seen.push('econ5told')
     setTimeout(() => toast('msg.converted', { k: ECON }), 2500)
   }
+  // A migration that moved or refunded stranded goods explains itself once, then forgets the list.
+  if (ok && m.s.tidy.length) setTimeout(tidyPanel, 1200)
   if (!ok) toast('web.space')
   if (ok && navigator.storage?.persist) navigator.storage.persist().catch(() => {})
   // Gentle backup reminder once there is something worth keeping.

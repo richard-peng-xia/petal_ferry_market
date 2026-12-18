@@ -13,10 +13,14 @@ try {
   await dbg()
   await tap('#spawn20')
   await closePanel()
-  for (const [x, y] of [[19.6, 13.2], [4, 13.2], [10.5, 13.2]]) {
+  // Standing on a pad already drains its price, so the tap is only needed if the walk ended early.
+  for (const [x, y, id] of [[19.6, 13.2, 'v.cash'], [4, 13.2, 'v.pick'], [10.5, 13.2, 'v.stock']]) {
     await walk(x, y)
-    await page.locator('#buy').waitFor({ timeout: 2500 })
-    await tap('#buy')
+    if (!(await state()).hired.includes(id)) {
+      await page.locator('#buy').waitFor({ timeout: 2500 }).catch(() => {})
+      if (await page.locator('#buy').isVisible()) await tap('#buy')
+    }
+    await until((s) => s.hired.includes(id), 6000)
   }
   await until((s) => +s.guests >= 30, 5000)
   const samples = []

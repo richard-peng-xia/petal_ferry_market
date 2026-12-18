@@ -8,9 +8,11 @@ const sta = (s, id) => {
 }
 // Items riding a named belt, rail or cable car.
 const beltOf = (s, id) => +((s.belt.match(new RegExp('(?:^|,)' + id.replace(/\./g, '\\.') + ':(\\d+)')) || [0, 0])[1])
-async function buyHere() {
-  await page.locator('#buy').waitFor({ timeout: 2500 })
-  await tap('#buy')
+// Standing on a pad already drains its price, so the tap is only needed if the walk ended early.
+async function buyHere(done = () => false) {
+  if (done(await state())) return
+  await page.locator('#buy').waitFor({ timeout: 2500 }).catch(() => {})
+  if (await page.locator('#buy').isVisible()) await tap('#buy')
 }
 async function sail(r) {
   await tap('#map')
@@ -51,8 +53,8 @@ try {
     [10.5, 13.2, 'v.stock'],
   ]) {
     await walk(x, y)
-    await buyHere()
-    await until((s) => s.hired.includes(id), 3000)
+    await buyHere((s) => s.hired.includes(id))
+    await until((s) => s.hired.includes(id), 6000)
   }
   await shot('hired')
   await walk(30, 12)
@@ -127,8 +129,8 @@ try {
   await tap('#give5k')
   await closePanel()
   await walk(5.6, 14.5)
-  await buyHere()
-  await until((s) => s.hired.includes('v.clerk'), 3000)
+  await buyHere((s) => s.hired.includes('v.clerk'))
+  await until((s) => s.hired.includes('v.clerk'), 6000)
   await walk(8.8, 14.4)
   await wait(400)
   const [tx, ty] = (await state()).tap.split(',').map(Number)
@@ -181,8 +183,8 @@ try {
   // 7. Inn loop: check in, clean the room, restock the towel.
   await sail(2)
   await walk(12, 14.5)
-  await buyHere()
-  await until((s) => s.hired.includes('i.dock'), 3000)
+  await buyHere((s) => s.hired.includes('i.dock'))
+  await until((s) => s.hired.includes('i.dock'), 6000)
   await walk(20, 12.6)
   const before7 = +(await state()).sold.split(',')[2]
   // Village goods on the café shelf: bouquets, honey, jam or egg boxes (auto routing shares them with other scenes).
@@ -281,7 +283,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM6\./.test(code), code.slice(0, 8))
+  assert(/^PFM7\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

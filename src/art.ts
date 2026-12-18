@@ -1876,6 +1876,15 @@ export function makeSprite(key: string) {
         at(0, -2, 0.56, () => head(1))
       } else if (key === 'drip') {
         e(0, 2, 6, 8, '#5fb9e0', '#2f6a8a', 1.5)
+      } else if (key === 'cart') {
+        // The free dock hand's little handcart.
+        b(-16, -10, 30, 16, 3, '#c98a4a', ink, 2)
+        line('#8a5a36', 1.8, -12, -2, 10, -2)
+        line('#8a5a3a', 3.5, 14, -10, 24, -22)
+        for (const a of [-9, 7]) {
+          e(a, 9, 6, 6, '#4a4d49', ink, 1.8)
+          e(a, 9, 2, 2, '#b9bcb6')
+        }
       } else item(Number(key))
     },
     1.45,

@@ -19,7 +19,7 @@ import {
   Y,
   HEIGHT,
 } from './data'
-import { Market, slots, front, queueSpot, padCost, statOf, windFactor, type Guest } from './game'
+import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt } from './data'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite } from './art'
 import { guide } from './guide'
@@ -236,6 +236,8 @@ export class Island extends Phaser.Scene {
           left = Math.max(0, s.boat.t)
         bar = 1 - left / period
         l = t(p.key) + '  ' + total + ' · ' + (left > period - 2.5 ? t('ui.boatdock') : t('ui.nextboat', { n: Math.ceil(left) }))
+        // Goods the boat cannot take anywhere right now: say so instead of looking stuck.
+        if (total && m.crateWait[p.r] > 8) this.text(t('ui.crateWait'), x, y - dy - 34, false, -1, 802)
       }
       const lack = p.kind === 'shelf' ? m.missing(p) : []
       if (lack.length) this.text(t('ui.missing', { place: t(regions[lack[0][1]].key), item: t(goods[lack[0][0]]) }), x, y - dy - 34, false, -1, 802)
@@ -257,6 +259,13 @@ export class Island extends Phaser.Scene {
         this.image('crane', x + 84, y - 70, 107, 113, depth + 0.6, () => craneSprite()).setRotation(swing)
       }
       if (total && !s.motion) this.icon('point', x, y - 120 + pulse * 3, 0.7, 801)
+      // The free dock hand (before a dock worker or crane): a small cart that bobs while it works, and
+      // a gentle note once goods have waited a while.
+      if (total && !m.dockStaffed(p.r)) {
+        this.icon('cart', x + 78, y - 30 + (s.motion ? 0 : Math.sin(this.seconds * 5) * 2), 0.8, depth + 0.7)
+        if (m.landWait[p.r] > LAND_WAIT) this.text(t('g.waiting', { item: t(goods[m.landing(p.r)[0]?.[0] ?? 0]), place: t(m.taker(p.r, m.landing(p.r)[0]?.[0] ?? 0)?.key || p.key) }), x, y - dy - 34, true, -1, 802)
+        else this.text(t('ui.handtag'), x + 78, y - 64, false, -1, 802)
+      }
     } else if (p.kind === 'till' || p.kind === 'desk') {
       dy = 148
       if (st.p) bar = st.p
@@ -633,7 +642,7 @@ export class Island extends Phaser.Scene {
       this.cx = dest
       this.cy = destY
     } else {
-      const ease = 1 - Math.exp(-dt * 5),
+      const ease = 1 - Math.exp(-dt * 4),
         deadX = 70,
         deadY = 30
       const dx = dest - this.cx,
@@ -777,9 +786,10 @@ export class Island extends Phaser.Scene {
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
       if (a.kind === 'shake') {
+        // Rare and light: only a very big sweep (20+ plants) nudges the view, by two pixels at most.
         if (lv && age < 0.05 && s.shake) {
-          this.shakeT = 0.22
-          this.shakeAmp = Math.min(3, 1.5 + a.g * 0.06)
+          this.shakeT = 0.18
+          this.shakeAmp = Math.min(2, 1 + a.g * 0.04)
         }
         continue
       }
@@ -809,7 +819,18 @@ export class Island extends Phaser.Scene {
         continue
       }
       if (a.kind === 'arrive') {
+        // Arrival at the dock: a marker and a short 到货 ×n banner rising above the landing pile.
         if (rr < 1) this.icon('point', X0, Y0 - 110 - rr * 20, 0.8, 946).setAlpha(1 - rr)
+        if (a.g > 0) this.text(t('ui.landing', { n: a.g }), X0, Y0 - 150 - rr * 26, true, -1, 955).setAlpha(1 - rr * rr)
+        continue
+      }
+      if (a.kind === 'hand') {
+        // The dock hand's cart trundles off the pile with the item on it.
+        if (rr < 0.8) {
+          const k = rr / 0.8
+          this.icon('cart', X0 + 40 + k * 70, Y0 - 24 - Math.abs(Math.sin(k * 12)) * 3, 0.8, 947)
+          this.icon('' + a.g, X0 + 40 + k * 70, Y0 - 52, 0.6, 948)
+        }
         continue
       }
       if (a.kind === 'tide') {

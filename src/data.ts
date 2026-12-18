@@ -531,14 +531,29 @@ add(base('c.dock', 7, 46, 10.2, 'dock', 'ui.dock', { flat: true }))
 // Delivery dock crates: one per scene on the pier at the bottom shore. A crate accepts the
 // products made in its scene that some shelf or counter in another scene lists.
 const uniqItems = (a: number[]) => [...new Set(a)]
-export const madeIn = (r: number) =>
-  uniqItems(stations.filter((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item >= 0).map((p) => p.item))
+// Both lookups depend only on the static station data, so they are memoised: delivery planning
+// calls them for every station of every scene many times a second.
+const madeCache = new Map<number, number[]>()
+export const madeIn = (r: number) => {
+  let v = madeCache.get(r)
+  if (!v) {
+    v = uniqItems(stations.filter((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item >= 0).map((p) => p.item))
+    madeCache.set(r, v)
+  }
+  return v
+}
 export const listed = (p: Station) => (p.kind === 'pass' ? [p.item] : p.items)
 // Items a shelf, counter or workshop needs from other scenes.
+const importCache = new Map<string, number[]>()
 export const importsOf = (p: Station) => {
-  const local = madeIn(p.r)
-  const wants = p.kind === 'make' ? [...new Set(p.recipe)] : listed(p)
-  return wants.filter((g) => !local.includes(g))
+  let v = importCache.get(p.id)
+  if (!v) {
+    const local = madeIn(p.r)
+    const wants = p.kind === 'make' ? [...new Set(p.recipe)] : listed(p)
+    v = wants.filter((g) => !local.includes(g))
+    importCache.set(p.id, v)
+  }
+  return v
 }
 // What an imported product sells for in each scene, relative to its base price.
 export const importPremium = [1, 1.3, 1.6, 1.4, 1.9, 1.5, 1.4, 1.5]
@@ -797,7 +812,7 @@ for (const r of regions) {
 export const jobById = Object.fromEntries(jobs.map((j) => [j.id, j])) as Record<string, Job>
 export const upKinds = ['walk', 'carry', 'work'] as const
 export const jobUpCost = (j: Job, lv: number) => Math.round(j.cost * [0.9, 1.5, 2.4][lv] / 10) * 10
-export const helperWalk = (lv: number) => 3 + 0.45 * lv
+export const helperWalk = (lv: number) => 2.7 + 0.4 * lv
 export const helperCarry = (lv: number) => 10 + 8 * lv
 export const helperWork = (lv: number) => 1 + 0.25 * lv
 export const maxLevel = 3
@@ -943,8 +958,9 @@ export const fmt = (n: number) => {
   return t('hud.big', { n: (Math.floor(v / 1e7) / 10).toLocaleString('zh-CN') })
 }
 export const capacity = (u: number) => [10, 16, 24, 34, 46, 60, 76, 94, 120][Math.min(u, 8)]
-// Base pace 3.5 tiles/s (a quarter below 1.4.0); upgrades add 12% each. The settings pace option scales it.
-export const walkSpeed = (u: number) => 3.5 * (1 + u * 0.12)
+// Base pace 2.6 tiles/s (1.6.0: another quarter below 1.5.0's 3.5, which still felt dizzying);
+// upgrades add 8% each, so the top speed is 3.6. The settings pace option scales it.
+export const walkSpeed = (u: number) => 2.6 * (1 + u * 0.08)
 export const paceFactor = [0.8, 1, 1.2]
 // Harvest tools: sickle, scythe, push mower, harvester. Radius in tiles, cuts per second.
 export const toolNames = ['tool.0', 'tool.1', 'tool.2', 'tool.3']
