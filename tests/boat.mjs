@@ -21,7 +21,7 @@ function world(region) {
     m = new Market(s)
   s.open.push('v.duck', 'v.berry', 'v.bee', 'r1', 'r2', 'i.cafe')
   s.region = region
-  s.player = { x: 30, y: 12 }
+  s.player = { x: 24, y: 12.6 }
   return { s, m }
 }
 // 1. Source scene: jam and honey in the village crate reach the apothecary and café shelves by themselves.
@@ -89,7 +89,7 @@ for (const [region, where] of [
   assert.equal(stock(m, 'v.ferry', 22), 1, 'crate took the honey')
   assert(s.bag.includes(6), 'egg cartons stayed on the stack')
   // Goods already in the crate with no destination stay put, and the boat does not take them.
-  s.player = { x: 30, y: 12 }
+  s.player = { x: 24, y: 12.6 }
   m.sta('v.ferry').i[crateOf(0).items.indexOf(6)] = 4
   run(m, 2 * boatPeriod(0) + 3)
   assert.equal(stock(m, 'v.ferry', 6), 4, 'egg cartons not shipped: ' + stock(m, 'v.ferry', 6))

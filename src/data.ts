@@ -53,6 +53,13 @@ export const goods = [
   'p.jambun', // 35
   'p.honeytea', // 36
   'p.toast', // 37
+  'r.milk', // 38 (1.12.0: the estate)
+  'p.cheese', // 39
+  'p.icecream', // 40
+  'p.milktea', // 41
+  'r.wool', // 42
+  'p.yarn', // 43
+  'p.scarf', // 44
 ]
 // Base sale price per item (0 = not sold directly).
 export const price: number[] = []
@@ -75,6 +82,12 @@ for (const [i, v] of Object.entries({
   35: 90,
   36: 120,
   37: 100,
+  38: 18,
+  39: 56,
+  40: 64,
+  41: 110,
+  43: 40,
+  44: 120,
 }))
   price[+i] = v
 for (let i = 0; i < goods.length; i++) price[i] ||= 0
@@ -98,14 +111,14 @@ export const regions: Region[] = [
   {
     id: 0,
     key: 'map.1',
-    w: 46,
+    w: 78,
     entry: { x: 0.7, y: 12.1 },
     exit: { x: 0.7, y: 14.2 },
     music: 'village',
     cost: 0,
     goal: { stat: 'sold', n: 0 },
     spawn: 3.1,
-    arrive: { x: 38.5, y: 12 },
+    arrive: { x: 70.5, y: 12 },
     pier: 7.4,
   },
   {
@@ -224,6 +237,7 @@ export type Kind =
   | 'deco' // pad that buys a decoration
   | 'gate' // pad that opens the next region, becomes the dock
   | 'dock' // travel pad
+  | 'scenery' // solid landscape (pond, barn, orchard tree): painted into the terrain, never tapped
 export type Station = {
   id: string
   r: number
@@ -252,6 +266,7 @@ export type Station = {
   burst: number // items per tide
   wind: boolean // a make station whose speed follows the wind
   sweep: boolean // a walkable field of many plants, cut in an arc around the player
+  quiet: boolean // no label of its own (one patch of a meadow)
   index: number
 }
 const base = (
@@ -290,6 +305,7 @@ const base = (
   burst: 0,
   wind: false,
   sweep: false,
+  quiet: false,
   index: 0,
   ...extra,
 })
@@ -356,7 +372,35 @@ build('v.b.selfpay', 0, 15, 13.2, 'v.selfpay')
 deco('v.d1', 0, 31, 5.35, 'pots', 120)
 deco('v.d2', 0, 31, 10.2, 'bench', 200)
 deco('v.d3', 0, 35.5, 5.35, 'lantern', 360)
-gate('v.gate', 0, 41, 10.2, 1)
+// The estate (1.12.0): east of the village the land opens up. A flower meadow of six patches that
+// regrow (swept like any field), a pond, a winding path, the barn with its cow pasture, the sheep pen,
+// the orchard and a farm shop for what the animals give.
+const scenery = (id: string, r: number, x: number, y: number, key: string) => add(base(id, r, x, y, 'scenery', key, {}))
+for (const [i, [x, y]] of [[30.2, 12.1], [32.7, 12.5], [35.3, 12.0], [29.3, 14.1], [32.0, 14.6], [34.7, 14.2]].entries())
+  source('v.m' + (i + 1), 0, x, y, 's.meadow', 0, 0.6, { cap: 40, sweep: true, flat: true, quiet: i !== 1 })
+scenery('v.pond1', 0, 42.2, 13.0, 'sc.pond')
+scenery('v.pond2', 0, 44.4, 13.0, 'sc.pond')
+scenery('v.pond3', 0, 46.6, 13.0, 'sc.pond')
+scenery('v.barn', 0, 44, 5.35, 'sc.barn')
+plot('v.p.cow', 0, 44, 7.5, 'z18', 1400, 'v.cow', { group: 'v.bee' })
+source('v.pail', 0, 41, 5.35, 's.pail', 38, 3, { group: 'v.cow', yield: 2, cap: 40 })
+make('v.cheese', 0, 47.5, 5.35, 's.cheese', 39, [38, 38], 2.2, { group: 'v.cow' })
+make('v.icecream', 0, 51, 5.35, 's.icecream', 40, [38, 38, 21], 2.5, { group: 'v.cow' })
+hire('v.h.milk', 0, 38.5, 7.5, 'v.milk', { group: 'v.cow' })
+build('v.b.belt4', 0, 41, 4.65, 'v.belt4', { group: 'v.cow' })
+plot('v.p.sheep', 0, 58, 7.5, 'z19', 2000, 'v.sheep', { group: 'v.cow' })
+source('v.wool', 0, 56, 5.35, 's.shear', 42, 4, { group: 'v.sheep', yield: 2, cap: 40 })
+make('v.spin', 0, 60, 5.35, 's.spin', 43, [42, 42], 2.5, { group: 'v.sheep' })
+hire('v.h.shear', 0, 62.5, 7.5, 'v.shear', { group: 'v.sheep' })
+build('v.b.belt5', 0, 56, 4.65, 'v.belt5', { group: 'v.sheep' })
+plot('v.p.farm', 0, 56, 10.2, 'z20', 800, 'v.farm', { group: 'v.cow' })
+shelf('v.fshelf', 0, 56, 10.2, [38, 39, 40, 43], { group: 'v.farm', key: 's.farmshop' })
+till('v.ftill', 0, 60, 10.2, 'v.fshelf', { group: 'v.farm' })
+hire('v.h.fcash', 0, 62.6, 13.2, 'v.fcash', { group: 'v.farm' })
+scenery('v.tree1', 0, 66.5, 5.35, 'sc.tree')
+scenery('v.tree2', 0, 69.5, 5.35, 'sc.tree')
+scenery('v.tree3', 0, 72.5, 5.35, 'sc.tree')
+gate('v.gate', 0, 74, 10.2, 1)
 
 // Region 1: Herb Hillside
 source('h.mint', 1, 4, 5.35, 's.mintbed', 12, 0.5, { water: true, cap: 40, sweep: true, flat: true })
@@ -422,8 +466,10 @@ source('t.mill', 3, 13, 5.35, 's.mill', 4, 1.5, { group: 't.bake', yield: 2, cap
 make('t.oven', 3, 17, 5.35, 's.oven', 9, [4], 2, { group: 't.bake' })
 make('t.build', 3, 22, 5.35, 's.build', 11, [10, 9], 1.2, { group: 't.bake' })
 add(base('t.pass', 3, 27, 5.35, 'pass', 's.pass', { group: 't.bake', cap: 24, item: 11, q: { x: 1, y: 0 } }))
+plot('t.p.knit', 3, 33, 5.35, 'z21', 2600, 't.knit', { group: 't.bake' })
+make('t.knit', 3, 33, 5.35, 's.knit', 44, [43, 43], 2.5, { group: 't.knit' })
 make('t.fry', 3, 4, 10.2, 's.chip', 8, [3, 3], 2)
-shelf('t.shelf', 3, 9, 10.2, [8, 17, 34, 25], { key: 's.street' })
+shelf('t.shelf', 3, 9, 10.2, [8, 17, 34, 25, 44], { key: 's.street' })
 till('t.till', 3, 13, 10.2, 't.shelf')
 add(base('t.tab1', 3, 21, 10.2, 'table', 's.table', { group: 't.bake', time: 8 }))
 add(base('t.tab2', 3, 25, 10.2, 'table', 's.table', { group: 't.bake', time: 8 }))
@@ -454,7 +500,7 @@ plot('n.p.sweet', 4, 18.5, 5.35, 'z13', 4000, 'n.sweet')
 source('n.sugar', 4, 16, 5.35, 's.sugar', 26, 1.5, { group: 'n.sweet', yield: 3, cap: 40 })
 make('n.tang', 4, 21, 5.35, 's.tang', 27, [26, 26], 1.5, { group: 'n.sweet' })
 make('n.lamp', 4, 6, 10.2, 's.lamp', 25, [23, 23, 24], 2.4)
-shelf('n.shelf', 4, 13, 10.2, [25, 27, 29], { key: 's.nightstall' })
+shelf('n.shelf', 4, 13, 10.2, [25, 27, 29, 40], { key: 's.nightstall' })
 till('n.till', 4, 17, 10.2, 'n.shelf')
 hire('n.h.lamp', 4, 6, 13.2, 'n.lamp')
 hire('n.h.stock', 4, 10, 13.2, 'n.stock')
@@ -490,7 +536,7 @@ make('w.mill', 6, 10, 5.35, 's.windmill', 4, [30], 2, { wind: true })
 make('w.oven', 6, 15, 5.35, 's.breadoven', 31, [4, 4], 2)
 plot('w.p.jam', 6, 21, 5.35, 'z15', 7000, 'w.jam')
 make('w.churn', 6, 21, 5.35, 's.jambun', 35, [31, 7], 1.5, { group: 'w.jam' })
-shelf('w.shelf', 6, 12, 10.2, [31, 35], { key: 's.bakery' })
+shelf('w.shelf', 6, 12, 10.2, [31, 35, 39], { key: 's.bakery' })
 till('w.till', 6, 16, 10.2, 'w.shelf')
 hire('w.h.farm', 6, 6.5, 7.5, 'w.farm')
 hire('w.h.baker', 6, 13, 7.5, 'w.baker')
@@ -510,12 +556,14 @@ source('c.tea2', 7, 10, 5.35, 's.teahigh', 32, 0.45, { cap: 40, group: 'c.tea2',
 make('c.roast', 7, 16, 5.35, 's.roast', 33, [32, 32], 2)
 plot('c.p.blend', 7, 22, 5.35, 'z17', 11000, 'c.blend')
 make('c.blend', 7, 22, 5.35, 's.blend', 36, [33, 22], 1.5, { group: 'c.blend' })
+plot('c.p.milk', 7, 25.5, 5.35, 'z22', 12000, 'c.milk', { group: 'c.blend' })
+make('c.milktea', 7, 25.5, 5.35, 's.milktea', 41, [33, 38], 1.5, { group: 'c.milk' })
 add(base('c.house', 7, 29, 5.35, 'pass', 's.teahouse', { cap: 24, item: 33, q: { x: 1, y: 0 } }))
 add(base('c.tab1', 7, 27, 10.2, 'table', 's.table', { time: 7 }))
 add(base('c.tab2', 7, 31, 10.2, 'table', 's.table', { time: 7 }))
 plot('c.p.tab3', 7, 35, 10.2, 's.table', 8000, 'c.tab3')
 add(base('c.tab3', 7, 35, 10.2, 'table', 's.table', { group: 'c.tab3', time: 7 }))
-shelf('c.shelf', 7, 12, 10.2, [33, 36], { key: 's.teastall' })
+shelf('c.shelf', 7, 12, 10.2, [33, 36, 41], { key: 's.teastall' })
 till('c.till', 7, 16, 10.2, 'c.shelf')
 hire('c.h.pick', 7, 6.5, 7.5, 'c.pick')
 hire('c.h.roast', 7, 18.5, 7.5, 'c.roast')
@@ -624,7 +672,7 @@ export type JobType = 'farm' | 'kitchen' | 'inn' | 'ship' | 'shop' | 'craft'
 export const jobs: Job[] = []
 const jobTypes: Record<string, JobType> = {
   'job.pick': 'farm', 'job.egg': 'farm', 'job.berry': 'farm', 'job.bee': 'farm', 'job.water': 'farm', 'job.herb': 'farm',
-  'job.farmer': 'farm', 'job.fisher': 'farm', 'job.teapick': 'farm',
+  'job.farmer': 'farm', 'job.fisher': 'farm', 'job.teapick': 'farm', 'job.milk': 'farm', 'job.shear': 'farm',
   'job.cook': 'kitchen', 'job.fry': 'kitchen', 'job.serve': 'kitchen', 'job.griller': 'kitchen', 'job.baker': 'kitchen',
   'job.roaster': 'kitchen', 'job.teaserver': 'kitchen', 'job.cafe': 'kitchen',
   'job.recep': 'inn', 'job.house': 'inn', 'job.wash': 'inn', 'job.paper': 'inn', 'job.clean': 'inn',
@@ -658,6 +706,26 @@ job('v.stock', 0, 'job.stock', 'npc.stock', 'carry', 130, 3, { x: 11, y: 11.6 },
 })
 job('v.egg', 0, 'job.egg', 'npc.egg', 'carry', 110, 4, { x: 6, y: 7 }, { routes: [['v.nest', 'v.pack']], need: 'v.duck' })
 job('v.berry', 0, 'job.berry', 'npc.berry', 'carry', 150, 8, { x: 15, y: 7 }, { routes: [['v.bush', 'v.pot']], need: 'v.berry' })
+// The estate (1.12.0): a milkmaid, a shepherd and a cashier for the farm shop.
+job('v.milk', 0, 'job.milk', 'npc.milk', 'carry', 600, 55, { x: 38.5, y: 7 }, {
+  routes: [
+    ['v.pail', 'v.cheese'],
+    ['v.pail', 'v.icecream'],
+    ['v.hive', 'v.icecream'],
+    ['v.pail', 'v.fshelf'],
+    ['v.cheese', 'v.fshelf'],
+    ['v.icecream', 'v.fshelf'],
+  ],
+  need: 'v.cow',
+})
+job('v.shear', 0, 'job.shear', 'npc.shear', 'carry', 800, 56, { x: 62.5, y: 7 }, {
+  routes: [
+    ['v.wool', 'v.spin'],
+    ['v.spin', 'v.fshelf'],
+  ],
+  need: 'v.sheep',
+})
+job('v.fcash', 0, 'job.cash', 'npc.vfcash', 'attend', 500, 57, { x: 61, y: 11.6 }, { at: 'v.ftill', need: 'v.farm' })
 job('v.bee', 0, 'job.bee', 'npc.bee', 'carry', 240, 9, { x: 24, y: 7 }, { routes: [['v.hive', 'v.jar']], need: 'v.bee' })
 job('h.water', 1, 'job.water', 'npc.water', 'carry', 220, 10, { x: 4, y: 11.6 }, {
   routes: [
@@ -778,7 +846,9 @@ job('c.roast', 7, 'job.roaster', 'npc.roaster', 'carry', 3500, 35, { x: 18, y: 7
     ['c.roast', 'c.shelf'],
     ['c.roast', 'c.house'],
     ['c.roast', 'c.blend'],
+    ['c.roast', 'c.milktea'],
     ['c.blend', 'c.shelf'],
+    ['c.milktea', 'c.shelf'],
     ['c.roast', 'c.ferry'],
     ['c.blend', 'c.ferry'],
   ],
@@ -812,6 +882,14 @@ for (const r of regions) {
   }
 }
 export const jobById = Object.fromEntries(jobs.map((j) => [j.id, j])) as Record<string, Job>
+// Animal pens (1.12.0): where the estate's animals wander once their group is open. Positions are not
+// saved; the animals are born in their pen when a scene is shown.
+export type Pen = { id: string; r: number; kind: 'duck' | 'cow' | 'sheep'; group: string; n: number; x0: number; y0: number; x1: number; y1: number }
+export const pens: Pen[] = [
+  { id: 'v.ducks', r: 0, kind: 'duck', group: 'v.duck', n: 5, x0: 2.4, y0: 6.0, x1: 10.0, y1: 7.9 },
+  { id: 'v.cows', r: 0, kind: 'cow', group: 'v.cow', n: 4, x0: 37.6, y0: 6.1, x1: 52.8, y1: 8.9 },
+  { id: 'v.sheep', r: 0, kind: 'sheep', group: 'v.sheep', n: 5, x0: 54.6, y0: 6.1, x1: 65.2, y1: 8.9 },
+]
 export const upKinds = ['walk', 'carry', 'work'] as const
 export const jobUpCost = (j: Job, lv: number) => Math.round(j.cost * [0.9, 1.5, 2.4][lv] / 10) * 10
 export const helperWalk = (lv: number) => 2.7 + 0.4 * lv
@@ -857,6 +935,14 @@ belt('v.belt2', 0, 'v.nest', 'v.pack', 900, 8, [
 belt('v.belt3', 0, 'v.bush', 'v.pot', 1100, 9, [
   { x: 14.15, y: 4.8 },
   { x: 15.85, y: 4.8 },
+])
+belt('v.belt4', 0, 'v.pail', 'v.cheese', 1500, 10, [
+  { x: 42.15, y: 4.8 },
+  { x: 46.35, y: 4.8 },
+])
+belt('v.belt5', 0, 'v.wool', 'v.spin', 2000, 11, [
+  { x: 57.15, y: 4.8 },
+  { x: 58.85, y: 4.8 },
 ])
 machine('v.selfpay', 0, 'mach.selfpay', 'selfpay', 1000, 6, { at: 'v.till' })
 machine('h.sprinkler', 1, 'mach.sprinkler', 'sprinkler', 800, 7, { to: ['h.mint', 'h.mum', 'h.osm'] })
@@ -998,7 +1084,19 @@ export const prices = [
 ]
 // Plant slots inside a walkable field: 8 columns × 5 rows, each with its own grown/cut bit.
 export const SLOTS = 40
-export const slotPos = (p: Station, i: number): Point => ({ x: p.x - 1.05 + (i % 8) * 0.3, y: p.y - 2.0 + Math.floor(i / 8) * 0.32 })
+// A meadow patch (1.12.0) scatters its flowers instead of planting them in rows, so the six patches
+// read as one flowing meadow; the offsets are fixed per slot, so cutting and regrowing stay put.
+const meadowJitter = (p: Station, i: number) => {
+  const h = (p.index * 131 + i * 977) % 1009
+  return { x: ((h % 23) / 22 - 0.5) * 0.36, y: (((h * 7) % 19) / 18 - 0.5) * 0.3 }
+}
+export const slotPos = (p: Station, i: number): Point => {
+  const x = p.x - 1.05 + (i % 8) * 0.3,
+    y = p.y - 2.0 + Math.floor(i / 8) * 0.32
+  if (!p.quiet && p.id !== 'v.m2') return { x, y }
+  const j = meadowJitter(p, i)
+  return { x: x + j.x, y: y + j.y }
+}
 // Money in Chinese short form: 1,234 · 1.2万 · 3.5亿
 export const fmt = (n: number) => {
   const v = Math.round(n)

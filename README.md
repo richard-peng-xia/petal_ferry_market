@@ -72,6 +72,10 @@ The game needs HTTPS (or `localhost`); double-clicking `index.html` will not wor
 - Top right: map (travel), sound, settings. Bottom right: 伙伴 (staff overview and upgrades), 升级 (stack, walk speed, machines).
 - Everything you unlocked keeps running while you are in another scene or away.
 
+## The estate (1.12.0)
+
+Reed Landing (芦苇渡) now runs 78 tiles wide. East of the village lies an open estate: a flowing flower meadow you can sweep (it regrows), a winding path, a pond, the barn with a cow pasture (milk → cheese, and with honeycomb → ice cream), a sheep pen (wool → yarn), a farm shop, and an orchard. Ducks, cows and sheep wander in their pens, look up when you pass, and can be tapped for a small petting bonus once every 45 seconds. Milk also goes to the tea terraces' milk-tea table, yarn to the market street's knitting table (scarves), cheese to the windmill bakery and ice cream to the night stall. The dock moved to the east end. See GDD 7d.
+
 ## Save conversion in 1.4.0 (中文见更新说明)
 
 Income grew about 2.5× (sweep harvests, batch piles, bulk buyers, faster processing), so every cost is multiplied by `ECON = 2.5` in `src/data.ts`, and the v4 → v5 migration multiplies cash, pad progress, offline income rate and coin drops by the same factor. Unlocks, staff, machines and upgrade levels carry over unchanged; the stack upgrade keeps its level with the new, larger capacity; the harvest tool starts at level 0. Field stock is capped to the new 40 plants; shelf and crate stock is kept. The player sees a one-time 存档已按新经济换算 toast.
@@ -79,7 +83,7 @@ Income grew about 2.5× (sweep harvests, batch piles, bulk buyers, faster proces
 ## Backups and save safety
 
 - Autosave every 5 seconds, after every purchase, and immediately on pagehide / visibilitychange / freeze / blur (iPad can close the app abruptly). `navigator.storage.persist()` is requested at launch.
-- Every save carries a schema version (currently 11). Older saves migrate one step at a time (1 → 2 → … → 11); unknown fields are kept, nothing is reset. `PFM1.` … `PFM10.` codes import fine. Since 1.9.0 a save records the slot order of every shelf, crate and landing pile (`cols`), and loading remaps counts by item, so product lists can grow or change order without a positional migration (run `node tools/cols.mjs > src/cols-v<N>.json` before changing lists only if a build older than 1.9.0 must still be migrated). On every load the station slot arrays are padded to the current item lists (`repair()`), so adding products to shelves can never corrupt a save again (1.6.0 fixed exactly that), and the v7 migration returns or refunds goods that were stranded where nothing could use them, listing them once in a 存档已整理 panel.
+- Every save carries a schema version (currently 12). Older saves migrate one step at a time (1 → 2 → … → 12); unknown fields are kept, nothing is reset. `PFM1.` … `PFM11.` codes import fine. Since 1.9.0 a save records the slot order of every shelf, crate and landing pile (`cols`), and loading remaps counts by item, so product lists can grow or change order without a positional migration (run `node tools/cols.mjs > src/cols-v<N>.json` before changing lists only if a build older than 1.9.0 must still be migrated). On every load the station slot arrays are padded to the current item lists (`repair()`), so adding products to shelves can never corrupt a save again (1.6.0 fixed exactly that), and the v7 migration returns or refunds goods that were stranded where nothing could use them, listing them once in a 存档已整理 panel.
 - Five rolling snapshots (every 2 minutes of play, plus after purchases) live next to the main save. If the main save is missing or corrupted, the newest valid snapshot is restored automatically and a toast says so.
 - **设置 → 存档与备份 → 导出存档码**: copies a `PFM3.` code and offers **下载备份文件** (a `.json` file for the Files app). **导入存档码** accepts a pasted code or **从文件导入**, with a confirmation step. Settings shows "上次备份：N 天前" and reminds you after 3 days.
 - There is no service worker, so an update can never clear IndexedDB. The game polls `version.json` (at launch and when it returns to the foreground, at most every 5 minutes); a newer build shows **新版本可用** after saving, and only reloads when you tap it.
@@ -144,9 +148,10 @@ CHROME=/path/to/chromium npm test
 - `tests/sim.mjs`: pure-simulation checks (stacking, hires, belts, herb loop, inn loop, 30 simulated minutes).
 - `tests/boat.mjs`: the shipping chain with no help from the player (crate → boat → landing pile → counter) from the source scene and from the destination scene, with an old save's short slot arrays, with goods nobody uses (never shipped), the per-destination stock limit, offline trips, and the 码头有货待取 warning.
 - `tests/auto.mjs`: fully automated chains with no player (eggs → café, jam → bakery and café, a filtered conveyor, the sorter, a helper assigned to one product, counter accept/target, warnings).
+- `tests/estate.mjs`: the estate (1.12.0): milk → cheese / ice cream / milk tea and wool → yarn → scarf with no player, the farm shop, the bakery and night stall buyers, animals wandering, greeting and petting, the v11 → v12 migration.
 - `tests/autodiag.mjs [minutes]`: automation diagnostic (full piles, starved stations, idle helpers, blocked belts).
 - `tests/mkstale.mjs`: regenerates `tests/fixtures/v5-stale.txt`.
-- `tests/shots-ship.mjs`, `tests/shots-tools.mjs`, `tests/shots-staff.mjs`, `tests/shots-cart.mjs`, `tests/shots-auto.mjs`: the pull-request screenshots (`SHOTS=dir`).
+- `tests/shots-ship.mjs`, `tests/shots-tools.mjs`, `tests/shots-staff.mjs`, `tests/shots-cart.mjs`, `tests/shots-auto.mjs`, `tests/shots-estate.mjs`: the pull-request screenshots (`SHOTS=dir`).
 - `tests/pace.mjs [minutes]`: pacing bot; prints the unlock timeline and income per 5 minutes (`npm run pace`).
 - `tests/play.mjs`: headless browser checklist (joystick, stack, hires working alone, crowds and queues, conveyor, ferry, herb loop, inn loop, save round-trip, no console errors).
 - `tests/layout.mjs`: HUD bounds at iPad sizes, resize, pagehide/pageshow.

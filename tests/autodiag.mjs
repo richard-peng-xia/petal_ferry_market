@@ -13,7 +13,7 @@ for (const j of jobs) {
   s.hands[j.id] = { x: j.home.x, y: j.home.y, ph: 0, from: '', to: '', cargo: -1, qty: 0, delay: 0, task: '' }
 }
 s.firstStock = true
-s.player = { x: 30, y: 16 }
+s.player = { x: 24, y: 12.6 }
 // BOAT=2 node tests/autodiag.mjs: start with an upgraded boat (the default hold is the usual bottleneck).
 if (process.env.BOAT) s.boat.lv = +process.env.BOAT
 const scene = (r) => t(regions[r].key)

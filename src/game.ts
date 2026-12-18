@@ -43,6 +43,8 @@ import {
   type Point,
   type Station,
   type Job,
+  pens,
+  ECON,
 } from './data'
 
 // Per-station runtime state. Meaning depends on the station kind:
@@ -99,7 +101,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 11,
+  version: 12,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -151,6 +153,7 @@ export const fresh = () => ({
   cfg: {} as Record<string, StationCfg>, // counters and workshops: accepted products and targets
   staffCfg: {} as Record<string, StaffCfg>, // helpers: product and route assignment
   beltCfg: {} as Record<string, BeltCfg>, // conveyors and sorters: item filter
+  pet: {} as Record<string, number>, // animal id → when it was last petted (ms, 1.12.0)
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -167,6 +170,10 @@ export function fixSlots(p: Station, i: unknown): number[] {
 export type State = ReturnType<typeof fresh>
 export type Notify = (key: string, v?: Record<string, string | number>) => void
 export type Effect = (kind: string, pos: Point, item: number, r?: number) => void
+// An animal living in a pen (1.12.0): wanders, looks up when the player passes, can be petted.
+export type Animal = { id: string; pen: string; kind: 'duck' | 'cow' | 'sheep'; x: number; y: number; tx: number; ty: number; wait: number; face: number; mood: number; shy: number; hop: number }
+export const animalKinds: Animal['kind'][] = ['duck', 'cow', 'sheep']
+const penById = Object.fromEntries(pens.map((p) => [p.id, p]))
 export const uniq = (a: number[]) => [...new Set(a)]
 export const slots = (p: Station) => (p.kind === 'make' ? uniq(p.recipe) : p.items)
 // Reach of a station: the whole bed for walkable fields, a step in front for everything else.
@@ -252,6 +259,8 @@ export class Market {
   private solidCache = new Map<number, Station[]>()
   private visibleCache = new Map<number, Station[]>()
   private openKey = ''
+  private herd = new Map<number, Animal[]>()
+  private herdKey = ''
   constructor(public s: State) {}
   get max() {
     return capacity(this.s.up[0])
@@ -518,7 +527,7 @@ export class Market {
     if (this.pin && P[this.pin] && (P[this.pin].r !== s.region || near(q, P[this.pin]))) this.pin = ''
     let p = this.place
     if (!p || p.r !== s.region || !this.exists(p) || distance(q, p) > 1.36) {
-      p = this.active.find((p) => near(q, p))
+      p = this.active.find((p) => p.kind !== 'scenery' && near(q, p))
       this.target = p?.id || ''
       this.hold = 0
       this.interval = 0.15
@@ -544,6 +553,7 @@ export class Market {
     this.boatStep(dt)
     this.waiting(dt)
     this.ageRequests(dt)
+    this.animalsStep(dt)
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
@@ -1779,6 +1789,92 @@ export class Market {
     o.x = goal.x
     o.y = goal.y
     return true
+  }
+  // Animals (1.12.0) ------------------------------------------------------------
+  // The animals of a scene: born somewhere in their pens when the scene is first looked at, kept until a
+  // pen opens or closes. Positions are not saved; only when each was last petted is.
+  animals(r: number): Animal[] {
+    const key = this.s.open.join('|')
+    if (key !== this.herdKey) {
+      this.herdKey = key
+      this.herd.clear()
+    }
+    let a = this.herd.get(r)
+    if (!a) {
+      a = []
+      for (const pen of pens)
+        if (pen.r === r && this.isOpen(pen.group))
+          for (let i = 0; i < pen.n; i++) {
+            const x = pen.x0 + Math.random() * (pen.x1 - pen.x0),
+              y = pen.y0 + Math.random() * (pen.y1 - pen.y0)
+            a.push({ id: pen.id + i, pen: pen.id, kind: pen.kind, x, y, tx: x, ty: y, wait: Math.random() * 3, face: Math.random() < 0.5 ? 1 : -1, mood: 0, shy: 0, hop: 0 })
+          }
+      this.herd.set(r, a)
+    }
+    return a
+  }
+  // Wander between rests, look up and call when the player comes close (then ignore them for a while).
+  private animalsStep(dt: number) {
+    const s = this.s,
+      q = s.player,
+      r = s.region,
+      solid = this.solids(r)
+    for (const a of this.animals(r)) {
+      const pen = penById[a.pen]
+      a.mood = Math.max(0, a.mood - dt)
+      a.shy = Math.max(0, a.shy - dt)
+      a.hop = Math.max(0, a.hop - dt)
+      if (a.shy <= 0 && distance(a, q) < 1.7) {
+        a.mood = 2.2
+        a.shy = 7
+        a.hop = 0.5
+        a.face = q.x < a.x ? -1 : 1
+        a.wait = Math.max(a.wait, 1.6)
+        this.effect('react', a, animalKinds.indexOf(a.kind), r)
+      }
+      if (a.wait > 0) {
+        a.wait -= dt
+        continue
+      }
+      const dx = a.tx - a.x,
+        dy = a.ty - a.y,
+        len = Math.hypot(dx, dy)
+      if (len < 0.05) {
+        a.wait = 1.5 + Math.random() * 4
+        for (let k = 0; k < 8; k++) {
+          const x = pen.x0 + Math.random() * (pen.x1 - pen.x0),
+            y = pen.y0 + Math.random() * (pen.y1 - pen.y0)
+          if (!blocked(x, y, solid, 0.3) && distance({ x, y }, q) > 1.2) {
+            a.tx = x
+            a.ty = y
+            break
+          }
+        }
+        continue
+      }
+      const k = Math.min(1, ((a.kind === 'duck' ? 0.7 : 0.42) * dt) / len)
+      a.x += dx * k
+      a.y += dy * k
+      a.face = dx < 0 ? -1 : 1
+    }
+  }
+  // Petting: a small coin bonus once per animal every 45 s, only from close by. Returns the bonus, 0 when
+  // the animal was petted recently, -1 when the player is too far away.
+  pet(a: Animal) {
+    const s = this.s
+    if (distance(a, s.player) > 2.6) return -1
+    const last = s.pet[a.id] || 0
+    if (Date.now() - last < 45000) return 0
+    const bonus = Math.round(6 * ECON)
+    s.cash += bonus
+    s.pet[a.id] = Date.now()
+    a.mood = 2.5
+    a.hop = 0.6
+    a.wait = Math.max(a.wait, 2)
+    a.face = s.player.x < a.x ? -1 : 1
+    this.effect('pet', a, bonus, s.region)
+    this.commit()
+    return bonus
   }
   // Helpers -----------------------------------------------------------------
   need(to: Station, cargo: number) {

@@ -362,6 +362,15 @@ function debug(keep = false) {
     '',
   )
   wide(
+    'ui.overview',
+    () => {
+      scene.overview = !scene.overview
+      close()
+    },
+    'overview',
+    '',
+  )
+  wide(
     'ui.offline1h',
     () => {
       const c = m.offline(1)
@@ -1489,7 +1498,9 @@ surface.addEventListener('pointerup', (e) => {
     return Math.hypot(point.x - (a.x + dx * u), point.y - (a.y + dy * u)) < 0.75
   }
   const belt = machines.find((mc) => mc.r === m.s.region && m.s.mach[mc.id] && (mc.kind === 'belt' || mc.kind === 'sorter' || mc.kind === 'cable' || mc.kind === 'rail') && [mc.path, ...mc.branches].some((pts) => pts.some((q, k) => k > 0 && segNear(pts[k - 1], q))))
-  const hit = m.active.find((p) => Math.abs(point.x - p.x) <= 1.35 && point.y <= p.y + 0.5 && point.y >= p.y - 3.55)
+  const hit = m.active.find((p) => p.kind !== 'scenery' && Math.abs(point.x - p.x) <= 1.35 && point.y <= p.y + 0.5 && point.y >= p.y - 3.55)
+  // An animal (1.12.0) is petted from close by; the tap does nothing else.
+  const animal = m.animals(m.s.region).find((a) => Math.abs(point.x - a.x) <= 0.8 && point.y <= a.y + 0.35 && point.y >= a.y - 1.3)
   // A helper in front of a station must not hide it: one passing through or working there yields to
   // the station, one standing idle wins only when the tap is nearer to them.
   let who = helper
@@ -1498,10 +1509,14 @@ surface.addEventListener('pointerup', (e) => {
     const busy = hh.ph === 1 || hh.ph === 2 || hh.ph === 4
     if (busy || Math.hypot(point.x - hh.x, point.y - (hh.y - 1)) > Math.hypot(point.x - hit.x, point.y - (hit.y - 1.2))) who = undefined
   }
-  if (who || belt || hit)
+  if (animal || who || belt || hit)
     setTimeout(() => {
       if (!(shade.hidden && finger === null)) return
-      if (who) staffPanel(who)
+      if (animal) {
+        const got = m.pet(animal)
+        if (got > 0) toast('ui.pet', { name: t('a.' + animal.kind), n: got })
+        else toast(got < 0 ? 'ui.petfar' : 'ui.petlater', { name: t('a.' + animal.kind) })
+      } else if (who) staffPanel(who)
       else if (hit) inspect(hit)
       else if (belt) beltPanel(belt)
     }, 30)
@@ -1651,6 +1666,14 @@ function run(dt: number, rate: number) {
         const q = mc.kind === 'sorter' ? mc.path[mc.path.length - 1] : mc.path[Math.floor(mc.path.length / 2)]
         const sc = scene.screenOf(q)
         return mc.id + ':' + Math.round(sc.x / ratio) + ',' + Math.round(sc.y / ratio)
+      })
+      .join(' ')
+    // Screen position of every animal in this scene, so a test can pet one.
+    d.animals = m
+      .animals(s.region)
+      .map((a) => {
+        const sc = scene.screenOf({ x: a.x, y: a.y - 0.5 })
+        return a.id + ':' + Math.round(sc.x / ratio) + ',' + Math.round(sc.y / ratio) + ':' + a.x.toFixed(2) + ',' + a.y.toFixed(2)
       })
       .join(' ')
   }

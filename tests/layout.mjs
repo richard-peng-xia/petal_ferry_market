@@ -57,7 +57,7 @@ try {
   })
   await wait(450)
   assert((await state()).cash === '0')
-  assert(/^PFM11\./.test(code))
+  assert(/^PFM12\./.test(code))
   assert.deepEqual(errors, [])
   console.log('PASS mute persistence, enlarged HUD bounds, resizing and resume')
 } finally {

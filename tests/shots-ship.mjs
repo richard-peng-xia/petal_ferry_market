@@ -67,7 +67,7 @@ try {
   await wait(2600)
   await shot('ship-5-dockhand')
   // The pile keeps goods for a while because the free hand is slow: the gentle hint appears with its arrow.
-  await walk(30, 12.4)
+  await walk(24, 12.6)
   const t0 = Date.now()
   while (Date.now() - t0 < 30000) {
     const txt = (await page.locator('#hint').textContent()) || ''

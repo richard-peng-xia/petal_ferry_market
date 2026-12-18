@@ -6,7 +6,7 @@ import colsV10 from './cols-v10.json'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 11
+export const SCHEMA = 12
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -89,6 +89,10 @@ export function valid(s: State) {
       !!s.beltCfg &&
       typeof s.beltCfg === 'object' &&
       Object.entries(s.beltCfg).every(([id, a]) => Object.hasOwn(machineById, id) && !!a && typeof a === 'object' && (a.items === undefined || list(a.items, (x) => integer(x, goods.length - 1), 12))) &&
+      !!s.pet &&
+      typeof s.pet === 'object' &&
+      Object.entries(s.pet).length <= 200 &&
+      Object.entries(s.pet).every(([k, v]) => str(k) && number(v, 1e14)) &&
       list(
         s.guests,
         (g) =>
@@ -191,7 +195,7 @@ export function repair<T>(s: T): T {
     for (const k of ['n', 'p', 'w', 't', 'paid', 'm'] as const) if (!Number.isFinite(a[k])) a[k] = k === 'w' ? 1 : 0
   }
   if (!Array.isArray(o.tidy)) o.tidy = []
-  for (const k of ['cfg', 'staffCfg', 'beltCfg']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}
+  for (const k of ['cfg', 'staffCfg', 'beltCfg', 'pet']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}
   stampCols(o)
   return s
 }
@@ -477,6 +481,11 @@ function up10(o: any): any {
   }
   return s
 }
+// Version 11 → 12 (1.12.0, the estate): the village map grew eastwards and gained animals; the only new
+// field is when each animal was last petted. New stations start empty; everything else is by id.
+function up11(o: any): any {
+  return { ...o, version: 12, pet: {} }
+}
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
   try {
@@ -492,6 +501,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 8) s = up8(s)
     if (s && s.version === 9) s = up9(s)
     if (s && s.version === 10) s = up10(s)
+    if (s && s.version === 11) s = up11(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

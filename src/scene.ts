@@ -48,6 +48,12 @@ export class Island extends Phaser.Scene {
   dt = 0
   masks = new Map<string, number>() // last seen plant masks, to spot regrowth
   grown = new Map<string, number>() // slot key → time it popped back up
+  patches = new Map<string, { x: number; y: number; w: number; h: number; depth: number }>() // cached full fields
+  // Whether any plant of this field is still playing its pop-up animation.
+  private growing(p: Station) {
+    for (const k of this.grown.keys()) if (k.startsWith(p.id + ':')) return true
+    return false
+  }
   shakeT = 0
   shakeAmp = 0
   focus: { x: number; y: number; until: number; id: string } | null = null
@@ -139,6 +145,7 @@ export class Island extends Phaser.Scene {
     }
   }
   // Pan to a helper (or any point) for a moment and highlight it.
+  overview = false // debug: frame the whole scene (1.12.0 screenshots)
   focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
     this.focus = { x: p.x, y: p.y, until: this.seconds + seconds, id }
   }
@@ -156,6 +163,7 @@ export class Island extends Phaser.Scene {
     return 0
   }
   private pad(p: Station, focus: string, half: number) {
+    if (p.kind === 'scenery') return
     const x = p.x * X,
       y = p.y * Y,
       m = this.market,
@@ -206,7 +214,7 @@ export class Island extends Phaser.Scene {
       if (p.item >= 0 && distance(s.player, p) < 4.5) {
         const rt = m.routesOf(p)
         const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
-        if (parts.length) this.text(t('ui.sendto', { places: parts.join('  ') }), x, y - dy - 34, false, -1, 802)
+        if (parts.length && !p.quiet) this.text(t('ui.sendto', { places: parts.join('  ') }), x, y - dy - 34, false, -1, 802)
       }
     } else if (p.kind === 'make') {
       l += '  ' + st.n
@@ -220,7 +228,7 @@ export class Island extends Phaser.Scene {
         const rt = m.routesOf(p)
         const parts = rt.local.slice(0, 2).map((l) => l.name + '（' + t(l.via) + '）')
         if (rt.abroad.length) parts.push(rt.abroad.slice(0, 2).map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
-        if (parts.length) this.text(t('ui.sendto', { places: parts.slice(0, 2).join('  ') }), x, y - dy - 34, false, -1, 802)
+        if (parts.length && !p.quiet) this.text(t('ui.sendto', { places: parts.slice(0, 2).join('  ') }), x, y - dy - 34, false, -1, 802)
       }
       if (p.wind) {
         const wf = windFactor(s)
@@ -388,7 +396,7 @@ export class Island extends Phaser.Scene {
     } else if (p.kind === 'dock') {
       dy = 150
     }
-    if (!hide) {
+    if (!hide && !p.quiet) {
       const inTopRow = p.y < 6
       const tagY = inTopRow ? Math.max(y - dy, this.cy - this.scale.height / (2 * this.zoom) + 108) : y - dy
       this.text(l, x, tagY, active || f, bar, 800)
@@ -512,10 +520,45 @@ export class Island extends Phaser.Scene {
     else if (g.tip && g.st <= 3) this.icon(g.tip === 1 ? 'crowd' : 'coin', x + 26, y - 112 + pulse * 2, 0.5, y + 3)
   }
   // Every plant slot of a walkable field: grown ones sway, regrown ones pop up, cut ones leave a stub.
+  // A fully grown field with nothing growing in is one cached picture (1.12.0): the estate's meadow alone
+  // would otherwise draw 240 plants a frame. Each plant keeps a fixed tilt; the swaying ones are the
+  // patches being cut or regrowing, which are drawn plant by plant.
+  private fullField(p: Station) {
+    const key = 'patch' + p.id
+    if (!this.textures.exists(key)) {
+      const plant = 'plant' + p.item
+      if (!this.textures.exists(plant)) this.textures.addCanvas(plant, makeSprite(plant))
+      const src = this.textures.get(plant).getSourceImage() as HTMLCanvasElement,
+        size = 88 * 0.72
+      const pts = Array.from({ length: SLOTS }, (_, i) => slotPos(p, i))
+      const x0 = Math.min(...pts.map((q) => q.x)) * X - size / 2,
+        x1 = Math.max(...pts.map((q) => q.x)) * X + size / 2,
+        y0 = Math.min(...pts.map((q) => q.y)) * Y + 14 - 18 - size / 2,
+        y1 = Math.max(...pts.map((q) => q.y)) * Y + 14 - 18 + size / 2
+      const c = document.createElement('canvas')
+      c.width = Math.ceil(x1 - x0)
+      c.height = Math.ceil(y1 - y0)
+      const g = c.getContext('2d')!
+      // Back rows first, so nearer plants overlap the ones behind them.
+      for (const [i, q] of pts.map((q, i) => [i, q] as const).sort((a, b) => a[1].y - b[1].y)) {
+        g.save()
+        g.translate(q.x * X - x0, q.y * Y + 14 - 18 - y0)
+        g.rotate(Math.sin(i * 2.1) * 0.05)
+        g.drawImage(src, -size / 2, -size / 2, size, size)
+        g.restore()
+      }
+      this.textures.addCanvas(key, c)
+      this.patches.set(p.id, { x: (x0 + x1) / 2, y: (y0 + y1) / 2, w: c.width, h: c.height, depth: y1 + 24 })
+    }
+    const b = this.patches.get(p.id)!
+    this.image(key, b.x, b.y, b.w, b.h, b.depth)
+  }
   private field(p: Station, mask: number) {
     const s = this.market.s,
       last = this.masks.get(p.id) ?? mask
     this.masks.set(p.id, mask)
+    const full = 2 ** Math.min(SLOTS, p.cap) - 1
+    if (mask === full && last === full && !this.growing(p)) return this.fullField(p)
     const key = 'plant' + p.item
     for (let i = 0; i < SLOTS; i++) {
       const bit = 2 ** i,
@@ -694,18 +737,18 @@ export class Island extends Phaser.Scene {
       W = this.scale.width,
       H = this.scale.height
     this.next = 0
-    const zoom = Math.min(W / 1110, H / 660)
+    const zoom = this.overview ? Math.min(W / (reg.w * X + 120), H / (HEIGHT * Y + 40)) : Math.min(W / 1110, H / 660)
     const half = W / zoom / 2
     const worldW = reg.w * X
     const leftEdge = Math.min(half - 40, half + 8)
     // Camera: a dead zone around the centre so small steps do not move the view, then an eased follow.
     const follow = this.focus && this.seconds < this.focus.until ? this.focus : u
     if (this.focus && this.seconds >= this.focus.until) this.focus = null
-    const dest = clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
+    const dest = this.overview ? worldW / 2 : clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
     const vertical = H / zoom / 2
     const high = Math.min(389, vertical - 37)
     const low = Math.max(high, HEIGHT * Y - vertical)
-    const destY = high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
+    const destY = this.overview ? (HEIGHT * Y) / 2 : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
     if (this.first || s.motion) {
       this.cx = dest
       this.cy = destY
@@ -818,6 +861,18 @@ export class Island extends Phaser.Scene {
         if (p && distance(h, front(p)) < 0.3 && !s.motion) this.icon('spark', x + 20, y - 90 - ((this.seconds * 40) % 20), 0.5, y + 2)
       }
     }
+    // Animals (1.12.0): small actors that bob while walking, hop and call when they greet the player.
+    for (const a of m.animals(r)) {
+      const ax = a.x * X
+      if (Math.abs(ax - this.cx) > range) continue
+      const walking = a.wait <= 0 && !s.motion
+      const bob = walking ? Math.abs(Math.sin(this.seconds * 9 + a.x * 3)) * 4 : 0
+      const hop = a.hop > 0 && !s.motion ? Math.sin((a.hop / 0.5) * Math.PI) * 14 : 0
+      const ay = a.y * Y,
+        z = a.kind === 'duck' ? 0.62 : a.kind === 'cow' ? 1.0 : 0.82
+      this.icon(a.kind, ax, ay - 24 * z - bob - hop, z, ay).setFlipX(a.face < 0)
+      if (a.mood > 0.5 && !s.motion) this.text(t('a.say.' + a.kind), ax, ay - 74 * z - hop, false, -1, ay + 1)
+    }
     const x = u.x * X,
       y = u.y * Y
     const moving = Math.abs(m.vel.x) + Math.abs(m.vel.y) > 1.5
@@ -897,6 +952,14 @@ export class Island extends Phaser.Scene {
         rr = age / 0.72,
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
+      if (a.kind === 'pet') {
+        for (let j = 0; j < 5; j++) this.icon('heart', X0 - 24 + j * 12 + Math.sin(rr * 6 + j) * 6, Y0 - 40 - rr * 70 - j * 8, 0.5 + 0.2 * (j % 2), 950).setAlpha(Math.max(0, 1 - rr))
+        continue
+      }
+      if (a.kind === 'react') {
+        this.icon('spark', X0 + Math.sin(rr * 8) * 18, Y0 - 56 - rr * 30, 0.5, 950).setAlpha(Math.max(0, 1 - rr))
+        continue
+      }
       if (a.kind === 'shake') {
         // Rare and light: only a very big sweep (20+ plants) nudges the view, by two pixels at most.
         if (lv && age < 0.05 && s.shake) {

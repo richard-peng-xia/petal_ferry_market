@@ -134,6 +134,72 @@ function duck(x: number, y: number, z = 1) {
     e(-5, 3, 9, 5, '#ffdda0')
   })
 }
+// Estate animals (1.12.0): side views facing right; the renderer flips them to face the other way.
+function cow(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 10, 24, 6, '#39694033')
+    for (const a of [-12, -5, 5, 12]) b(a - 3, 4, 6, 12, 2, '#f5efe6', ink, 1.4)
+    e(0, -4, 24, 14, '#fbf6ee', ink, 1.8)
+    e(-8, -6, 8, 6, '#3d3a3a')
+    e(7, 0, 6, 5, '#3d3a3a')
+    e(-3, 7, 9, 5, '#f4b9c5')
+    line(ink, 2, -22, -6, -28, 4)
+    e(19, -12, 10, 9, '#fbf6ee', ink, 1.8)
+    e(23, -8, 6, 4, '#f4b9c5')
+    e(21, -15, 1.8, 2, ink)
+    e(14, -20, 4, 3, '#fbf6ee', ink, 1.2)
+    e(24, -21, 4, 3, '#fbf6ee', ink, 1.2)
+    line('#d9c9a0', 2.5, 13, -22, 11, -27)
+    line('#d9c9a0', 2.5, 25, -23, 27, -28)
+  })
+}
+function sheep(x: number, y: number, z = 1) {
+  at(x, y, z, () => {
+    e(0, 9, 20, 5, '#39694033')
+    for (const a of [-9, -3, 4, 10]) b(a - 2, 3, 5, 10, 2, '#3f3a3a', ink, 1)
+    e(0, -4, 21, 13, '#fffaf0', ink, 1.8)
+    for (const [a, d] of [
+      [-10, -12],
+      [0, -14],
+      [10, -12],
+      [-13, -4],
+      [13, -5],
+    ])
+      e(a, d, 7, 6, '#fffaf0', ink, 1.4)
+    e(15, -8, 8, 7, '#4a403f', ink, 1.6)
+    e(17, -10, 1.6, 1.8, white)
+    e(10, -14, 4, 2.5, '#4a403f', ink, 1)
+  })
+}
+// The barn, apple trees and a pond rim for the estate's terrain.
+function barn(x: number, y: number, k = 1) {
+  at(x, y, k, () => {
+    e(0, 2, 96, 16, '#56763844')
+    b(-70, -70, 140, 72, 3, '#c9533a', '#8a3a2a', 3)
+    for (const a of [-50, -20, 10, 40]) line('#a33f2d', 2, a, -68, a, 0)
+    poly('#8a3a2a', '#5a2a1a', 3, -78, -70, 0, -118, 78, -70)
+    poly('#b85a3a', '', 0, -66, -72, 0, -108, 66, -72)
+    b(-20, -50, 40, 52, [12, 12, 0, 0], '#6b3f2a', ink, 2.5)
+    line('#d7a46a', 2.5, -18, -48, 18, -2)
+    line('#d7a46a', 2.5, -18, -2, 18, -48)
+    b(-6, -92, 12, 10, 2, '#fff1c0', ink, 2)
+    b(-62, -58, 18, 18, 3, '#fff1c0', ink, 2)
+    b(44, -58, 18, 18, 3, '#fff1c0', ink, 2)
+  })
+}
+function appleTree(x: number, y: number, z = 1) {
+  tree(x, y, z, ['#3b7d47', '#5ea64c', '#86c457', '#aedb6a'])
+  at(x, y, z, () => {
+    for (const [a, d] of [
+      [-18, -48],
+      [8, -60],
+      [22, -40],
+      [-4, -36],
+      [14, -24],
+    ])
+      e(a, d, 5, 5, '#e8463a', '#9c2a22', 1.2)
+  })
+}
 function bun(x: number, y: number, burger = false) {
   if (burger) {
     b(x - 15, y + 3, 30, 9, 5, honey, ink, 2)
@@ -410,6 +476,63 @@ function item(i: number) {
       b(-8, -6, 16, 13, 4, '#f6dfa8')
       e(0, 0, 7, 5, '#c43a5a')
       e(-2, -2, 2, 1.4, '#ffdede')
+      break
+    case 38:
+      // Milk: a glass bottle with a foil cap.
+      b(-8, -6, 16, 20, 4, '#fffaf0', ink, 1.8)
+      b(-5, -14, 10, 9, 2, '#fffaf0', ink, 1.8)
+      b(-5, -16, 10, 4, 1, '#dfe7ea', ink, 1.2)
+      e(-3, 2, 2, 5, '#ffffffaa')
+      break
+    case 39:
+      // Cheese: a wedge with holes.
+      poly('#f7d96a', ink, 1.8, -12, 8, 12, 8, 12, -2, -12, -10)
+      poly('#f1be4a', '', 0, -12, 8, 12, 8, 12, 4, -12, 0)
+      for (const [a, d] of [
+        [-4, 1],
+        [5, -1],
+        [1, 5],
+      ])
+        e(a, d, 2.2, 1.8, '#e0a83a')
+      break
+    case 40:
+      // Ice cream: two scoops on a waffle cone.
+      poly('#e8b56a', ink, 1.8, -8, 0, 8, 0, 0, 14)
+      line('#b8862a', 1, -4, 4, 4, 4)
+      e(0, -4, 8, 7, '#fff1d6', ink, 1.6)
+      e(-1, -11, 7, 6, '#ffb3c6', ink, 1.6)
+      e(3, -14, 2, 2, '#e8463a')
+      break
+    case 41:
+      // Milk tea: a tall cup with pearls and a straw.
+      b(-8, -8, 16, 20, [3, 3, 6, 6], '#f1d2a8', ink, 1.8)
+      b(-8, 0, 16, 12, [0, 0, 6, 6], '#c58a4c')
+      for (const a of [-4, 0, 4]) e(a, 8, 1.8, 1.8, '#3a2a22')
+      line(ink, 2, 2, -8, 6, -16)
+      b(-10, -11, 20, 4, 2, '#dfe7ea', ink, 1.2)
+      break
+    case 42:
+      // Raw wool: a fluffy fleece.
+      for (const [a, d] of [
+        [-7, 2],
+        [0, -4],
+        [7, 2],
+        [-3, 5],
+        [4, 5],
+      ])
+        e(a, d, 7, 6, '#fffaf0', ink, 1.4)
+      break
+    case 43:
+      // Yarn: a wound ball with a loose end.
+      e(0, 0, 11, 11, '#8fb2e0', ink, 1.8)
+      for (let j = 0; j < 4; j++) line('#5f87c0', 1.5, -9 + j * 2, -6 + j * 3, 9 - j * 2, 6 - j * 2)
+      line('#5f87c0', 1.8, 8, 8, 14, 12)
+      break
+    case 44:
+      // Scarf: a striped band with fringes.
+      b(-12, -5, 24, 10, 4, '#d94e5a', ink, 1.8)
+      for (const a of [-7, -1, 5]) b(a, -5, 3, 10, 0, '#f6e9b0')
+      for (const a of [-12, 12]) for (const d of [-3, 0, 3]) line(ink, 1.2, a, d, a + (a < 0 ? -4 : 4), d + 1)
       break
   }
 }
@@ -949,7 +1072,8 @@ export function terrain(r: number) {
       b(x, y, w, h, Math.min(w, h) * 0.45, pal.sand[1])
       b(x + 3, y + 3, w - 6, h - 6, Math.min(w, h) * 0.43, pal.sand[2])
     }
-    const far = right - 60
+    // The village keeps its straight lanes; east of x = 1700 the estate is painted by estate() below.
+    const far = r === 0 ? Math.min(right - 60, 1700) : right - 60
     route(154, 401, far - 170, 112)
     route(181, 191, far - 215, 85)
     for (let a = 313; a < far - 100; a += 480) route(a, 200, 98, 293)
@@ -1059,12 +1183,147 @@ export function terrain(r: number) {
       }
     }
     // The dock at the far right, the river bank beyond and a hint of what is next.
-    if (r < 4) {
+    if (r < 4 && r !== 0) {
       fence(far - 36, 340, 2)
       fence(far - 36, 525, 2)
       for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
     }
+    if (r === 0) estate(random, right, pal)
   })
+}
+// The estate (1.12.0), east of the village: a flowing flower meadow under the six field patches, a
+// pond, a winding dirt path with a branch to the barn, the barn and the fenced pasture, the sheep pen,
+// the orchard, flowers along the shore. Pixel coordinates: tile x × 60, tile y × 43.
+function estate(random: () => number, right: number, pal: Palette) {
+  const far = right - 60
+  // Meadow: soft overlapping blobs of lighter grass under the patches (tiles 29–37, rows 10.4–13.3).
+  for (const [x, y, rx, ry] of [
+    [1950, 520, 240, 84],
+    [1820, 548, 150, 56],
+    [2080, 480, 170, 58],
+    [1930, 572, 200, 46],
+    [2140, 548, 120, 52],
+    [1880, 470, 120, 40],
+  ])
+    e(x, y, rx, ry, pal.grass[2])
+  for (let i = 0; i < 140; i++) {
+    const a = random() * Math.PI * 2,
+      d = 0.75 + random() * 0.45
+    const x = 1950 + Math.cos(a) * 270 * d,
+      y = 520 + Math.sin(a) * 92 * d
+    if (i % 3) e(x, y, 4 + random() * 3, 2 + random() * 1.5, i % 2 ? pal.tuft[0] : pal.tuft[1])
+    else petal(x, y, 3 + random() * 3, i % 9 === 0 ? '#ff9fb0' : i % 4 ? white : '#ffae6d')
+  }
+  // Winding path from the end of the village lane to the dock, keeping above the pond, plus a branch
+  // up to the barn door: smooth through the control points, stamped as three widths of packed sand.
+  const smooth = (pts: number[][]) => {
+    const out: number[][] = []
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)],
+        p1 = pts[i],
+        p2 = pts[i + 1],
+        p3 = pts[Math.min(pts.length - 1, i + 2)]
+      for (let t = 0; t < 1; t += 0.04) {
+        const t2 = t * t,
+          t3 = t2 * t
+        out.push([
+          0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+          0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+        ])
+      }
+    }
+    return out
+  }
+  const main = smooth([
+    [1640, 457],
+    [1900, 430],
+    [2150, 405],
+    [2400, 412],
+    [2660, 408],
+    [2920, 425],
+    [3120, 480],
+    [3320, 505],
+    [3520, 475],
+    [3720, 445],
+    [3980, 452],
+    [4220, 446],
+    [far - 80, 440],
+  ])
+  const branch = smooth([
+    [2500, 412],
+    [2570, 360],
+    [2630, 300],
+    [2640, 240],
+  ])
+  for (const [w, col] of [
+    [34, pal.sand[0]],
+    [28, pal.sand[1]],
+    [21, pal.sand[2]],
+  ] as [number, string][])
+    for (const pts of [main, branch]) for (const [x, y] of pts) e(x, y, w, w * 0.62, col)
+  for (let i = 0; i < 90; i++) {
+    const [x, y] = main[Math.floor(random() * main.length)]
+    e(x + (random() - 0.5) * 30, y + (random() - 0.5) * 18, random() * 5 + 1, random() * 2 + 0.8, i % 3 ? '#e5b36c70' : '#fff4cc92')
+  }
+  // Pond (tiles 41–48, rows 10.6–12.9): a rim of reeds and stones, water with a lighter sheen.
+  e(2664, 506, 228, 66, pal.edge)
+  e(2664, 506, 216, 58, pal.water, '#4aa8a0', 3)
+  e(2630, 494, 120, 28, '#8fdcd0')
+  e(2700, 520, 60, 12, '#ffffff55')
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * 0.2 + (i / 9) * Math.PI * 1.9,
+      x = 2664 + Math.cos(a) * 214,
+      y = 506 + Math.sin(a) * 58
+    if (i % 3 === 0) rock(x, y + 6, 0.5 + random() * 0.3)
+    else for (let k = -1; k <= 1; k++) line('#5f9a4a', 2.5, x + k * 5, y + 8, x + k * 7, y - 22 - random() * 10)
+  }
+  lilypad(2560, 500)
+  lilypad(2720, 526, 0.8)
+  lilypad(2790, 486, 0.7)
+  petal(2566, 492, 7, '#ffd6e0')
+  // Pasture (tiles 37.6–52.8, rows 6.1–8.9) and sheep pen (54.6–65.2): rails along the bottom and the
+  // sides, a gap where the path branch meets the barn, straw and flowers inside.
+  const rails = (x0: number, x1: number, y: number) => {
+    for (const [a, d] of [
+      [x0, 262],
+      [x1 - 10, 262],
+    ])
+      for (let k = 0; k < 4; k++) b(a, d + k * 32, 10, 28, 3, '#ffdb94', '#a16d40', 1.6)
+    fence(x0, y, Math.floor((x1 - x0) / 27))
+  }
+  rails(2256, 2490, 383)
+  rails(2690, 3168, 383)
+  rails(3276, 3912, 383)
+  for (let i = 0; i < 60; i++) {
+    const x = 2280 + random() * 1600,
+      y = 270 + random() * 100
+    if (x > 2440 && x < 2720 && y < 330) continue
+    if (i % 4) e(x, y, 4 + random() * 3, 2 + random() * 1.2, pal.tuft[i % 2 ? 0 : 1])
+    else petal(x, y, 3 + random() * 2, i % 8 ? white : '#ffd166')
+  }
+  barn(2640, 236, 1.05)
+  // Orchard (tiles 65–75): apple trees in two rows, fallen apples below.
+  for (const [x, y, k] of [
+    [3990, 236, 1.05],
+    [4170, 236, 1.05],
+    [4350, 236, 1.05],
+    [4080, 150, 0.8],
+    [4260, 150, 0.8],
+    [4440, 150, 0.8],
+  ])
+    appleTree(x, y, k)
+  for (let i = 0; i < 8; i++) e(3960 + random() * 480, 246 + random() * 30, 4, 4, '#e8463a', '#9c2a22', 1)
+  // Flowers and a few trees along the estate's shore, and the dock-side fences.
+  for (let i = 0; i < 70; i++) {
+    const x = 1760 + random() * (far - 1900),
+      k = 0.7 + random() * 0.5
+    if (Math.abs(x - 3756) < 120) continue
+    if (i % 7 === 0) tree(x, 575 + random() * 30, k, i % 14 ? pal.trees : pal.blossom)
+    else daisy(x, 540 + random() * 63, 5 + random() * 4, i % 3 ? white : '#ffac65')
+  }
+  fence(far - 36, 340, 2)
+  fence(far - 36, 525, 2)
+  for (let j = 0; j < 8; j++) e(right + 120 + random() * 160, 90 + j * 90, 70, 26, '#ffffff33')
 }
 function counter(top: string, base: string) {
   e(2, -8, 80, 15, '#71582b38')
@@ -1193,6 +1452,7 @@ export function station(p: Station, state = 0) {
       c.translate(109, 171)
       const k = p.kind,
         id = p.id
+      if (k === 'scenery') return
       if (k !== 'hire' && k !== 'build' && k !== 'plot' && k !== 'deco') e(0, -20, 81, 18, '#71492728')
       if (k === 'plot') {
         sign(t(p.key), String(p.cost), () => (p.opens === 'v.duck' ? duck(8, -11, 1.06) : petal(0, 0, 12)), [...t(p.key)].length > 5 ? 15 : 18)
@@ -1237,7 +1497,8 @@ export function station(p: Station, state = 0) {
         return
       }
       if (k === 'source' && p.sweep) {
-        bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : id.startsWith('w') ? '#a67a3a' : id.startsWith('c') ? '#7a6a4a' : '#926139')
+        // A meadow patch (v.m*) has no frame: the terrain paints one flowing meadow under all of them.
+        if (!id.startsWith('v.m')) bedFrame(id === 'v.bush' ? '#926139' : id.startsWith('h') ? '#8c6a44' : id.startsWith('w') ? '#a67a3a' : id.startsWith('c') ? '#7a6a4a' : '#926139')
         const r = rng(56)
         for (let j = 0; j < 40; j++) {
           const x = -66 + r() * 132,
@@ -1294,6 +1555,28 @@ export function station(p: Station, state = 0) {
         duck(-22, -63, 1.3)
         duck(25, -58, 0.84)
         for (let x = -32; x < 33; x += 16) e(x, -43, 6, 8, white, '#976543', 1.5)
+      } else if (id === 'v.pail') {
+        // Milk pail by the barn: a bucket of milk on straw.
+        bedFrame('#a98a4a')
+        for (let j = 0; j < 14; j++) line('#e8c86a', 2, -60 + j * 9, -44, -54 + j * 9, -60)
+        b(-24, -98, 48, 46, [4, 4, 10, 10], '#c8c0b4', ink, 2.5)
+        e(0, -98, 24, 8, '#fffaf0', ink, 2)
+        line(ink, 3, -24, -100, 0, -124, 24, -100)
+        at(44, -62, 0.9, () => item(38))
+      } else if (id === 'v.wool') {
+        // Shearing bench: a stool, clippers and a heap of fleece.
+        bedFrame('#8c6a44')
+        b(-50, -70, 44, 10, 3, '#a97246', ink, 2)
+        for (const a of [-46, -12]) b(a, -60, 6, 20, 1, '#8a5a3a', ink, 1.5)
+        for (const [a, d] of [
+          [20, -70],
+          [40, -76],
+          [30, -88],
+          [50, -90],
+        ])
+          e(a, d, 15, 11, '#fffaf0', ink, 1.6)
+        line('#8a8d88', 3, -40, -84, -22, -98)
+        line('#8a8d88', 3, -40, -98, -22, -84)
       } else if (id === 't.pond') {
         bedFrame('#60b6b4')
         lilypad(-38, -60)
@@ -1372,7 +1655,55 @@ export function station(p: Station, state = 0) {
           at(-45 + (j % 3) * 45, -118 + Math.floor(j / 3) * 26, 0.8, () => item(id === 'i.paper' ? 20 : id === 'n.cpaper' ? 23 : id === 'n.candle' ? 24 : 26))
       } else if (k === 'make') {
         counter('#fbd488', id === 'v.wrap' ? '#eb8c75' : '#e4a254')
-        if (id === 'v.wrap') {
+        if (id === 'v.cheese') {
+          // Cheese dairy: a wheel of cheese with a wedge cut out, on a board.
+          b(-40, -84, 80, 12, 5, '#d9a24a', ink, 2)
+          e(0, -84, 40, 14, '#f4c95a', ink, 2)
+          e(0, -94, 40, 14, '#f7d96a', ink, 2)
+          poly('#f1be4a', ink, 1.8, 0, -94, 34, -100, 36, -88)
+          for (const [a, d] of [
+            [-18, -96],
+            [6, -100],
+            [-4, -90],
+          ])
+            e(a, d, 3, 2, '#e0a83a')
+          at(-60, -70, 0.8, () => item(38))
+        } else if (id === 'v.icecream') {
+          // Ice cream churn: a wooden bucket with a crank, a cone on the side.
+          b(-26, -108, 52, 50, 6, '#a97246', ink, 2.5)
+          for (const a of [-14, 0, 14]) line('#7a4e30', 1.5, a, -106, a, -60)
+          b(-30, -112, 60, 10, 3, '#c8c0b4', ink, 2)
+          line(ink, 3, 0, -112, 0, -126, 16, -126)
+          e(16, -126, 4, 4, '#e35a4a', ink, 1.5)
+          at(48, -70, 0.9, () => item(40))
+        } else if (id === 'v.spin') {
+          // Spinning wheel: a spoked wheel on a stand and a ball of yarn.
+          e(-12, -92, 30, 30, '', '#7a4e30', 5)
+          e(-12, -92, 30, 30, '', ink, 1.5)
+          for (let j = 0; j < 6; j++) line('#7a4e30', 2.5, -12, -92, -12 + Math.cos(j) * 28, -92 + Math.sin(j) * 28)
+          e(-12, -92, 5, 5, ink)
+          b(-36, -64, 72, 8, 3, '#a97246', ink, 2)
+          line(ink, 2.5, -12, -64, -12, -92, 30, -74)
+          at(40, -78, 0.9, () => item(43))
+        } else if (id === 't.knit') {
+          // Knitting table: needles crossed over a half-knitted scarf.
+          b(-40, -84, 80, 18, 4, '#d94e5a', ink, 2)
+          for (let a = -34; a < 36; a += 10) b(a, -84, 5, 18, 1, a % 20 ? '#f6e9b0' : '#d94e5a')
+          line('#8a6a4a', 3, -30, -96, 10, -120)
+          line('#8a6a4a', 3, 30, -96, -10, -120)
+          e(-30, -96, 3, 3, ink)
+          e(30, -96, 3, 3, ink)
+          at(-56, -70, 0.8, () => item(43))
+        } else if (id === 'c.milktea') {
+          // Milk tea table: a tall cup with a straw next to a jug of milk.
+          b(-30, -104, 24, 42, [4, 4, 8, 8], '#f1d2a8', ink, 2)
+          b(-30, -92, 24, 30, [0, 0, 8, 8], '#c58a4c')
+          line(ink, 3, -16, -110, -10, -130)
+          b(4, -98, 26, 36, 5, '#fffaf0', ink, 2)
+          b(4, -102, 30, 8, 3, '#dfe7ea', ink, 1.5)
+          e(32, -84, 6, 10, '', ink, 2.5)
+          at(50, -70, 0.8, () => item(33))
+        } else if (id === 'v.wrap') {
           b(-33, -72, 72, 22, 4, '#fff4d6', '#ab6443', 2)
           for (let j = -1; j <= 1; j++) daisy(-45 + j * 11, -100 + Math.abs(j) * 12, 11)
           b(-61, -78, 32, 22, 6, '#57b7a3', ink)
@@ -1909,7 +2240,10 @@ export function makeSprite(key: string) {
       } else if (key === 'fly') {
         e(0, 0, 4, 4, '#fff39a')
         e(0, 0, 11, 11, '#fff39a44')
-      } else if (key === 'bird') {
+      } else if (key === 'cow') cow(-4, 4, 1.2)
+      else if (key === 'sheep') sheep(-2, 6, 1.3)
+      else if (key === 'duck') duck(-4, 6, 1.1)
+      else if (key === 'bird') {
         line('#3a3a3a', 3, -12, -2, -5, -8, 0, -2, 5, -8, 12, -2)
       } else if (key === 'ripple') {
         e(0, 0, 22, 9, '', '#ffffff66', 2.5)

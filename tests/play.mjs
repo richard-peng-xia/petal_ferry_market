@@ -57,7 +57,7 @@ try {
     await until((s) => s.hired.includes(id), 6000)
   }
   await shot('hired')
-  await walk(30, 12)
+  await walk(24, 12.6)
   const before = +(await state()).orders
   await until((s) => +s.orders >= before + 3, 60000)
   assert(await page.locator('#hint').isVisible())
@@ -93,13 +93,16 @@ try {
   // Round the wrapping bench (solid at x 7–9, y 8.1–9.7) on the way down to the pier.
   await walk(5.5, 7.6)
   await walk(5.5, 11.0)
+  const crate0 = (sta(await state(), 'v.ferry') || { i: [] }).i
   await walk(8.8, 14.4)
-  await until((s) => sta(s, 'v.ferry') && sta(s, 'v.ferry').i.some((n) => n > 0), 8000)
+  await until((s) => sta(s, 'v.ferry') && sta(s, 'v.ferry').i.some((n, k) => n > (crate0[k] || 0)), 8000)
   await shot('crate')
   const boat0 = await state()
   assert(boat0.boat.split('|')[1] !== undefined, 'boat countdown present ' + boat0.boat)
+  // The slot the egg cartons went into; other slots may keep goods whose buyers are already supplied.
+  const eggSlot = sta(boat0, 'v.ferry').i.findIndex((n, k) => n > (crate0[k] || 0))
   await until((s) => +s.boat.split('|')[1] < 1.5, 45000)
-  await until((s) => sta(s, 'v.ferry').i.every((n) => n === 0), 6000)
+  await until((s) => sta(s, 'v.ferry').i[eggSlot] === 0, 6000)
   await shot('boatdock')
   console.log('PASS delivery boat loaded the crate; countdown', boat0.boat)
   // 5. Travel: unlock, sail to the hillside with the ferry transition.
@@ -334,7 +337,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM11\./.test(code), code.slice(0, 8))
+  assert(/^PFM12\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

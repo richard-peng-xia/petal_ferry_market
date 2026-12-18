@@ -327,6 +327,7 @@ ui.rate,{n} fps · {g} guests,每秒{n}帧 · {g}位客人
 ui.unlockall,Unlock all scenes and areas,解锁全部场景和区域
 ui.spawn20,Spawn 20 customers here,在这里生成20位客人
 ui.allmach,Give all machines,获得全部机器
+ui.overview,Bird's-eye view,鸟瞰整个场景
 ui.open,Open,已解锁
 ui.empty,Empty for now,暂时是空的
 ui.till,Stand by the register to take payment.,在收银台边站一会儿就能收钱。
@@ -414,6 +415,11 @@ z14,Drying yard,晒鱼场
 z15,Jam bun kitchen,果酱面包坊
 z16,High tea garden,高坡茶园
 z17,Third table,第三张茶桌
+z18,Cow pasture,牧场
+z19,Sheep pen,羊圈
+z20,Farm shop,农场小店
+z21,Knitting table,织围巾台
+z22,Milk tea table,奶茶台
 s.net,Catch basket,渔获筐
 s.fishgrill,Fish grill,烤鱼架
 s.fishdry,Drying racks,晒鱼架
@@ -443,6 +449,8 @@ job.griller,Grill cook,烤鱼师傅
 job.farmer,Farmer,麦农
 job.baker,Baker,面包师
 job.teapick,Tea picker,采茶工
+job.milk,Milkmaid,挤奶工
+job.shear,Shepherd,牧羊人
 job.roaster,Tea roaster,炒茶师
 job.teaserver,Tea server,茶博士
 npc.fisher,Old Shen,沈伯
@@ -452,6 +460,9 @@ npc.farmer,Mai Mai,麦麦
 npc.baker,Ah Song,阿松
 npc.wcash,Tang Tang,糖糖
 npc.teapick,Lü Zhi,绿枝
+npc.milk,Nai Nai,奶奶糖
+npc.shear,Yun Duo,云朵
+npc.vfcash,Mai Sui,麦穗
 npc.roaster,Lao Chen,老陈
 npc.teaserver,Qing Ye,青叶
 npc.cclean,Xiao Lu,小露
@@ -565,7 +576,26 @@ job.type.ship,Shipping,物流
 job.type.shop,Shop,店面
 job.type.craft,Craft,手艺
 s.toast,Jam toast table,果酱吐司台
+s.meadow,Flower meadow,花海
+s.pail,Milk pail,奶桶
+s.cheese,Cheese dairy,奶酪坊
+s.icecream,Ice cream churn,冰淇淋机
+s.shear,Shearing bench,剪毛台
+s.spin,Spinning wheel,纺车
+s.farmshop,Farm shop,农场小店
+s.knit,Knitting table,织围巾台
+s.milktea,Milk tea table,奶茶台
+sc.pond,Pond,池塘
+sc.barn,Barn,牛棚
+sc.tree,Apple tree,苹果树
 p.toast,Jam toast,果酱吐司
+r.milk,Milk,牛奶
+p.cheese,Cheese,奶酪
+p.icecream,Ice cream,冰淇淋
+p.milktea,Milk tea,奶茶
+r.wool,Wool,羊毛
+p.yarn,Yarn,毛线
+p.scarf,Scarf,围巾
 ui.sendto,Ships to: {places},发往：{places}
 ui.via.boat,by boat,小船
 ui.via.belt,by conveyor,传送带
@@ -622,3 +652,12 @@ tidy.home,{item} × {n}: {from} → {to},{item}×{n}：{from} → {to}
 tidy.cash,{item} × {n}: {from} → refunded {c},{item}×{n}：{from} → 折现{c}
 tidy.boat,the boat,船上
 msg.tidy,The save was tidied up: {n} stranded stacks returned or refunded.,存档已整理：{n}处滞留的货物已退回或折现。
+a.duck,Duck,鸭子
+a.cow,Cow,奶牛
+a.sheep,Sheep,绵羊
+ui.pet,Petted the {name}: +{n},摸了摸{name}，+{n}
+ui.petlater,The {name} has had its cuddle for now.,{name}刚被摸过，过一会儿再来。
+ui.petfar,Walk closer to pet it.,走近一点才能摸。
+a.say.duck,Quack,嘎
+a.say.cow,Moo,哞
+a.say.sheep,Baa,咩

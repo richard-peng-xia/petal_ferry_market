@@ -82,7 +82,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
     assert(crate.items.includes(22) && crate.items.includes(6), 'village crate accepts honey and egg cartons ' + crate.items)
     m.sta('v.ferry').i[crate.items.indexOf(22)] = 5
     m.sta('v.ferry').i[crate.items.indexOf(6)] = 3
-    s.player = { x: 30, y: 12 }
+    s.player = { x: 24, y: 12.6 }
     s.guests = []
     let arrived = false
     const landed = (r, g) => (m.landing(r).find(([x]) => x === g) || [g, 0])[1]
@@ -133,7 +133,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
     }
     m.sta('v.jar').n = 6
     m.sta('v.pack').n = 6
-    s.player = { x: 30, y: 12 }
+    s.player = { x: 24, y: 12.6 }
     let crateFilled = false, landed = false, cafe = false
     for (let i = 0; i < 120 * 30 && !cafe; i++) {
       m.step(1 / 30)
@@ -203,7 +203,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
     at(m, 'v.h.cash', 0, 0)
     tick(m, 4)
     assert(s.hired['v.stock'] && s.hired['v.cash'], 'all three hired')
-    m.s.player = { x: 30, y: 12 }
+    m.s.player = { x: 24, y: 12.6 }
     tick(m, 90)
     assert(s.orders > 8, 'helpers ran the market: ' + s.orders)
     assert(s.cash > (500 - 60 - 90 - 130) * G.ECON + 40, 'cash grew ' + s.cash)
@@ -213,7 +213,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
   {
     const s = fresh(), m = new Market(s)
     s.mach['v.belt1'] = { lv: 0, items: [], t: 0 }
-    m.s.player = { x: 30, y: 12 }
+    m.s.player = { x: 24, y: 12.6 }
     tick(m, 15)
     const w = m.sta('v.wrap')
     assert(w.n + w.i[0] > 0 || w.p > 0, 'belt fed the bench')
@@ -233,7 +233,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
     assert(s.bag.length === m.max && !s.bag.includes(18), 'mint picked ' + s.bag)
     at(m, 'h.rack')
     tick(m, 1)
-    m.s.player = { x: 30, y: 12 }
+    m.s.player = { x: 24, y: 12.6 }
     tick(m, 10)
     at(m, 'h.rack')
     tick(m, 1)
@@ -242,7 +242,7 @@ if (process.argv[1].endsWith('sim.mjs')) {
     tick(m, 1)
     at(m, 'h.pot')
     tick(m, 1)
-    m.s.player = { x: 30, y: 12 }
+    m.s.player = { x: 24, y: 12.6 }
     tick(m, 12)
     at(m, 'h.pot')
     tick(m, 1)
