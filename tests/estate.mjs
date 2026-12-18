@@ -20,7 +20,7 @@ const away = (s) => (s.player = { x: 20, y: 12 })
 {
   const s = fresh(),
     m = new Market(s)
-  s.open.push('v.duck', 'v.berry', 'v.bee', 'v.cow', 'v.sheep', 'v.farm', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 't.bake', 't.knit', 'c.tea2', 'c.blend', 'c.milk')
+  s.open.push('v.duck', 'v.berry', 'v.bee', 'v.l1', 'v.cow', 'v.l2', 'v.sheep', 'v.farm', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 't.bake', 't.knit', 'c.tea2', 'c.blend', 'c.milk')
   away(s)
   for (const id of ['v.bee', 'v.milk', 'v.shear', 'v.fcash', 'v.clerk', 'w.dock', 'n.dock', 't.dock', 'c.dock', 'c.pick', 'c.roast']) hire(s, id)
   s.boat.lv = 2
@@ -51,7 +51,7 @@ const away = (s) => (s.player = { x: 20, y: 12 })
 {
   const s = fresh(),
     m = new Market(s)
-  s.open.push('v.duck', 'v.berry', 'v.bee', 'v.cow', 'v.sheep')
+  s.open.push('v.duck', 'v.berry', 'v.bee', 'v.l1', 'v.cow', 'v.l2', 'v.sheep')
   away(s)
   const herd = m.animals(0)
   assert.equal(herd.length, 14, 'five ducks, four cows, five sheep: ' + herd.length)
@@ -91,9 +91,9 @@ const away = (s) => (s.player = { x: 20, y: 12 })
   }
   assert(byId['t.knit'].recipe.includes(43) && byId['c.milktea'].recipe.includes(38) && byId['v.icecream'].recipe.includes(21), 'scarves need yarn, milk tea needs milk, ice cream needs honeycomb')
   assert(!m.exists(byId['v.pail']) && !m.exists(byId['v.wool']) && !m.exists(byId['v.fshelf']), 'the estate stations wait for their plots')
-  assert(m.exists(byId['v.m1']) && m.exists(byId['v.pond1']) && m.exists(byId['v.barn']), 'the meadow, pond and barn are there from the start')
+  assert(m.exists(byId['v.m1']) && m.exists(byId['v.gate']) && !m.exists(byId['v.barn']), 'the meadow and the dock are there from the start; the barn comes with the first parcel (1.13.0)')
   assert.equal(m.animals(0).length, 0, 'no animals before the duck yard')
-  assert(G.regions[0].w >= 76 && byId['v.gate'].x > 70, 'the village map grew eastwards')
+  assert(G.regions[0].w >= 76 && byId['v.fshelf'].x > 50, 'the village map grew eastwards')
   log('PASS new products sold in one or two places; estate opens with its plots')
 }
 // 5. Migration v11 → v12.

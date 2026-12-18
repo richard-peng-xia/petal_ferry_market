@@ -656,3 +656,101 @@ html.large {
     stroke-dashoffset: -36;
   }
 }
+/* 1.13.0: minimap in the top-left corner, under the coin and basket counters. */
+#minimap {
+  position: absolute;
+  left: 0;
+  top: calc(var(--size) + 10px);
+  padding: 0;
+  border: 3px solid #fff1c0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #65c9b9;
+  box-shadow: var(--shadow);
+  line-height: 0;
+}
+#minimap canvas {
+  display: block;
+}
+#minimap[hidden] {
+  display: none;
+}
+/* The full map: the scene's picture with points of interest on top. */
+.fullmap {
+  position: relative;
+  margin: 8px auto 14px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 3px solid #fff1c0;
+  box-shadow: var(--shadow);
+}
+.fullmap canvas {
+  display: block;
+}
+.fullmap .poi {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  font-size: 0.78rem;
+  line-height: 1.2;
+  padding: 3px 8px;
+  min-height: 0;
+  border-radius: 12px;
+  background: #fffbe8ee;
+  color: #3a2a22;
+  border: 2px solid #e8b870;
+  white-space: nowrap;
+}
+.fullmap .poi.low {
+  transform: translate(-50%, 30%);
+}
+.fullmap .poi.shop {
+  border-color: #e9a93a;
+}
+.fullmap .poi.field {
+  border-color: #6fae4a;
+}
+.fullmap .poi.dock {
+  border-color: #4f9fd4;
+}
+.fullmap .poi.animal {
+  border-color: #c98ab0;
+}
+.fullmap .poi.land {
+  border-color: #2f8a4a;
+  background: #e8ffe0ee;
+}
+.fullmap .poi.picnic {
+  border-color: #e35a4a;
+}
+.fullmap .poi:disabled {
+  opacity: 1;
+}
+.fullmap .me {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #ff7a3a;
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 2px #ff7a3a66;
+}
+/* The ride button sits on top of the 伙伴 / 升级 stack. */
+#actions #ride {
+  background: linear-gradient(#e8f6ff, #bfe3ff);
+  box-shadow:
+    inset 0 -4px #8cc4ec,
+    var(--shadow);
+}
+#actions #ride.on {
+  background: linear-gradient(#fffdf2, #ffefc2);
+  box-shadow:
+    inset 0 -3px #f3d092,
+    var(--shadow);
+}
+#actions #ride[hidden] {
+  display: none;
+}
+#panel.wide {
+  width: min(1120px, 100%);
+}

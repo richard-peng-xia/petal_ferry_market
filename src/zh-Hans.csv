@@ -420,6 +420,9 @@ z19,Sheep pen,羊圈
 z20,Farm shop,农场小店
 z21,Knitting table,织围巾台
 z22,Milk tea table,奶茶台
+z23,Pasture land,东坡地
+z24,Sheep hill land,羊坡地
+z25,Orchard land,果园地
 s.net,Catch basket,渔获筐
 s.fishgrill,Fish grill,烤鱼架
 s.fishdry,Drying racks,晒鱼架
@@ -661,3 +664,38 @@ ui.petfar,Walk closer to pet it.,走近一点才能摸。
 a.say.duck,Quack,嘎
 a.say.cow,Moo,哞
 a.say.sheep,Baa,咩
+sc.fence,Fence,围栏
+find.wild0,Found a lily of the valley! +{n},发现了一株铃兰！+{n}
+find.wild1,Found some bluebells! +{n},发现了一丛蓝铃花！+{n}
+find.wild2,Found a wild lily! +{n},发现了一朵野百合！+{n}
+find.wild3,Found a four-leaf clover! +{n},找到一株四叶草！+{n}
+find.mush,Picked a mushroom: +{n},采到一朵蘑菇：+{n}
+find.fly,Caught a butterfly (and let it go): +{n},捉到一只蝴蝶（又放飞了）：+{n}
+find.apple,Picked up a fallen apple: +{n},捡到一个掉下来的苹果：+{n}
+find.chest,A hidden treasure chest! +{n},发现了藏起来的宝箱！+{n}
+find.picnic,A little picnic under the apple trees: +{n},在苹果树下野餐了一会儿：+{n}
+msg.land,New land!,新的土地！
+mount.walk,On foot,步行
+mount.bike,Bicycle,自行车
+mount.pony,Pony,小马
+mount.got,You have a {name}! Tap the button above Staff to ride.,有了{name}！点"伙伴"上面的按钮就能骑上去。
+ride.bike,Ride,骑车
+ride.pony,Ride,骑马
+ride.off,Get off,下来
+up.mount,Getting around,代步
+up.mount.next,"Next: {name}, {n}× walking speed",下一级：{name}，步行速度的{n}倍
+up.mount.max,The fastest way around,已经是最快的了
+opt.daynight,Day and night,昼夜变化
+opt.daynight.d,A gentle light through the day,一天里光线慢慢变化
+opt.weather,Weather,天气
+opt.weather.d,Light rain now and then; rain waters the herbs,偶尔下小雨，雨会给药草浇水
+opt.minimap,Minimap,小地图
+opt.minimap.d,Top-left corner; tap it for the full map,左上角，点一下打开全图
+map.mini,"Minimap of {name}, tap for the full map",{name}小地图，点一下看全图
+map.full,Map of {name},{name}全图
+map.fullbtn,Map of this scene,本场景全图
+map.found,"Found: {wild} wildflowers · {mush} mushrooms · {fly} butterflies · {apple} apples · chests {chest}/{all}",已发现：野花{wild} · 蘑菇{mush} · 蝴蝶{fly} · 苹果{apple} · 宝箱{chest}/{all}
+map.picnic,Picnic spot,野餐点
+map.pinned,Showing the way to {name},正在给你指路：{name}
+ui.dbgrain,Rain now (on/off),下雨（开/关）
+ui.dbgtime,Skip a minute (a sixteenth of a day),时间快进一分钟（十六分之一天）

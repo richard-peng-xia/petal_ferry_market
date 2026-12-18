@@ -45,6 +45,13 @@ import {
   type Job,
   pens,
   ECON,
+  spots,
+  zones,
+  appleTrees,
+  findKinds,
+  findReward,
+  mounts,
+  type FindKind,
 } from './data'
 
 // Per-station runtime state. Meaning depends on the station kind:
@@ -101,7 +108,7 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 12,
+  version: 13,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -154,6 +161,14 @@ export const fresh = () => ({
   staffCfg: {} as Record<string, StaffCfg>, // helpers: product and route assignment
   beltCfg: {} as Record<string, BeltCfg>, // conveyors and sorters: item filter
   pet: {} as Record<string, number>, // animal id → when it was last petted (ms, 1.12.0)
+  mount: 0, // 0 on foot, 1 bicycle, 2 pony (1.13.0)
+  ride: false, // riding the mount right now
+  chests: [] as string[], // hidden chests already opened
+  picnic: 0, // last picnic (ms)
+  found: {} as Record<string, number>, // finds collected, by kind
+  daynight: true, // day and night tint
+  weather: true, // light rain now and then (it also waters the herbs)
+  minimap: true, // minimap in the corner
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -174,6 +189,20 @@ export type Effect = (kind: string, pos: Point, item: number, r?: number) => voi
 export type Animal = { id: string; pen: string; kind: 'duck' | 'cow' | 'sheep'; x: number; y: number; tx: number; ty: number; wait: number; face: number; mood: number; shy: number; hop: number }
 export const animalKinds: Animal['kind'][] = ['duck', 'cow', 'sheep']
 const penById = Object.fromEntries(pens.map((p) => [p.id, p]))
+// A small find lying in the grass or fluttering about (1.13.0). Not saved: finds come and go.
+export type Find = { id: number; kind: FindKind; sub: number; x: number; y: number; age: number; life: number; vx: number; vy: number; fall: number }
+// Day and weather run on the real clock, so they continue while the game is closed. A day lasts 16
+// minutes: 0 dawn, 0.25 noon, 0.5 dusk, 0.75 midnight.
+export const DAY = 16 * 60
+export const dayPhase = (now: number) => (now / 1000 / DAY) % 1
+// Light rain for two minutes in about a third of all ten-minute windows, fading in and out over 15 s.
+export function rainLevel(now: number) {
+  const win = Math.floor(now / 600000),
+    h = ((win * 9301 + 49297) % 233280) / 233280,
+    into = (now % 600000) / 1000
+  if (h >= 0.36 || into < 200 || into > 320) return 0
+  return Math.min(1, (into - 200) / 15, (320 - into) / 15)
+}
 export const uniq = (a: number[]) => [...new Set(a)]
 export const slots = (p: Station) => (p.kind === 'make' ? uniq(p.recipe) : p.items)
 // Reach of a station: the whole bed for walkable fields, a step in front for everything else.
@@ -261,6 +290,18 @@ export class Market {
   private openKey = ''
   private herd = new Map<number, Animal[]>()
   private herdKey = ''
+  finds: Find[] = []
+  private findsRegion = -1
+  private findTimer = 4
+  private appleTimer = 10
+  private findId = 0
+  rest = 0 // seconds the player has sat on the picnic blanket
+  now = () => Date.now()
+  forceRain = false // debug: rain now
+  // How hard it rains right now (0 none, 1 full), or 0 with the weather option off.
+  rain() {
+    return !this.s.weather ? 0 : this.forceRain ? 1 : rainLevel(this.now())
+  }
   constructor(public s: State) {}
   get max() {
     return capacity(this.s.up[0])
@@ -339,6 +380,7 @@ export class Market {
     if (p.kind === 'build')
       return !s.mach[p.machine] && Object.keys(s.hired).length >= machineById[p.machine].need
     if (p.kind === 'ferry' || p.kind === 'land') return s.open.includes('r1')
+    if (p.until && s.open.includes(p.until)) return false
     return true
   }
   solids(r: number) {
@@ -387,6 +429,9 @@ export class Market {
       s.open.push(p.opens)
       this.notice('plot.done', { name: t(p.key) })
       this.effect('unlock', p, -1, p.r)
+      // A parcel of land (1.13.0): its fence comes down and the camera looks over the new ground.
+      const fence = stations.filter((q) => q.until === p.opens)
+      if (fence.length) this.effect('land', { x: fence[0].x + 6, y: 9.5 }, -1, p.r)
     } else if (p.kind === 'hire') {
       const j = jobById[p.job]
       s.hired[j.id] = { lv: [0, 0, 0] }
@@ -509,14 +554,23 @@ export class Market {
     this.destCache.clear()
     // Gentle control: velocity eases toward the joystick over about three quarters of a second, and
     // glides to a stop the same way, so turns and stops never jolt the camera.
-    const top = walkSpeed(s.up[1]) * paceFactor[s.pace],
-      k = Math.min(1, dt * 6)
+    // Riding (1.13.0) is faster and eases in and out a little more gently.
+    const riding = s.ride && s.mount > 0
+    const top = walkSpeed(s.up[1]) * paceFactor[s.pace] * (riding ? mounts[s.mount].speed : 1),
+      k = Math.min(1, dt * (riding ? 3.5 : 6))
     this.vel.x += (this.axis.x * top - this.vel.x) * k
     this.vel.y += (this.axis.y * top - this.vel.y) * k
     if (Math.abs(this.vel.x) < 0.02) this.vel.x = 0
     if (Math.abs(this.vel.y) < 0.02) this.vel.y = 0
     if (this.axis.x || this.axis.y) s.walked = true
     const solid = this.solids(s.region)
+    // A save from before a layout change can stand inside something solid, or past a parcel fence:
+    // step out to the nearest free spot, or back to the landing for a fenced-off parcel.
+    const wall = solid.filter((p) => p.until)
+    if (wall.length && q.x > Math.min(...wall.map((p) => p.x)) - 1.09) {
+      q.x = this.region.arrive.x
+      q.y = this.region.arrive.y
+    } else if (blocked(q.x, q.y, solid)) Object.assign(q, this.freeSpot(q, solid))
     const x = clamp(q.x + dt * this.vel.x, minX, w - minX),
       y = clamp(q.y + dt * this.vel.y, minY, maxY)
     if (!blocked(x, q.y, solid)) q.x = x
@@ -554,6 +608,8 @@ export class Market {
     this.waiting(dt)
     this.ageRequests(dt)
     this.animalsStep(dt)
+    this.findsStep(dt)
+    this.weatherStep(dt)
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
@@ -597,7 +653,8 @@ export class Market {
       rad = cutRadius(tool)
     this.cutBudget = Math.min(this.cutBudget + cutRate(tool) * dt, 8)
     this.cuts = 0
-    if (s.bag.length >= this.max || this.cutBudget < 1) return
+    // No harvesting from the saddle (1.13.0).
+    if (s.bag.length >= this.max || this.cutBudget < 1 || (s.ride && s.mount > 0)) return
     for (const p of this.active) {
       if (!p.sweep || distance(q, p) > rad + 2.6) continue
       const st = this.sta(p.id)
@@ -1789,6 +1846,140 @@ export class Market {
     o.x = goal.x
     o.y = goal.y
     return true
+  }
+  // Discoveries (1.13.0) ------------------------------------------------------
+  // Small finds appear now and then in the open zones of the scene the player is in, apples drop in the
+  // orchard, butterflies flutter. Walking over one collects it. Chests open once; the picnic blanket
+  // gives a short rest once every five minutes.
+  private findsStep(dt: number) {
+    const s = this.s,
+      q = s.player,
+      r = s.region
+    if (this.findsRegion !== r) {
+      this.findsRegion = r
+      this.finds = []
+      this.findTimer = 3
+    }
+    const solid = this.solids(r)
+    const open = zones.filter((z) => z.r === r && this.isOpen(z.group))
+    this.findTimer -= dt
+    if (this.findTimer <= 0 && open.length) {
+      this.findTimer = 6 + Math.random() * 6
+      const z = open[Math.floor(Math.random() * open.length)],
+        kind = z.kinds[Math.floor(Math.random() * z.kinds.length)]
+      const cap: Record<FindKind, number> = { wild: 2, mush: 3, fly: 4, apple: 3 }
+      if (this.finds.filter((f) => f.kind === kind).length < cap[kind])
+        for (let k = 0; k < 8; k++) {
+          const x = z.x0 + Math.random() * (z.x1 - z.x0),
+            y = z.y0 + Math.random() * (z.y1 - z.y0)
+          if (blocked(x, y, solid, 0.25) || distance({ x, y }, q) < 2.5) continue
+          // Four rare wildflowers; the four-leaf clover is the rarest.
+          const sub = kind === 'wild' ? [0, 0, 1, 1, 2, 2, 3][Math.floor(Math.random() * 7)] : 0
+          this.finds.push({ id: ++this.findId, kind, sub, x, y, age: 0, life: kind === 'fly' ? 60 : kind === 'wild' ? 120 : 150, vx: 0, vy: 0, fall: 0 })
+          break
+        }
+    }
+    const trees = appleTrees.filter((a) => r === 0 && this.isOpen(a.group))
+    this.appleTimer -= dt
+    if (this.appleTimer <= 0 && trees.length) {
+      this.appleTimer = 18 + Math.random() * 14
+      if (this.finds.filter((f) => f.kind === 'apple').length < 3) {
+        const a = trees[Math.floor(Math.random() * trees.length)]
+        this.finds.push({ id: ++this.findId, kind: 'apple', sub: 0, x: a.x + (Math.random() - 0.5) * 2, y: a.y + 1.0 + Math.random() * 0.7, age: 0, life: 90, vx: 0, vy: 0, fall: 0.6 })
+      }
+    }
+    for (let i = this.finds.length - 1; i >= 0; i--) {
+      const f = this.finds[i]
+      f.age += dt
+      f.fall = Math.max(0, f.fall - dt)
+      if (f.kind === 'fly') {
+        // A lazy flutter that keeps to its zone.
+        f.vx += (Math.random() - 0.5) * dt * 2.4
+        f.vy += (Math.random() - 0.5) * dt * 2.4
+        const v = Math.hypot(f.vx, f.vy)
+        if (v > 0.5) {
+          f.vx *= 0.5 / v
+          f.vy *= 0.5 / v
+        }
+        const z = open.find((z) => f.x >= z.x0 - 1 && f.x <= z.x1 + 1 && f.y >= z.y0 - 1 && f.y <= z.y1 + 1)
+        if (z) {
+          if (f.x < z.x0 || f.x > z.x1) f.vx = (f.x < z.x0 ? 1 : -1) * Math.abs(f.vx)
+          if (f.y < z.y0 || f.y > z.y1) f.vy = (f.y < z.y0 ? 1 : -1) * Math.abs(f.vy)
+        }
+        f.x += f.vx * dt
+        f.y = clamp(f.y + f.vy * dt, minY, maxY)
+      }
+      if (f.fall <= 0 && distance(f, q) < (f.kind === 'fly' ? 0.8 : 0.7)) {
+        this.finds.splice(i, 1)
+        const n = Math.round(findReward[f.kind] * ECON)
+        s.cash += n
+        s.found[f.kind] = (s.found[f.kind] || 0) + 1
+        this.effect('find', f, findKinds.indexOf(f.kind) * 10 + f.sub, r)
+        this.notice('find.' + f.kind + (f.kind === 'wild' ? f.sub : ''), { n })
+        continue
+      }
+      if (f.age > f.life) this.finds.splice(i, 1)
+    }
+    for (const sp of spots) {
+      if (sp.r !== r || !this.isOpen(sp.group)) continue
+      const d = distance(sp, q)
+      if (sp.kind === 'chest' && d < 0.9 && !s.chests.includes(sp.id)) {
+        const n = Math.round(sp.reward * ECON)
+        s.cash += n
+        s.chests.push(sp.id)
+        this.effect('chest', sp, n, r)
+        this.notice('find.chest', { n })
+        this.commit()
+      }
+      if (sp.kind === 'picnic') {
+        this.rest = d < 0.9 && !this.vel.x && !this.vel.y ? this.rest + dt : 0
+        if (this.rest > 2.5 && this.now() - s.picnic > 300000) {
+          const n = Math.round(sp.reward * ECON)
+          s.cash += n
+          s.picnic = this.now()
+          this.rest = 0
+          this.effect('picnic', sp, n, r)
+          this.notice('find.picnic', { n })
+          this.commit()
+        }
+      }
+    }
+  }
+  // Rain (1.13.0) waters the herb beds a little, in whatever scene they are, while the weather is on.
+  private weatherStep(dt: number) {
+    const s = this.s
+    const rain = this.rain()
+    if (rain < 0.3) return
+    for (const p of stations) if (p.kind === 'source' && p.water && this.regionOpen(p.r) && this.exists(p)) this.sta(p.id).w = Math.min(1, this.sta(p.id).w + dt * 0.04 * rain)
+  }
+  // Nearest spot that is not inside anything solid (a spiral search).
+  private freeSpot(q: Point, solid: Station[]) {
+    const w = this.region.w
+    for (let d = 0.25; d < 6; d += 0.25)
+      for (let a = 0; a < 16; a++) {
+        const x = clamp(q.x + Math.cos((a / 16) * Math.PI * 2) * d, minX, w - minX),
+          y = clamp(q.y + Math.sin((a / 16) * Math.PI * 2) * d, minY, maxY)
+        if (!blocked(x, y, solid)) return { x, y }
+      }
+    return { x: this.region.arrive.x, y: this.region.arrive.y }
+  }
+  // Travel mounts (1.13.0).
+  buyMount() {
+    const s = this.s,
+      next = mounts[s.mount + 1]
+    if (!next || next.cost > s.cash) return false
+    s.cash -= next.cost
+    s.mount++
+    s.ride = true
+    this.notice('mount.got', { name: t(next.key) })
+    this.effect('unlock', s.player, -1, s.region)
+    this.commit()
+    return true
+  }
+  setRide(on: boolean) {
+    if (!this.s.mount) return
+    this.s.ride = on
+    this.commit()
   }
   // Animals (1.12.0) ------------------------------------------------------------
   // The animals of a scene: born somewhere in their pens when the scene is first looked at, kept until a

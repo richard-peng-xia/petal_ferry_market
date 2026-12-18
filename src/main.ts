@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { Market, fresh, settle, padCost, slots, statOf, rep, type State } from './game'
+import { Market, fresh, settle, padCost, slots, statOf, rep, dayPhase, DAY, type State } from './game'
 import type { Machine } from './data'
 import { boatPeriod, boatCap, boatUpCost, shipTargets, importsOf, fmt, toolNames, cutRadius, ECON, importPremium, demandWave, landOf, crateOf, madeIn } from './data'
 import {
@@ -26,6 +26,11 @@ import {
   walkSpeed,
   clamp,
   type Job,
+  HEIGHT,
+  mounts,
+  pens,
+  spots,
+  X,
 } from './data'
 import { Archive, encode, decode } from './save'
 import stamp from './version.json'
@@ -109,6 +114,7 @@ function refreshLive() {
 function panel(title: string, keep = false) {
   stop()
   shade.hidden = false
+  $('panel').classList.remove('wide')
   const y = keep && $('heading').textContent === title ? content.scrollTop : 0
   $('heading').textContent = title
   content.replaceChildren()
@@ -303,6 +309,14 @@ function settings(keep = false) {
     void save()
     settings(true)
   }, m.s.toolShow === 1 ? '' : 'primary', false, 'opt-toolshow')
+  // 1.13.0: day and night, weather (rain also waters the herbs) and the minimap.
+  for (const k of ['daynight', 'weather', 'minimap'] as const)
+    button(row(t('opt.' + k), t('opt.' + k + '.d')), t(m.s[k] ? 'opt.on' : 'opt.off'), () => {
+      m.s[k] = !m.s[k]
+      void save()
+      drawMinimap(true)
+      settings(true)
+    }, m.s[k] ? 'primary' : '', false, 'opt-' + k)
   wide('save.menu', backup, 'backups')
   text(backupAge(), 'dim')
   text(t('opt.version', { v: stamp.version, d: stamp.built }), 'dim')
@@ -359,6 +373,26 @@ function debug(keep = false) {
       refresh()
     },
     'allmach',
+    '',
+  )
+  // 1.13.0: rain now, and skip a sixteenth of a day, one minute (screenshots and checks of the light).
+  wide(
+    'ui.dbgrain',
+    () => {
+      m.forceRain = !m.forceRain
+      close()
+    },
+    'dbgrain',
+    '',
+  )
+  wide(
+    'ui.dbgtime',
+    () => {
+      const now = m.now
+      m.now = () => now() + DAY * 62.5
+      close()
+    },
+    'dbgtime',
     '',
   )
   wide(
@@ -526,6 +560,29 @@ function upgrades(keep = false) {
       },
     })
   }
+  // Travel mount (1.13.0): a bicycle, later a pony. Offered once the first ferry route is open.
+  if (s.open.includes('r1'))
+    entries.push({
+      kind: 'me',
+      r: -1,
+      cost: mounts[s.mount + 1]?.cost || 0,
+      build: () => {
+        const r = row(t('up.mount'), '', '', spriteUrl(s.mount >= 1 ? 'pony0' : 'bike0'))
+        const name = r.querySelector('strong')!,
+          sub = document.createElement('small')
+        name.after(sub)
+        live.push(() => {
+          const next = mounts[s.mount + 1]
+          name.textContent = t('up.mount') + '  ' + t(mounts[s.mount].key)
+          sub.textContent = next ? t('up.mount.next', { name: t(next.key), n: next.speed }) : t('up.mount.max')
+        })
+        priceButton(r, () => mounts[s.mount + 1]?.cost || 0, (c) => (c ? priceLabel(c, 'up.buy') : t('up.max')), () => {
+          const ok = m.buyMount()
+          updateRide()
+          return ok
+        }, 'upmount')
+      },
+    })
   if (s.open.includes('r1')) {
     const costOf = () => boatUpCost[s.boat.lv] || 0
     entries.push({
@@ -697,6 +754,7 @@ function map() {
       m.pin = ''
       close()
     })
+  wide('map.fullbtn', fullMap, 'fullmap', '')
   if (s.open.includes('r1')) wide('nav.logistics', logisticsPanel, 'logistics', '')
   for (const r of regions) {
     const open = m.regionOpen(r.id),
@@ -1341,6 +1399,156 @@ async function save(before?: State, reset = false) {
     return false
   }
 }
+// Minimap and full map (1.13.0) ---------------------------------------------------
+// A small picture of the scene in the top-left corner: shops, docks, helpers, animals, the visible area
+// and the player. Tapping it opens the full map with points of interest; tapping one of those shows the
+// way there with the usual petal trail.
+const minimap = document.createElement('button')
+minimap.id = 'minimap'
+minimap.hidden = true
+const miniCanvas = document.createElement('canvas')
+minimap.append(miniCanvas)
+$('hud').append(minimap)
+minimap.addEventListener('click', () => fullMap())
+let miniAt = 0
+function drawMinimap(force = false) {
+  const s = m.s,
+    thumb = scene?.mapThumb
+  const show = !!s.minimap && !!thumb && !scene?.voyage && launched
+  minimap.hidden = !show
+  if (!show || !thumb) return
+  const now = performance.now()
+  if (!force && now - miniAt < 240) return
+  miniAt = now
+  minimap.setAttribute('aria-label', t('map.mini', { name: t(regions[s.region].key) }))
+  const w = 232,
+    h = Math.round((w * thumb.height) / thumb.width),
+    dpr = Math.min(2, devicePixelRatio || 1)
+  if (miniCanvas.width !== Math.round(w * dpr)) {
+    miniCanvas.width = Math.round(w * dpr)
+    miniCanvas.height = Math.round(h * dpr)
+    miniCanvas.style.width = w + 'px'
+    miniCanvas.style.height = h + 'px'
+  }
+  const g = miniCanvas.getContext('2d')!
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.drawImage(thumb, 0, 0, w, h)
+  const reg = regions[s.region],
+    kx = w / reg.w,
+    ky = h / HEIGHT
+  const dot = (x: number, y: number, r: number, fill: string, stroke = '') => {
+    g.beginPath()
+    g.arc(x * kx, y * ky, r, 0, Math.PI * 2)
+    g.fillStyle = fill
+    g.fill()
+    if (stroke) {
+      g.lineWidth = 1.5
+      g.strokeStyle = stroke
+      g.stroke()
+    }
+  }
+  for (const p of m.active) {
+    if (p.kind === 'shelf' || p.kind === 'pass' || p.kind === 'desk') dot(p.x, p.y - 1, 3, '#ffcf4a', '#7a4a1a')
+    else if (p.kind === 'gate' || p.kind === 'dock' || p.kind === 'ferry') dot(p.x, p.y - 0.5, 3, '#4fa8e0', '#1a4a6a')
+    else if (p.kind === 'plot' && p.opens.startsWith('v.l')) dot(p.x, p.y - 0.5, 3.2, '#9be28a', '#2f6a3a')
+  }
+  for (const a of m.animals(s.region)) dot(a.x, a.y, 1.8, '#ffffff')
+  for (const j of jobs) {
+    const hh = s.hands[j.id]
+    if (j.r === s.region && s.hired[j.id] && hh) dot(hh.x, hh.y, 1.8, '#3f9a5a')
+  }
+  // The visible part of the scene.
+  const half = (scene.scale.width / scene.zoom / 2) / X
+  g.strokeStyle = '#fffbe8'
+  g.lineWidth = 1.5
+  g.strokeRect((scene.cx / X - half) * kx, 1, half * 2 * kx, h - 2)
+  dot(s.player.x, s.player.y, 4, '#ff7a3a', '#ffffff')
+}
+function fullMap() {
+  const s = m.s,
+    thumb = scene?.mapThumb
+  panel(t('map.full', { name: t(regions[s.region].key) }))
+  $('panel').classList.add('wide')
+  if (!thumb) return
+  const f = s.found
+  text(t('map.found', { wild: f.wild || 0, mush: f.mush || 0, fly: f.fly || 0, apple: f.apple || 0, chest: s.chests.length, all: spots.filter((sp) => sp.kind === 'chest').length }), 'dim')
+  const box = document.createElement('div')
+  box.className = 'fullmap'
+  const cv = document.createElement('canvas')
+  box.append(cv)
+  content.append(box)
+  const w = Math.max(320, Math.min(content.clientWidth - 8, 1100)),
+    h = Math.round((w * thumb.height) / thumb.width),
+    dpr = Math.min(2, devicePixelRatio || 1)
+  cv.width = Math.round(w * dpr)
+  cv.height = Math.round(h * dpr)
+  cv.style.width = w + 'px'
+  cv.style.height = h + 'px'
+  box.style.height = h + 'px'
+  const g = cv.getContext('2d')!
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.drawImage(thumb, 0, 0, w, h)
+  const reg = regions[s.region],
+    kx = w / reg.w,
+    ky = h / HEIGHT
+  // Points of interest: shops, fields, docks, animals, land for sale, the picnic spot.
+  const pois: { id: string; name: string; x: number; y: number; kind: string }[] = []
+  for (const p of m.active) {
+    if (p.kind === 'shelf' || p.kind === 'pass' || p.kind === 'desk') pois.push({ id: p.id, name: t(p.key), x: p.x, y: p.y, kind: 'shop' })
+    else if (p.kind === 'source' && p.sweep && !p.quiet) pois.push({ id: p.id, name: t(p.key), x: p.x, y: p.y, kind: 'field' })
+    else if (p.kind === 'gate' || p.kind === 'dock') pois.push({ id: p.id, name: t(p.kind === 'dock' || m.regionOpen(p.to) ? 'ui.dock' : 'ui.gate'), x: p.x, y: p.y, kind: 'dock' })
+    else if (p.kind === 'ferry') pois.push({ id: p.id, name: t(p.key), x: p.x, y: p.y, kind: 'dock' })
+    else if (p.kind === 'plot' && p.opens.startsWith('v.l')) pois.push({ id: p.id, name: t(p.key) + ' · ' + fmt(p.cost), x: p.x, y: p.y, kind: 'land' })
+  }
+  const pen = { duck: 'v.nest', cow: 'v.pail', sheep: 'v.wool' }
+  for (const pe of pens) if (pe.r === s.region && m.isOpen(pe.group) && P[pen[pe.kind]]) pois.push({ id: pen[pe.kind], name: t('a.' + pe.kind) + ' · ' + t(P[pen[pe.kind]].key), x: (pe.x0 + pe.x1) / 2, y: (pe.y0 + pe.y1) / 2 + 0.6, kind: 'animal' })
+  for (const sp of spots) if (sp.r === s.region && sp.kind === 'picnic' && m.isOpen(sp.group)) pois.push({ id: '', name: t('map.picnic'), x: sp.x, y: sp.y, kind: 'picnic' })
+  pois.forEach((q, i) => {
+    const b = document.createElement('button')
+    b.className = 'poi ' + q.kind + (i % 2 ? ' low' : '')
+    b.textContent = q.name
+    b.style.left = q.x * kx + 'px'
+    b.style.top = (q.y - 1) * ky + 'px'
+    if (q.id) {
+      b.id = 'poi-' + q.id
+      b.onclick = () => {
+        m.pin = q.id
+        close()
+        toast('map.pinned', { name: q.name })
+      }
+    } else b.disabled = true
+    box.append(b)
+  })
+  const me = document.createElement('span')
+  me.className = 'me'
+  me.style.left = s.player.x * kx + 'px'
+  me.style.top = s.player.y * ky + 'px'
+  box.append(me)
+  wide('nav.map', map, 'travelmap', '')
+}
+// The ride button above 伙伴: get on or off the bicycle or pony.
+const rideBtn = document.createElement('button')
+rideBtn.id = 'ride'
+rideBtn.hidden = true
+$('actions').prepend(rideBtn)
+rideBtn.onclick = () => {
+  m.setRide(!m.s.ride)
+  updateRide(true)
+}
+let rideKey = ''
+function updateRide(force = false) {
+  const s = m.s,
+    key = s.mount + ':' + s.ride
+  if (!force && key === rideKey) return
+  rideKey = key
+  rideBtn.hidden = !s.mount
+  if (!s.mount) return
+  const i = new Image()
+  i.src = spriteUrl(s.mount === 2 ? 'pony0' : 'bike0')
+  i.alt = ''
+  rideBtn.replaceChildren(i, t(s.ride ? 'ride.off' : s.mount === 2 ? 'ride.pony' : 'ride.bike'))
+  rideBtn.classList.toggle('on', s.ride)
+}
 m.commit = () => void save()
 bind('upgrade', upgrades)
 bind('team', team)
@@ -1668,6 +1876,22 @@ function run(dt: number, rate: number) {
         return mc.id + ':' + Math.round(sc.x / ratio) + ',' + Math.round(sc.y / ratio)
       })
       .join(' ')
+    // Finds near the player, the mount, the minimap, the day and the rain (1.13.0).
+    d.finds = m.finds
+      .map((f) => {
+        const sc = scene.screenOf({ x: f.x, y: f.y })
+        return f.kind + ':' + Math.round(sc.x / ratio) + ',' + Math.round(sc.y / ratio) + ':' + f.x.toFixed(2) + ',' + f.y.toFixed(2)
+      })
+      .join(' ')
+    d.mount = String(s.mount)
+    d.ride = s.ride ? '1' : '0'
+    d.minimap = minimap.hidden ? '0' : '1'
+    d.day = dayPhase(m.now()).toFixed(3)
+    d.rain = m.rain().toFixed(2)
+    d.shade = scene.shadeAlpha.toFixed(3)
+    d.chests = s.chests.join(',')
+    drawMinimap()
+    updateRide()
     // Screen position of every animal in this scene, so a test can pet one.
     d.animals = m
       .animals(s.region)
@@ -1776,7 +2000,11 @@ async function launch() {
     else if (kind === 'region') banner('msg.region', { name: t(regions[g].key) })
     else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
     else if (kind === 'rush') banner('msg.rush')
-    const sound: Record<string, string> = { firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    else if (kind === 'land') {
+      banner('msg.land')
+      scene.focusOn(p, '', 3.2)
+    }
+    const sound: Record<string, string> = { find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)

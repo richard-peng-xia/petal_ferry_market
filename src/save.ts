@@ -6,7 +6,7 @@ import colsV10 from './cols-v10.json'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 12
+export const SCHEMA = 13
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -89,6 +89,15 @@ export function valid(s: State) {
       !!s.beltCfg &&
       typeof s.beltCfg === 'object' &&
       Object.entries(s.beltCfg).every(([id, a]) => Object.hasOwn(machineById, id) && !!a && typeof a === 'object' && (a.items === undefined || list(a.items, (x) => integer(x, goods.length - 1), 12))) &&
+      integer(s.mount, 2) &&
+      typeof s.ride === 'boolean' &&
+      list(s.chests, (x) => str(x), 20) &&
+      number(s.picnic, 1e14) &&
+      !!s.found &&
+      typeof s.found === 'object' &&
+      Object.entries(s.found).length <= 12 &&
+      Object.values(s.found).every((n) => integer(n, 1e9)) &&
+      [s.daynight, s.weather, s.minimap].every((b) => typeof b === 'boolean') &&
       !!s.pet &&
       typeof s.pet === 'object' &&
       Object.entries(s.pet).length <= 200 &&
@@ -486,6 +495,17 @@ function up10(o: any): any {
 function up11(o: any): any {
   return { ...o, version: 12, pet: {} }
 }
+// Version 12 → 13 (1.13.0): the estate east of the meadow became three parcels of land, bought in turn.
+// A save that already opened estate plots gets the parcels they stand on, so nothing disappears. New:
+// the travel mount, discoveries (chests opened, last picnic, finds), and the day, weather and minimap
+// options (all on).
+function up12(o: any): any {
+  const s: any = { ...o, version: 13, open: Array.isArray(o.open) ? [...o.open] : [], mount: 0, ride: false, chests: [], picnic: 0, found: {}, daynight: true, weather: true, minimap: true }
+  const need = (g: string) => !s.open.includes(g) && s.open.push(g)
+  if (['v.cow', 'v.sheep', 'v.farm'].some((g) => s.open.includes(g))) need('v.l1')
+  if (['v.sheep', 'v.farm'].some((g) => s.open.includes(g))) need('v.l2')
+  return s
+}
 // Bring any older snapshot up to the current schema, one version at a time.
 export function migrate(o: any): State | undefined {
   try {
@@ -502,6 +522,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 9) s = up9(s)
     if (s && s.version === 10) s = up10(s)
     if (s && s.version === 11) s = up11(s)
+    if (s && s.version === 12) s = up12(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

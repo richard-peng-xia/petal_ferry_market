@@ -15,6 +15,14 @@ delete s.tidy
 delete s.cols
 delete s.toolShow
 delete s.pet
+delete s.mount
+delete s.ride
+delete s.chests
+delete s.picnic
+delete s.found
+delete s.daynight
+delete s.weather
+delete s.minimap
 s.version = 5
 s.at = 1765999999000
 s.cash = 12345

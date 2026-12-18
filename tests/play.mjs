@@ -218,8 +218,41 @@ try {
   assert((await page.locator('#opt-toolshow').textContent()) === '总是显示', 'tool display option saved')
   await page.locator('#opt-toolshow').tap()
   await page.locator('#opt-toolshow').tap()
+  // 1.13.0: day and night, weather and the minimap are on by default; turning the minimap off hides it
+  // and the choice survives a reload.
+  for (const k of ['daynight', 'weather', 'minimap']) assert((await page.locator('#opt-' + k).textContent()) === '开', k + ' on by default')
+  await page.locator('#opt-minimap').tap()
   await closePanel()
-  console.log('PASS movement speed, camera shake and harvest-tool display settings persist')
+  await until((s) => s.minimap === '0', 3000)
+  await page.reload()
+  await until((s) => s.cash !== undefined, 8000)
+  await wait(400)
+  assert.equal((await state()).minimap, '0', 'minimap stays off after a reload')
+  await tap('#settings')
+  await page.locator('#opt-minimap').tap()
+  await closePanel()
+  await until((s) => s.minimap === '1', 3000)
+  // The minimap opens the full map; a point of interest there shows the way.
+  await tap('#minimap')
+  await page.locator('.fullmap .poi').first().waitFor({ timeout: 4000 })
+  // (The point of interest farthest from the player, so the way there is not already walked.)
+  const far = await page.evaluate(() => {
+    const me = document.querySelector('.fullmap .me').getBoundingClientRect()
+    let best = null,
+      dist = -1
+    for (const b of document.querySelectorAll('.fullmap .poi[id]')) {
+      const r = b.getBoundingClientRect(),
+        d = Math.hypot(r.left - me.left, r.top - me.top)
+      if (d > dist) [best, dist] = [b, d]
+    }
+    return { id: best.id, names: best.textContent.split(' · ') }
+  })
+  await page.locator('[id="' + far.id + '"]').tap()
+  await until((s) => s.minimap === '1', 2000)
+  await wait(300)
+  const hint = await page.locator('#hint').textContent()
+  assert(far.names.some((n) => hint.includes(n)), 'the hint now shows the way to ' + far.names.join(' · ') + ': ' + hint)
+  console.log('PASS movement speed, camera shake, harvest-tool display, day/night, weather and minimap settings persist; minimap → full map → directions')
   // 7. Inn loop: check in, clean the room, restock the towel.
   await sail(2)
   await walk(12, 14.5)
@@ -337,7 +370,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM12\./.test(code), code.slice(0, 8))
+  assert(/^PFM13\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

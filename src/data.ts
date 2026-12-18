@@ -118,7 +118,7 @@ export const regions: Region[] = [
     cost: 0,
     goal: { stat: 'sold', n: 0 },
     spawn: 3.1,
-    arrive: { x: 70.5, y: 12 },
+    arrive: { x: 36.9, y: 13.4 },
     pier: 7.4,
   },
   {
@@ -267,6 +267,7 @@ export type Station = {
   wind: boolean // a make station whose speed follows the wind
   sweep: boolean // a walkable field of many plants, cut in an arc around the player
   quiet: boolean // no label of its own (one patch of a meadow)
+  until: string // exists only until this group opens (the fence of a land parcel)
   index: number
 }
 const base = (
@@ -306,6 +307,7 @@ const base = (
   wind: false,
   sweep: false,
   quiet: false,
+  until: '',
   index: 0,
   ...extra,
 })
@@ -373,34 +375,50 @@ deco('v.d1', 0, 31, 5.35, 'pots', 120)
 deco('v.d2', 0, 31, 10.2, 'bench', 200)
 deco('v.d3', 0, 35.5, 5.35, 'lantern', 360)
 // The estate (1.12.0): east of the village the land opens up. A flower meadow of six patches that
-// regrow (swept like any field), a pond, a winding path, the barn with its cow pasture, the sheep pen,
-// the orchard and a farm shop for what the animals give.
-const scenery = (id: string, r: number, x: number, y: number, key: string) => add(base(id, r, x, y, 'scenery', key, {}))
-for (const [i, [x, y]] of [[30.2, 12.1], [32.7, 12.5], [35.3, 12.0], [29.3, 14.1], [32.0, 14.6], [34.7, 14.2]].entries())
+// regrow (swept like any field) and the passenger dock on the shore are there from the start; the rest
+// is bought as three parcels of land (1.13.0), each fenced off until it is bought: the barn, pond and
+// cow pasture; the sheep pen and farm shop; the orchard with more meadow and a picnic spot.
+const scenery = (id: string, r: number, x: number, y: number, key: string, extra = {}) => add(base(id, r, x, y, 'scenery', key, extra))
+// A fence across the whole height of the map, standing until its parcel is bought.
+const fenceLine = (id: string, x: number, until: string) => {
+  for (const [k, y] of [4.95, 6.55, 8.15, 9.75, 11.35, 12.95, 14.55, 16.15].entries()) scenery(id + k, 0, x, y, 'sc.fence', { until })
+}
+for (const [i, [x, y]] of [[29.9, 12.0], [32.3, 12.4], [34.7, 11.9], [29.0, 14.1], [31.6, 14.5], [34.0, 14.1]].entries())
   source('v.m' + (i + 1), 0, x, y, 's.meadow', 0, 0.6, { cap: 40, sweep: true, flat: true, quiet: i !== 1 })
-scenery('v.pond1', 0, 42.2, 13.0, 'sc.pond')
-scenery('v.pond2', 0, 44.4, 13.0, 'sc.pond')
-scenery('v.pond3', 0, 46.6, 13.0, 'sc.pond')
-scenery('v.barn', 0, 44, 5.35, 'sc.barn')
-plot('v.p.cow', 0, 44, 7.5, 'z18', 1400, 'v.cow', { group: 'v.bee' })
-source('v.pail', 0, 41, 5.35, 's.pail', 38, 3, { group: 'v.cow', yield: 2, cap: 40 })
-make('v.cheese', 0, 47.5, 5.35, 's.cheese', 39, [38, 38], 2.2, { group: 'v.cow' })
-make('v.icecream', 0, 51, 5.35, 's.icecream', 40, [38, 38, 21], 2.5, { group: 'v.cow' })
-hire('v.h.milk', 0, 38.5, 7.5, 'v.milk', { group: 'v.cow' })
-build('v.b.belt4', 0, 41, 4.65, 'v.belt4', { group: 'v.cow' })
-plot('v.p.sheep', 0, 58, 7.5, 'z19', 2000, 'v.sheep', { group: 'v.cow' })
+gate('v.gate', 0, 37.4, 14.9, 1)
+// Parcel 1: the barn, the pond and the cow pasture.
+plot('v.p.l1', 0, 37.0, 9.4, 'z23', 1500, 'v.l1', { group: 'v.bee' })
+fenceLine('v.f1.', 38.9, 'v.l1')
+scenery('v.barn', 0, 42.6, 5.35, 'sc.barn', { group: 'v.l1' })
+scenery('v.pond1', 0, 43.6, 13.0, 'sc.pond', { group: 'v.l1' })
+scenery('v.pond2', 0, 45.8, 13.0, 'sc.pond', { group: 'v.l1' })
+scenery('v.pond3', 0, 48.0, 13.0, 'sc.pond', { group: 'v.l1' })
+plot('v.p.cow', 0, 46.5, 7.6, 'z18', 1400, 'v.cow', { group: 'v.l1' })
+source('v.pail', 0, 45.4, 5.35, 's.pail', 38, 3, { group: 'v.cow', yield: 2, cap: 40 })
+make('v.cheese', 0, 48.2, 5.35, 's.cheese', 39, [38, 38], 2.2, { group: 'v.cow' })
+make('v.icecream', 0, 51.0, 5.35, 's.icecream', 40, [38, 38, 21], 2.5, { group: 'v.cow' })
+hire('v.h.milk', 0, 41.6, 7.6, 'v.milk', { group: 'v.cow' })
+build('v.b.belt4', 0, 46.8, 4.65, 'v.belt4', { group: 'v.cow' })
+// Parcel 2: the sheep pen and the farm shop.
+plot('v.p.l2', 0, 52.0, 10.1, 'z24', 2600, 'v.l2', { group: 'v.cow' })
+fenceLine('v.f2.', 53.6, 'v.l2')
+plot('v.p.sheep', 0, 58, 7.5, 'z19', 2000, 'v.sheep', { group: 'v.l2' })
 source('v.wool', 0, 56, 5.35, 's.shear', 42, 4, { group: 'v.sheep', yield: 2, cap: 40 })
 make('v.spin', 0, 60, 5.35, 's.spin', 43, [42, 42], 2.5, { group: 'v.sheep' })
 hire('v.h.shear', 0, 62.5, 7.5, 'v.shear', { group: 'v.sheep' })
-build('v.b.belt5', 0, 56, 4.65, 'v.belt5', { group: 'v.sheep' })
-plot('v.p.farm', 0, 56, 10.2, 'z20', 800, 'v.farm', { group: 'v.cow' })
+build('v.b.belt5', 0, 58, 4.65, 'v.belt5', { group: 'v.sheep' })
+plot('v.p.farm', 0, 56, 10.2, 'z20', 800, 'v.farm', { group: 'v.l2' })
 shelf('v.fshelf', 0, 56, 10.2, [38, 39, 40, 43], { group: 'v.farm', key: 's.farmshop' })
 till('v.ftill', 0, 60, 10.2, 'v.fshelf', { group: 'v.farm' })
 hire('v.h.fcash', 0, 62.6, 13.2, 'v.fcash', { group: 'v.farm' })
-scenery('v.tree1', 0, 66.5, 5.35, 'sc.tree')
-scenery('v.tree2', 0, 69.5, 5.35, 'sc.tree')
-scenery('v.tree3', 0, 72.5, 5.35, 'sc.tree')
-gate('v.gate', 0, 74, 10.2, 1)
+// Parcel 3: the orchard, more meadow and a picnic spot.
+plot('v.p.l3', 0, 64.0, 10.6, 'z25', 3600, 'v.l3', { group: 'v.l2' })
+fenceLine('v.f3.', 65.6, 'v.l3')
+scenery('v.tree1', 0, 68, 5.35, 'sc.tree', { group: 'v.l3' })
+scenery('v.tree2', 0, 71, 5.35, 'sc.tree', { group: 'v.l3' })
+scenery('v.tree3', 0, 74, 5.35, 'sc.tree', { group: 'v.l3' })
+for (const [i, [x, y]] of [[68.0, 14.3], [70.6, 14.6]].entries())
+  source('v.m' + (i + 7), 0, x, y, 's.meadow', 0, 0.6, { group: 'v.l3', cap: 40, sweep: true, flat: true, quiet: true })
 
 // Region 1: Herb Hillside
 source('h.mint', 1, 4, 5.35, 's.mintbed', 12, 0.5, { water: true, cap: 40, sweep: true, flat: true })
@@ -707,7 +725,7 @@ job('v.stock', 0, 'job.stock', 'npc.stock', 'carry', 130, 3, { x: 11, y: 11.6 },
 job('v.egg', 0, 'job.egg', 'npc.egg', 'carry', 110, 4, { x: 6, y: 7 }, { routes: [['v.nest', 'v.pack']], need: 'v.duck' })
 job('v.berry', 0, 'job.berry', 'npc.berry', 'carry', 150, 8, { x: 15, y: 7 }, { routes: [['v.bush', 'v.pot']], need: 'v.berry' })
 // The estate (1.12.0): a milkmaid, a shepherd and a cashier for the farm shop.
-job('v.milk', 0, 'job.milk', 'npc.milk', 'carry', 600, 55, { x: 38.5, y: 7 }, {
+job('v.milk', 0, 'job.milk', 'npc.milk', 'carry', 600, 55, { x: 41.6, y: 7 }, {
   routes: [
     ['v.pail', 'v.cheese'],
     ['v.pail', 'v.icecream'],
@@ -887,8 +905,41 @@ export const jobById = Object.fromEntries(jobs.map((j) => [j.id, j])) as Record<
 export type Pen = { id: string; r: number; kind: 'duck' | 'cow' | 'sheep'; group: string; n: number; x0: number; y0: number; x1: number; y1: number }
 export const pens: Pen[] = [
   { id: 'v.ducks', r: 0, kind: 'duck', group: 'v.duck', n: 5, x0: 2.4, y0: 6.0, x1: 10.0, y1: 7.9 },
-  { id: 'v.cows', r: 0, kind: 'cow', group: 'v.cow', n: 4, x0: 37.6, y0: 6.1, x1: 52.8, y1: 8.9 },
-  { id: 'v.sheep', r: 0, kind: 'sheep', group: 'v.sheep', n: 5, x0: 54.6, y0: 6.1, x1: 65.2, y1: 8.9 },
+  { id: 'v.cows', r: 0, kind: 'cow', group: 'v.cow', n: 4, x0: 40.4, y0: 6.1, x1: 52.2, y1: 8.9 },
+  { id: 'v.sheep', r: 0, kind: 'sheep', group: 'v.sheep', n: 5, x0: 55.0, y0: 6.1, x1: 64.3, y1: 8.9 },
+]
+// Things to discover while wandering (1.13.0). Spots are fixed: a hidden chest in each parcel (opened
+// once) and a picnic blanket (a short rest, once every five minutes). Zones are where small finds
+// appear now and then: rare wildflowers, mushrooms, butterflies. Apples fall from the orchard trees.
+export type Spot = { id: string; r: number; kind: 'chest' | 'picnic'; x: number; y: number; group: string; reward: number }
+export const spots: Spot[] = [
+  { id: 'v.chest1', r: 0, kind: 'chest', x: 40.0, y: 4.1, group: 'v.l1', reward: 240 },
+  { id: 'v.chest2', r: 0, kind: 'chest', x: 64.0, y: 14.6, group: 'v.l2', reward: 400 },
+  { id: 'v.chest3', r: 0, kind: 'chest', x: 76.0, y: 14.4, group: 'v.l3', reward: 640 },
+  { id: 'v.picnic', r: 0, kind: 'picnic', x: 73.4, y: 12.8, group: 'v.l3', reward: 30 },
+]
+export const findKinds = ['wild', 'mush', 'fly', 'apple'] as const
+export type FindKind = (typeof findKinds)[number]
+export const findReward: Record<FindKind, number> = { wild: 10, mush: 6, fly: 4, apple: 4 }
+export type Zone = { r: number; group: string; x0: number; y0: number; x1: number; y1: number; kinds: FindKind[] }
+export const zones: Zone[] = [
+  { r: 0, group: '', x0: 28.4, y0: 10.6, x1: 36.0, y1: 15, kinds: ['wild', 'fly'] },
+  { r: 0, group: '', x0: 2.5, y0: 14.3, x1: 27, y1: 15, kinds: ['mush'] },
+  { r: 0, group: 'v.l1', x0: 40.2, y0: 9.9, x1: 52.4, y1: 15, kinds: ['wild', 'fly', 'mush'] },
+  { r: 0, group: 'v.l2', x0: 54.8, y0: 11.8, x1: 64.2, y1: 15, kinds: ['wild', 'fly'] },
+  { r: 0, group: 'v.l3', x0: 66.8, y0: 6.2, x1: 76.2, y1: 15, kinds: ['wild', 'fly', 'mush'] },
+]
+export const appleTrees: (Point & { group: string })[] = [
+  { x: 68, y: 5.35, group: 'v.l3' },
+  { x: 71, y: 5.35, group: 'v.l3' },
+  { x: 74, y: 5.35, group: 'v.l3' },
+]
+// Travel mounts (1.13.0): bought in 升级, ridden with the 骑车 button. Riding is faster but does not
+// harvest; picking up and dropping off goods still work.
+export const mounts = [
+  { key: 'mount.walk', speed: 1, cost: 0 },
+  { key: 'mount.bike', speed: 1.7, cost: 2400 },
+  { key: 'mount.pony', speed: 2.1, cost: 7000 },
 ]
 export const upKinds = ['walk', 'carry', 'work'] as const
 export const jobUpCost = (j: Job, lv: number) => Math.round(j.cost * [0.9, 1.5, 2.4][lv] / 10) * 10
@@ -937,8 +988,8 @@ belt('v.belt3', 0, 'v.bush', 'v.pot', 1100, 9, [
   { x: 15.85, y: 4.8 },
 ])
 belt('v.belt4', 0, 'v.pail', 'v.cheese', 1500, 10, [
-  { x: 42.15, y: 4.8 },
-  { x: 46.35, y: 4.8 },
+  { x: 46.55, y: 4.8 },
+  { x: 47.05, y: 4.8 },
 ])
 belt('v.belt5', 0, 'v.wool', 'v.spin', 2000, 11, [
   { x: 57.15, y: 4.8 },
@@ -1133,3 +1184,4 @@ for (const mc of machines) mc.cost = round10(mc.cost)
 for (const r of regions) r.cost = round10(r.cost)
 for (const row of prices) for (let i = 0; i < row.length; i++) row[i] = round10(row[i])
 for (let i = 0; i < boatUpCost.length; i++) boatUpCost[i] = round10(boatUpCost[i])
+for (const mt of mounts) mt.cost = round10(mt.cost)
