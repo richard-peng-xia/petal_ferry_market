@@ -713,6 +713,34 @@ function item(i: number) {
       b(-4, -4, 8, 6, 2, '#5f8fd0', ink, 1.2)
       line('#ffffffaa', 1.5, -4, 2, -4, 9)
       break
+    case 57:
+      // Hand-pulled noodles: a coil of long pale strands.
+      for (let k = 0; k < 4; k++) e(0, 4 - k * 1.5, 12 - k * 2.4, 6 - k, '', k % 2 ? '#e8d8a8' : '#f8ecc8', 2.2)
+      e(0, 4, 13, 7, '', ink, 1.2)
+      break
+    case 58:
+      // Scallions: a bunch with white roots and green tops.
+      for (const a of [-4, 0, 4]) {
+        line('#f4f4e8', 3, a, 12, a, 2)
+        line(a ? '#6fbe5a' : '#4f9a4a', 3, a, 2, a * 1.8, -14)
+      }
+      b(-6, 4, 12, 3, 1, '#c8a06a')
+      break
+    case 59:
+    case 60:
+    case 61:
+      // A bowl of noodles: clear soup (plain), glossy with green scallion oil, or with a fried egg on top.
+      e(0, 6, 14, 7, i === 59 ? '#f4f4ec' : i === 60 ? '#e8c890' : '#f4f4ec', ink, 1.6)
+      e(0, 1, 12, 4.5, i === 59 ? '#f0e0b0' : i === 60 ? '#c8904a' : '#f0d8a0')
+      for (const a of [-6, -2, 2, 6]) line('#fff4d0', 1.6, a - 2, 0, a + 2, 3)
+      if (i === 59) for (const a of [-4, 3]) e(a, -1, 2, 1.2, '#6fbe5a')
+      if (i === 60) for (const a of [-6, -1, 4, 7]) e(a, -1, 2.2, 1.2, '#3f8a3a')
+      if (i === 61) {
+        e(2, -1, 6, 4, '#ffffff', ink, 1)
+        e(2, -1.5, 2.4, 2, '#ffb43a')
+      }
+      b(-14, 6, 28, 3, 1, i === 60 ? '#c8584a' : '#5f8fd0')
+      break
   }
 }
 const j2 = (x: number) => (x < 0 ? '#7fb6d8' : x > 20 ? '#9fc8e0' : '#6fa8cf')
@@ -1419,14 +1447,14 @@ function pavilion(x: number, y: number, k = 1, roof = '#c9533a', pillar = '#b876
     e(0, -144, 6, 6, '#e8b84a', ink, 1.5)
   })
 }
-function windmill(x: number, y: number, k = 1) {
+function windmill(x: number, y: number, k = 1, blades = true) {
   at(x, y, k, () => {
     e(0, 4, 66, 13, '#56763844')
     poly('#f4ead2', ink, 2.5, -36, 0, 36, 0, 22, -124, -22, -124)
     poly('#c9533a', ink, 2.5, -30, -122, 30, -122, 0, -156)
     b(-10, -34, 20, 34, [10, 10, 0, 0], '#8a5a3a', ink, 2)
     b(-8, -84, 16, 18, 3, '#bfe0f0', ink, 1.6)
-    for (let j = 0; j < 4; j++) {
+    for (let j = 0; j < (blades ? 4 : 0); j++) {
       const a = j * (Math.PI / 2) + 0.5
       at(0, -128, 1, () => {
         line(ink, 4, 0, 0, 96, 0)
@@ -1671,16 +1699,32 @@ function wilds(r: number, random: () => number, far: number, right: number, pal:
       line('#b8d07a', 1.6, x + 5, y, x + 11, y - 14 - random() * 8)
     }
   } else if (r === 6) {
+    // 1.17.0: the noodle house: a floury kitchen yard west of the second windmill and a plank dining
+    // deck east of it under strings of blue and white flags.
+    const noodle = open.includes('w.noodle')
+    if (noodle) {
+      b(46.8 * X, 160, 11 * X, 400, 40, '#d8c8a0')
+      b(46.8 * X + 8, 168, 11 * X - 16, 384, 36, '#e8dcb8')
+      for (let j = 0; j < 50; j++) e(47 * X + random() * 10.6 * X, 180 + random() * 360, 4, 2, '#ffffffaa')
+      b(57.8 * X, 300, 13.4 * X, 250, 20, '#b8844a', '#8a5a2a', 3)
+      for (let y = 312; y < 545; y += 22) line('#a8743a', 2, 57.8 * X + 10, y, 71.2 * X - 10, y)
+      for (let k = 0; k < 2; k++) {
+        const y = 290 + k * 0
+        line('#6a4a2a', 2, 58 * X, y - 10, 71 * X, y)
+        for (let x = 58.4 * X; x < 71 * X; x += 46) poly((x / 46) % 2 ? '#3f6fb0' : white, ink, 1, x - 10, y - 8 + ((x - 58 * X) / (13 * X)) * 10, x + 10, y - 8 + ((x - 58 * X) / (13 * X)) * 10, x, y + 10)
+      }
+    }
     way([[far - 60, 457], [E + 300, 420], [E + 700, 440], [E + 1000, 470], [E + 1300, 440], [end, 440]])
-    windmill(60 * X, 236, 1.1)
-    hay(52 * X, 376, 1)
-    hay(54.2 * X, 380, 0.9)
+    // (Its blades turn once the noodle house mills with it: the mill station draws them.)
+    windmill(60 * X, 236, 1.1, !noodle)
+    hay(70.6 * X, 333, 0.9)
+    hay(46.6 * X, 608, 0.8)
     hay(53 * X + 40, 560, 0.7)
-    // Sunflower fields in the top corner and along the shore.
+    // Sunflower fields in the top corner and along the shore (the top one gives way to the noodle house).
     for (let j = 0; j < 70; j++) {
       const x = E + 840 + (j % 14) * 40 + random() * 10,
         y = j < 42 ? 150 + Math.floor(j / 14) * 46 : 520 + Math.floor((j - 42) / 14) * 46
-      if (x > end) continue
+      if (x > end || (noodle && j < 42)) continue
       line('#4f8f3e', 3, x, y + 30, x, y)
       petal(x, y, 9, '#ffcf2a', 12)
       e(x, y, 4, 4, '#6a4a2a')
@@ -2208,6 +2252,16 @@ export function station(p: Station, state = 0) {
         for (let j = 0; j < 2; j++) b(-56, -112 + j * 26, 112, 8, 2, '#c98a4a', ink, 1.5)
         for (let j = 0; j < 6; j++)
           at(-45 + (j % 3) * 45, -118 + Math.floor(j / 3) * 26, 0.8, () => item(id === 'i.paper' ? 20 : id === 'n.cpaper' ? 23 : id === 'n.candle' ? 24 : 26))
+      } else if (k === 'make' && id === 'w.nmill') {
+        // The second windmill grinds for the noodle house (1.17.0): the tower is painted in the land, so
+        // only the millstones by its door and the flour sacks are drawn here (the renderer turns its blades).
+        e(-66, -22, 30, 10, '#a8a8a0', ink, 2)
+        e(-66, -30, 26, 8, '#c8c8c0', ink, 2)
+        e(-66, -30, 4, 2.5, '#6a6a60')
+        for (const a of [56, 76]) {
+          b(a - 9, -40, 18, 26, [6, 6, 3, 3], '#f4ecd8', ink, 1.6)
+          line('#c8b88a', 1.5, a - 5, -32, a + 5, -32)
+        }
       } else if (k === 'make' && id === 'h.kiln') {
         // The big kiln: a brick dome with an arched mouth (the pieces inside and the fire are drawn by the
         // renderer) and a chimney.
@@ -2227,8 +2281,34 @@ export function station(p: Station, state = 0) {
         b(34, -156, 30, 10, 2, '#7a3a2a', ink, 1.6)
       } else if (k === 'make') {
         const clay = id === 'h.wheel' || id === 'h.press' || id === 'h.vase'
-        counter(id.startsWith('n.d') ? '#f4d4a8' : clay ? '#e8c8a0' : '#fbd488', id === 'v.wrap' ? '#eb8c75' : id.startsWith('n.d') ? '#c8584a' : clay ? '#b8643a' : '#e4a254')
-        if (id === 'h.wheel') {
+        const noodle = id.startsWith('w.n')
+        counter(id.startsWith('n.d') ? '#f4d4a8' : clay ? '#e8c8a0' : noodle ? '#f4ecd8' : '#fbd488', id === 'v.wrap' ? '#eb8c75' : id.startsWith('n.d') ? '#c8584a' : clay ? '#b8643a' : noodle ? '#4f7fb8' : '#e4a254')
+        if (id === 'w.npull') {
+          // Noodle pulling table: a long floured board, a ball of dough; the strands are drawn while pulling.
+          b(-62, -80, 124, 14, 4, '#f4ecd8', ink, 1.8)
+          for (const [a, d] of [[-40, -84], [-10, -82], [20, -86], [46, -83]]) e(a, d, 5, 2, '#ffffff')
+          at(-46, -88, 1.2, () => item(46))
+        } else if (id === 'w.nsoup') {
+          // Soup pot: a big pot of broth and a stack of bowls.
+          b(-50, -100, 60, 40, [6, 6, 14, 14], '#5a5a5a', ink, 2.5)
+          e(-20, -100, 30, 8, '#f0e0b0', ink, 2)
+          for (let k = 0; k < 4; k++) e(38, -70 - k * 8, 16, 5, '#f4f4ec', ink, 1.4)
+        } else if (id === 'w.nscpan') {
+          // Scallion oil pan: a wok with glossy noodles and chopped scallions.
+          e(-8, -74, 42, 14, '#3a3a3a', ink, 2.5)
+          e(-8, -76, 36, 10, '#c8904a')
+          for (const a of [-30, -18, -4, 8, 18]) e(a, -78, 3, 1.6, '#3f8a3a')
+          line('#6a4a2a', 6, 34, -76, 64, -88)
+          at(48, -96, 1.2, () => item(58))
+        } else if (id === 'w.negg') {
+          // Egg noodle pan: eggs frying next to bowls.
+          e(-16, -74, 36, 13, '#3a3a3a', ink, 2.5)
+          for (const a of [-30, -4]) {
+            e(a, -76, 10, 6, '#ffffff')
+            e(a, -77, 4, 3, '#ffb43a')
+          }
+          at(36, -80, 1.3, () => item(61))
+        } else if (id === 'h.wheel') {
           // Potter's wheel: a round wheel with a cup rising on it, a bowl of water.
           e(-14, -74, 40, 11, '#8a6a4a', ink, 2)
           e(-14, -78, 34, 8, '#a8845a')
@@ -2436,6 +2516,14 @@ export function station(p: Station, state = 0) {
             else root(4, -98)
           }
         }
+      } else if (k === 'shelf' && id === 'w.nshelf') {
+        // The noodle counter: a blue and white awning, bowls lined up, a hanging noodle-shop flag.
+        counter('#f4ecd8', '#4f7fb8')
+        canopy('#3f6fb0')
+        for (let k = 0; k < 3; k++) at(-40 + k * 40, -74, 1.2, () => item(59 + k))
+        line('#8a6a4a', 3, 66, -150, 66, -96)
+        b(58, -150, 30, 44, 2, '#3f6fb0', ink, 1.6)
+        for (const y of [-138, -126, -114]) line('#ffffff', 2, 64, y, 82, y)
       } else if (k === 'shelf' && id === 'h.pshelf') {
         // The pottery counter: a terracotta awning and stepped shelves of cups, pots and vases.
         counter('#e8c8a0', '#b8643a')
@@ -2851,6 +2939,14 @@ export function makeSprite(key: string) {
         at(0, 12, 1.5, () => item(30))
       } else if (key === 'plant45') {
         for (const a of [-5, -1, 3, 7]) line(a % 2 ? '#4f9a4a' : '#6fbe5a', 2.4, a * 0.5, 30, a, 2 + Math.abs(a))
+      } else if (key === 'plant58') {
+        for (const a of [-4, 0, 4]) {
+          line('#f4f4e8', 2.6, a, 30, a, 22)
+          line(a ? '#6fbe5a' : '#4f9a4a', 2.6, a, 22, a * 2, 2)
+        }
+      } else if (key === 'strand') {
+        // One noodle strand (stretched and stacked by the renderer).
+        b(-60, -1.2, 120, 2.4, 1, '#f8ecc8')
       } else if (key === 'plant52') {
         // A clay mound, dug from the pit.
         e(0, 22, 20, 9, '#a05430', ink, 1.6)

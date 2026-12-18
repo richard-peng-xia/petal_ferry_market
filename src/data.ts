@@ -72,6 +72,11 @@ export const goods = [
   'p.cup', // 54
   'p.flowerpot', // 55
   'p.vase', // 56
+  'r.noodle', // 57 (1.15.0: the noodle house)
+  'r.scallion', // 58
+  'p.plainnoodle', // 59
+  'p.scalnoodle', // 60
+  'p.eggnoodle', // 61
 ]
 // Base sale price per item (0 = not sold directly).
 export const price: number[] = []
@@ -106,6 +111,9 @@ for (const [i, v] of Object.entries({
   54: 14,
   55: 18,
   56: 40,
+  59: 30,
+  60: 40,
+  61: 48,
 }))
   price[+i] = v
 for (let i = 0; i < goods.length; i++) price[i] ||= 0
@@ -297,6 +305,10 @@ export type Station = {
   until: string // exists only until this group opens (the fence of a land parcel)
   batch: number // a batch cooker (1.15.0): loads up to this many tiers, then cooks them all at once
   rare: number // a batch cooker's chance per batch of a rare piece that sells for a bonus (the kiln's 窑变)
+  pull: number // a noodle pulling table (1.17.0): pulls per dough, each doubling the strands
+  dine: boolean // a till whose customers sit down at a free table of the scene to eat (1.17.0)
+  keep: string // a station that trades only with stations of this group (and those starting with it), e.g. a
+  //               shop's own wheat patch and mill, so its flour is not mixed up with the scene's other mill
   index: number
 }
 const base = (
@@ -339,6 +351,9 @@ const base = (
   until: '',
   batch: 0,
   rare: 0,
+  pull: 0,
+  dine: false,
+  keep: '',
   index: 0,
   ...extra,
 })
@@ -685,11 +700,38 @@ hire('h.h.pcash', 1, 59.4, 13.2, 'h.pcash', { group: 'h.pot' })
 build('h.b.pbelt', 1, 47.0, 7.7, 'h.pbelt', { group: 'h.pot' })
 build('h.b.bellows', 1, 61.0, 7.7, 'h.bellows', { group: 'h.pot' })
 build('h.b.pselfpay', 1, 65.0, 9.6, 'h.pselfpay', { group: 'h.pot' })
+// The noodle house (1.17.0), in the windmill village's open land around the second windmill, which now
+// grinds for it. Wheat from its own patch is milled; on the pulling table every pull doubles the strands
+// (2, 4 … 64), so one dough becomes eight portions; three pans make the bowls. Customers pay at the till
+// and sit down at a table to eat; a cleaner clears the bowls. Eggs come by boat from the village.
+plot('w.p.noodle', 6, 57.4, 9.0, 'z30', 14000, 'w.noodle')
+source('w.nwheat', 6, 56.0, 5.35, 's.nwheat', 30, 0.5, { group: 'w.noodle', cap: 40, sweep: true, flat: true, keep: 'w.noodle' })
+make('w.nmill', 6, 60.0, 5.35, 's.nmill', 4, [30], 1.5, { group: 'w.noodle', yield: 3, wind: true, keep: 'w.noodle' })
+make('w.npull', 6, 51.6, 5.35, 's.npull', 57, [4], 2.8, { group: 'w.noodle', yield: 8, pull: 6, cap: 60, keep: 'w.noodle' })
+make('w.nsoup', 6, 48.6, 10.2, 's.nsoup', 59, [57], 0.8, { group: 'w.noodle', yield: 2 })
+till('w.ntill', 6, 59.0, 10.2, 'w.nshelf', { group: 'w.noodle', dine: true })
+shelf('w.nshelf', 6, 62.4, 10.2, [59, 60, 61], { group: 'w.noodle', key: 's.noodleshop' })
+add(base('w.ntab1', 6, 66.0, 10.2, 'table', 's.table', { group: 'w.noodle', time: 6 }))
+add(base('w.ntab2', 6, 69.2, 10.2, 'table', 's.table', { group: 'w.noodle', time: 6 }))
+plot('w.p.noodle2', 6, 52.0, 10.2, 'z31', 8000, 'w.noodle2', { group: 'w.noodle' })
+make('w.nscpan', 6, 52.0, 10.2, 's.nscpan', 60, [57, 58], 1.0, { group: 'w.noodle2', yield: 2 })
+make('w.negg', 6, 55.4, 10.2, 's.negg', 61, [57, 1], 1.0, { group: 'w.noodle2', yield: 4 })
+source('w.nscal', 6, 63.6, 5.35, 's.nscal', 58, 0.5, { group: 'w.noodle2', cap: 40, sweep: true, flat: true })
+add(base('w.ntab3', 6, 67.6, 5.35, 'table', 's.table', { group: 'w.noodle2', time: 6 }))
+hire('w.h.nmiller', 6, 57.4, 7.9, 'w.nmiller', { group: 'w.noodle' })
+hire('w.h.npuller', 6, 49.4, 7.7, 'w.npuller', { group: 'w.noodle' })
+hire('w.h.nserve', 6, 64.4, 7.7, 'w.nserve', { group: 'w.noodle' })
+hire('w.h.nclean', 6, 67.4, 13.2, 'w.nclean', { group: 'w.noodle' })
+hire('w.h.ncash', 6, 60.8, 13.2, 'w.ncash', { group: 'w.noodle' })
+build('w.b.nbelt', 6, 47.0, 7.7, 'w.nbelt', { group: 'w.noodle' })
+build('w.b.npress', 6, 53.6, 7.7, 'w.npress', { group: 'w.noodle' })
+build('w.b.nselfpay', 6, 57.4, 13.2, 'w.nselfpay', { group: 'w.noodle' })
 scenery('f.castle', 5, 62, 13.0, 'sc.rock')
 scenery('f.rocks', 5, 68, 5.35, 'sc.rock')
 scenery('w.mill2', 6, 60, 5.35, 'sc.windmill')
-scenery('w.hay1', 6, 52, 8.6, 'sc.hay')
-scenery('w.hay2', 6, 54.2, 8.6, 'sc.hay')
+// 1.17.0: the hay bales moved out of the noodle house's kitchen yard.
+scenery('w.hay1', 6, 70.6, 7.6, 'sc.hay')
+scenery('w.hay2', 6, 46.6, 14.0, 'sc.hay')
 scenery('c.pav', 7, 58, 5.35, 'sc.pavilion')
 
 // Delivery dock crates: one per scene on the pier at the bottom shore. A crate accepts the
@@ -761,6 +803,8 @@ function byId_(id: string) {
   return stations.find((p) => p.id === id)!
 }
 export const crateOf = (r: number) => byId[prefixes[r] + '.ferry']
+// Whether a product may go from station a to station b (1.17.0: `keep` stations trade only inside their shop).
+export const linked = (a: Station, b: Station) => (!a.keep || b.group.startsWith(a.keep)) && (!b.keep || a.group.startsWith(b.keep))
 export const landOf = (r: number) => byId[prefixes[r] + '.land']
 export const byId = Object.fromEntries(stations.map((p) => [p.id, p])) as Record<string, Station>
 export const inRegion = (r: number) => stations.filter((p) => p.r === r)
@@ -795,6 +839,7 @@ const jobTypes: Record<string, JobType> = {
   'job.lamp': 'craft', 'job.sugar': 'craft',
   'job.dough': 'kitchen', 'job.steamer': 'kitchen', 'job.runner': 'shop',
   'job.potter': 'craft', 'job.kilner': 'craft', 'job.potclerk': 'shop',
+  'job.miller': 'farm', 'job.puller': 'kitchen',
 }
 const job = (
   id: string,
@@ -982,6 +1027,35 @@ job('h.pclerk', 1, 'job.potclerk', 'npc.pclerk', 'carry', 1300, 64, { x: 63.0, y
   need: 'h.pot',
 })
 job('h.pcash', 1, 'job.cash', 'npc.pcash', 'attend', 1200, 65, { x: 58.6, y: 11.6 }, { at: 'h.ptill', need: 'h.pot' })
+// The noodle house (1.17.0): the miller brings wheat and flour, the noodle master takes the noodles to
+// the pans and scallions to the scallion-oil pan, the server stocks the counter, a cleaner clears the
+// tables, a cashier at the till.
+job('w.nmiller', 6, 'job.miller', 'npc.nmiller', 'carry', 2800, 66, { x: 57.4, y: 7.4 }, {
+  routes: [
+    ['w.nwheat', 'w.nmill'],
+    ['w.nmill', 'w.npull'],
+  ],
+  need: 'w.noodle',
+})
+job('w.npuller', 6, 'job.puller', 'npc.npuller', 'carry', 3000, 67, { x: 49.4, y: 7.2 }, {
+  routes: [
+    ['w.npull', 'w.nsoup'],
+    ['w.npull', 'w.nscpan'],
+    ['w.npull', 'w.negg'],
+    ['w.nscal', 'w.nscpan'],
+  ],
+  need: 'w.noodle',
+})
+job('w.nserve', 6, 'job.serve', 'npc.nserve', 'carry', 2600, 68, { x: 64.4, y: 7.2 }, {
+  routes: [
+    ['w.nsoup', 'w.nshelf'],
+    ['w.nscpan', 'w.nshelf'],
+    ['w.negg', 'w.nshelf'],
+  ],
+  need: 'w.noodle',
+})
+job('w.nclean', 6, 'job.clean', 'npc.nclean', 'tend', 2400, 69, { x: 67.4, y: 12.6 }, { targets: ['table'], need: 'w.noodle' })
+job('w.ncash', 6, 'job.cash', 'npc.wncash', 'attend', 2400, 70, { x: 59.6, y: 11.6 }, { at: 'w.ntill', need: 'w.noodle' })
 job('f.fish', 5, 'job.fisher', 'npc.fisher', 'carry', 2000, 28, { x: 6, y: 7 }, {
   routes: [
     ['f.net', 'f.grill'],
@@ -1038,7 +1112,7 @@ for (const r of regions) {
   if (crate.items.length) {
     const routes: [string, string][] = []
     for (const g of crate.items) {
-      const src = stations.find((p) => p.r === r.id && (p.kind === 'make' || p.kind === 'source') && p.item === g)
+      const src = stations.find((p) => p.r === r.id && (p.kind === 'make' || p.kind === 'source') && p.item === g && !p.keep)
       if (src) routes.push([src.id, crate.id])
     }
     job(pre + '.clerk', r.id, 'job.clerk', 'npc.clerk' + r.id, 'carry', shipCosts.clerk[r.id], 39 + r.id, { x: r.pier + 1.4, y: 13.5 }, { routes, need: 'r1' })
@@ -1113,6 +1187,7 @@ export type Shop = { id: string; r: number; key: string; plot: string; group: st
 export const shops: Shop[] = [
   { id: 'dumpling', r: 4, key: 'shop.dumpling', plot: 'n.p.dump', group: 'n.dump', till: 'n.dtill', more: ['n.p.dump2'] },
   { id: 'pottery', r: 1, key: 'shop.pottery', plot: 'h.p.pot', group: 'h.pot', till: 'h.ptill', more: ['h.p.pot2'] },
+  { id: 'noodle', r: 6, key: 'shop.noodle', plot: 'w.p.noodle', group: 'w.noodle', till: 'w.ntill', more: ['w.p.noodle2'] },
 ]
 // Where small birds peck about in the open land of each scene (only drawn; they fly off when the
 // player comes near).
@@ -1289,6 +1364,14 @@ belt('h.pbelt', 1, 'h.wheel', 'h.kiln', 1800, 12, [
 ])
 machine('h.bellows', 1, 'mach.bellows', 'boost', 2400, 12, { at: 'h.kiln' })
 machine('h.pselfpay', 1, 'mach.selfpay', 'selfpay', 2000, 12, { at: 'h.ptill' })
+// The noodle house's machines: a conveyor from the mill to the pulling table, the noodle press (pulls
+// twice as fast) and self-pay at its till.
+belt('w.nbelt', 6, 'w.nmill', 'w.npull', 4000, 20, [
+  { x: 58.8, y: 6.9 },
+  { x: 52.8, y: 6.9 },
+])
+machine('w.npress', 6, 'mach.npress', 'boost', 5000, 20, { at: 'w.npull' })
+machine('w.nselfpay', 6, 'mach.selfpay', 'selfpay', 4000, 20, { at: 'w.ntill' })
 machine('n.dselfpay', 4, 'mach.selfpay', 'selfpay', 3600, 18, { at: 'n.dtill' })
 belt('f.belt1', 5, 'f.net', 'f.grill', 6000, 22, [
   { x: 5.15, y: 4.8 },

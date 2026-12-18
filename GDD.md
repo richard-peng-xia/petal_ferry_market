@@ -200,6 +200,9 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 陶杯 clay cup | cup blank, 8-place kiln (陶艺坊) | 4.5 s per firing | 14 each, 16 per full kiln |
 | 花盆 flower pot | 2 clay (陶艺坊) | 1.0 s | 18 each, 3 per press |
 | 插花瓶 flower vase | cup + bouquet (陶艺坊) | 1.2 s | 40 each, 4 per bouquet |
+| 阳春面 plain noodle soup | noodle portion (拉面馆) | 0.8 s | 30 a bowl, 2 per portion |
+| 葱油拌面 scallion oil noodles | portion + scallion (拉面馆) | 1.0 s | 40 a bowl, 2 per portion |
+| 鸡蛋面 egg noodles | portion + duck egg (拉面馆) | 1.0 s | 48 a bowl, 4 per egg |
 
 ### 7b. Where every product goes (audit regenerated for 1.9.0)
 
@@ -366,7 +369,7 @@ Proposal (six ideas, the first three built):
 |---|------|-------|-------|-------------|----------------------|-------|
 | 1 | 饺子铺 Dumpling House | 花灯夜市, a new lantern-lit courtyard behind the moon gate | 蒸饺, 煎饺, 汤圆 | flour by boat (河畔镇 / 风车村), duck eggs by boat (芦苇渡), chives grown on site, malt sugar from the sugar stall | assembly line (dough + filling → wrap) into a 6-tier batch steamer: baskets stack up one by one, then the whole stack steams at once and 24 dumplings pop out | 1.15.0 |
 | 2 | 陶艺坊 Pottery Studio | 药草坡, by the stream in the open land | 陶杯, 花盆, 插花瓶 | clay dug from the stream bank on site; bouquets by boat (芦苇渡) | kiln firing: a full kiln fires at once, and each firing can turn out a rare glazed piece (worth about 3×) with a reveal | 1.16.0 |
-| 3 | 拉面馆 Noodle House | 风车面包村, the second windmill becomes a working mill | 阳春面, 葱油拌面, 鸡蛋面 | flour from the mill on site, scallions grown on site, eggs by boat | pull streak: every pull doubles the strands (1 → 2 → … → 64), so one dough becomes a big batch of bowls; diners sit at tables and leave bowls for a busser | next stage |
+| 3 | 拉面馆 Noodle House | 风车面包村, the second windmill becomes a working mill | 阳春面, 葱油拌面, 鸡蛋面 | flour from the mill on site, scallions grown on site, eggs by boat | pull streak: every pull doubles the strands (1 → 2 → … → 64), so one dough becomes a big batch of bowls; diners sit at tables and leave bowls for a busser | 1.17.0 |
 | 4 | 花店 Florist | 芦苇渡 estate | 花篮, 花环, 胸花 | flowers from the meadows | mixed orders: a customer wants a basket of three different flowers | no: bouquets already sell at the village; needs several flower kinds per order |
 | 5 | 冰淇淋车 Ice Cream Cart | 渔港码头 beach | cones, sundaes | milk by boat (estate), berries | a cart that drives to where the crowd is; hot days sell double | no: ice cream already sells at the estate (one product in at most two places) |
 | 6 | 风筝铺 Kite Shop | 茶山梯田 ridge | kites, fans, wind chimes | paper by boat (夜市), bamboo grown on site | gusts: when the wind is up, kites fly over the shop and customers rush in | later: the wind mechanic belongs to the windmill village |
@@ -437,6 +440,45 @@ Routing (132 routes in all, none without a job); the pottery's rows:
 | 药草坡 | 插花瓶 | 插花台 | 陶艺坊柜台 | 店伙计、码头搬运工 | — |
 | 药草坡 | 雏菊花束 | 到货区 | 插花台 | 码头搬运工 | 码头吊臂、码头小推车 |
 
+**拉面馆 Noodle House** (1.17.0; 风车面包村, plot 拉面馆 14,000, then 葱油·鸡蛋面 8,000; base values, 35,000 and 20,000 in game). Built around the second windmill, which now grinds for it: its blades turn (the mill station draws them, the painted ones are left out once the shop is open). West of the windmill is a floury kitchen yard; east of it a plank dining deck under strings of blue and white flags, with the noodle counter and round tables. The two hay bales that stood in the kitchen yard moved to the edges.
+
+| Station | Recipe | Time | Out |
+|---------|--------|------|-----|
+| 面馆麦田 wheat patch | (grows, cap 40, walk through to cut) | 0.5 s | 1 wheat |
+| 磨面坊 millstone house (at the windmill) | 1 wheat | 1.5 s ÷ wind | 3 flour |
+| 拉面台 pulling table | 1 flour | 2.8 s: 6 pulls and a cut, 0.4 s each (twice as fast with the noodle press) | 8 portions |
+| 汤面锅 soup pot | 1 portion | 0.8 s | 2 阳春面 |
+| 葱油锅 scallion oil pan | 1 portion + 1 scallion | 1.0 s | 2 葱油拌面 |
+| 鸡蛋面锅 egg noodle pan | 1 portion + 1 duck egg | 1.0 s | 4 鸡蛋面 |
+| 葱地 scallion patch | (grows, cap 40) | 0.5 s | 1 scallion |
+
+Products (per bowl): 阳春面 30, 葱油拌面 40, 鸡蛋面 48.
+
+**The pull streak (its mechanic).** A dough lands on the table and the noodle master's hands pull it: 2, 4, 8, 16, 32, 64 strands, each pull with a tick, a puff of flour and a number that pops up bigger each time (×2 … ×64), the strands stretching wider and doubling on the table (the label counts 根); after the sixth pull they are cut into eight portions at once. Pulling is its own station kind (`pull`: the number of pulls; `m` counts them, `w` marks a dough on the table, `p` the time to the next pull), so a save made mid-pull resumes there.
+
+**Eating in.** The noodle till has `dine`: after paying, a customer sits down at a free table of the scene (three round tables on the deck; the third comes with the second plot) and eats for 6 s, the table shows their own bowl (用餐中), then it needs clearing; the cleaner clears it. With no free table they take their noodles away. (Tables now show the diner's own dish everywhere; the town's still show burgers. The dirty-table notice asks for any hired table cleaner of that scene.)
+
+**Kept apart.** The noodle house grows and mills its own wheat. Its wheat patch, mill and pulling table are `keep: 'w.noodle'` stations: products go between them and their own shop only, so the village bakery's farmer and baker never carry to or from them, its flour never goes to the bakery's oven or the crate, and the route audit lists no such routes (`linked(a, b)` in data.ts, used by the audit, idle helpers' extra routes and the 需要雇佣 line).
+
+Staff: 磨面工 麦穗 (farm colour; wheat → mill, flour → pulling table), 拉面师傅 老面 (kitchen; noodles → the three pans, scallions → scallion oil pan), 服务员 小碗 (bowls → counter), 保洁员 擦擦 (clears the tables), cashier 面面. The windmill village dock worker brings duck eggs from the landing pile; the village clerk ships them. Machines: a conveyor from the mill to the pulling table (4,000), the noodle press 压面机 (5,000: pulls twice as fast) and self-pay (4,000).
+
+Measured (`tests/shops.mjs`, no player, 15 minutes on the 240-minute bot save; the 90-minute save has not reached the windmill village): about 45 wheat → 126 flour → 640 portions in 80 doughs; 700 plain, 380 scallion oil and 108 egg noodle bowls (eggs by boat are the limit); customers buy about 660 / 370 / 104, 478 customers at the counter, 177 sit down to eat and 175 tables are cleared. The island earns 297,000 instead of 258,000 (the noodle counter about 41,000, with the night market the busiest of that stage). Plots and staff cost about 88,000 in game coins.
+
+Routing (142 routes in all, none without a job); the noodle house's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 风车面包村 | 麦穗 | 面馆麦田 | 磨面坊 | 磨面工 | — |
+| 风车面包村 | 面粉 | 磨面坊 | 拉面台 | 磨面工 | 传送带 |
+| 风车面包村 | 拉面 | 拉面台 | 汤面锅 | 拉面师傅 | — |
+| 风车面包村 | 拉面 | 拉面台 | 葱油锅 | 拉面师傅 | — |
+| 风车面包村 | 拉面 | 拉面台 | 鸡蛋面锅 | 拉面师傅 | — |
+| 风车面包村 | 阳春面 | 汤面锅 | 面馆柜台 | 服务员 | — |
+| 风车面包村 | 葱油拌面 | 葱油锅 | 面馆柜台 | 服务员 | — |
+| 风车面包村 | 鸡蛋面 | 鸡蛋面锅 | 面馆柜台 | 服务员、码头搬运工 | — |
+| 风车面包村 | 小葱 | 葱地 | 葱油锅 | 拉面师傅 | — |
+| 风车面包村 | 鸭蛋 | 到货区 | 鸡蛋面锅 | 码头搬运工 | 码头吊臂、码头小推车 |
+
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
 Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, honeycomb 2 per 6 s, mint 2 per 4 s, mum 2 per 6 s, osm 2 per 8 s (herbs grow at 0.3× when dry; water lasts 75 s), well 2 per 0.6 s, lotus 3 per 4 s (cap 16), flour 1 per 4 s, paper 1 per 2.4 s, coloured paper 2 per 3.5 s, candle 1 per 5 s, sugar 2 per 4 s.
@@ -451,7 +493,7 @@ Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, hone
 | 河畔镇 | 水磨面包房 3,000 · 餐桌3 2,200 · 餐桌4 3,200 · 彩旗 1,500 · 小喷泉 2,400 · 灯柱 1,800 · 长椅 1,600 | |
 | 花灯夜市 | 糖画摊 4,000 · 花灯树 3,000 · 彩旗 2,400 · 长椅 2,000 · **饺子铺 9,000 · 煎饺·汤圆 5,000** | |
 | 渔港码头 | 晒鱼场 5,000 · 彩旗 3,500 · 灯柱 4,000 · 长椅 3,000 | |
-| 风车面包村 | 果酱面包坊 7,000 · 彩旗 3,600 · 花盆 4,200 · 长椅 4,000 | |
+| 风车面包村 | 果酱面包坊 7,000 · 彩旗 3,600 · 花盆 4,200 · 长椅 4,000 · **拉面馆 14,000 · 葱油·鸡蛋面 8,000** | |
 | 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 | |
 
 Decorations raise reputation (more customers) and are deliberately the most expensive items in each scene.
@@ -515,7 +557,7 @@ The dips at minutes 30 and 70 are the arrival in a new scene: the player stops w
 
 - `src/audio.ts` composes one loop per scene (village, hill, inn, town, night, pier, wind, tea) from a seed: chord pad, bass, melody, arpeggio, hats, soft kick, 8 bars at 66–104 BPM (the inn track is a waltz), scheduled with look-ahead. Tracks crossfade (1.5 s) when the scene changes. SFX are short synthesised notes.
 - Settings: separate 音乐 / 音效 sliders and 静音, saved with the game. Audio unlocks on the first touch.
-- Shops (1.15.0): a basket landing on the steamer plays a short tick, the steam a falling hiss of notes, a finished stack the gold chime, and a shop opening a rising seven-note fanfare. The kiln (1.16.0) uses the same tick and hiss, and a rare glaze the fanfare.
+- Shops (1.15.0): a basket landing on the steamer plays a short tick, the steam a falling hiss of notes, a finished stack the gold chime, and a shop opening a rising seven-note fanfare. The kiln (1.16.0) uses the same tick and hiss, and a rare glaze the fanfare. Every noodle pull (1.17.0) ticks.
 - Custom tracks: `audio/audio.json` lists MP3s in `/audio/` (`music-village.mp3` … `sfx-cash.mp3`); listed files replace the synthesized ones.
 
 ## 12. Save and migration

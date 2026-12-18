@@ -783,3 +783,28 @@ shop.pottery,Pottery studio,陶艺坊
 msg.glaze,Kiln wonder! A collector paid {n} for a rare glaze,开窑出了窑变釉！收藏家出价{n}
 ui.kiln,{n}/{max} in the kiln,窑里{n}/{max}件
 ui.glaze,Kiln wonder!,窑变！
+r.noodle,Hand-pulled noodles,拉面
+r.scallion,Scallions,小葱
+p.plainnoodle,Plain noodle soup,阳春面
+p.scalnoodle,Scallion oil noodles,葱油拌面
+p.eggnoodle,Egg noodles,鸡蛋面
+s.nwheat,Noodle wheat patch,面馆麦田
+s.nmill,Millstone house,磨面坊
+s.npull,Noodle pulling table,拉面台
+s.nsoup,Soup pot,汤面锅
+s.nscpan,Scallion oil pan,葱油锅
+s.negg,Egg noodle pan,鸡蛋面锅
+s.nscal,Scallion patch,葱地
+s.noodleshop,Noodle counter,面馆柜台
+z30,Noodle house,拉面馆
+z31,Scallion and egg noodles,葱油·鸡蛋面
+job.miller,Miller,磨面工
+job.puller,Noodle master,拉面师傅
+npc.nmiller,Mai Sui,麦穗
+npc.npuller,Lao Mian,老面
+npc.nserve,Xiao Wan,小碗
+npc.nclean,Ca Ca,擦擦
+npc.wncash,Mian Mian,面面
+mach.npress,Noodle press,压面机
+shop.noodle,Noodle house,拉面馆
+ui.strands,{n} strands,{n}根

@@ -64,9 +64,11 @@ try {
         if (p.r === shop.r && p.kind === 'plot' && !groups.includes(p.opens) && p.id !== shop.plot && !shop.more.includes(p.id) && !s.open.includes(p.opens)) s.open.push(p.opens)
       for (const j of jobs) if (j.r === shop.r && !groups.includes(j.need)) hire(s, j.id)
       for (const mc of machines) if (mc.r === shop.r && !stations.some((p) => p.machine === mc.id && groups.includes(p.group))) s.mach[mc.id] ||= { lv: 0, items: [], t: 0 }
-      // A calm moment: the scene's counters are stocked and the clerks ship (a shortage hint comes first).
+      // A calm moment: every counter is stocked and the clerks ship (a shortage hint comes first).
       for (const j of jobs) if (j.id.endsWith('.clerk') && new G.Market(s).regionOpen(j.r)) hire(s, j.id)
-      for (const p of stations) if (p.r === shop.r && p.kind === 'shelf' && s.st[p.id]) s.st[p.id].i = p.items.map(() => p.cap)
+      for (const p of stations)
+        if (s.st[p.id] && p.kind === 'shelf') s.st[p.id].i = p.items.map(() => p.cap)
+        else if (s.st[p.id] && p.kind === 'pass') s.st[p.id].n = p.cap
       await load(code(s))
       await until((x) => x.region === String(shop.r), 8000)
       await wait(1500)

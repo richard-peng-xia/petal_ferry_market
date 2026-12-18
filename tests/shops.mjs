@@ -129,9 +129,12 @@ for (const shop of shops) {
         biggest = 0,
         glazes = 0,
         glazeCash = 0,
+        cleared = 0,
+        diners = new Set(),
         customers = new Set()
       m.effect = (kind, pos, g, r) => {
         if (r !== shop.r) return
+        if (kind === 'ready' && all.some((q) => q.kind === 'table' && Math.abs(q.x - pos.x) < 0.01 && Math.abs(q.y - pos.y) < 0.01)) cleared++
         if (kind === 'glaze') {
           glazes++
           glazeCash += g
@@ -160,18 +163,21 @@ for (const shop of shops) {
           last[p.id] = [...now]
         }
         for (const g of s.guests) if (g.r === shop.r && g.flow === shop.till && g.st >= 2) customers.add(g.id)
+        for (const g of s.guests) if (g.r === shop.r && g.room && ids.has(g.room) && byId[g.room].kind === 'table') diners.add(g.id)
       })
       const show = (o) => Object.entries(o).map(([g, n]) => t(G.goods[g]) + '×' + n).join(' ')
       log(f + ': ' + name + ' alone for 15 minutes (hired: ' + team.join(' ') + ')')
       log('  arrived: ' + show(arrived))
       log('  made: ' + show(made) + (batches ? ' · ' + batches + ' batches, biggest ×' + biggest : '') + (glazes ? ' · ' + glazes + ' rare glazes sold for ' + glazeCash : ''))
-      log('  bought: ' + show(bought) + ' · ' + customers.size + ' customers at the counter · cash +' + (s.cash - cash0))
+      log('  bought: ' + show(bought) + ' · ' + customers.size + ' customers at the counter' + (byId[shop.till].dine ? ' · ' + diners.size + ' sat down to eat, ' + cleared + ' tables cleared' : '') + ' · cash +' + (s.cash - cash0))
       const imports = [...new Set(all.flatMap((p) => (p.kind === 'make' ? importsOf(p) : [])))].filter((g) => !stations.some((q) => q.r === shop.r && (q.kind === 'make' || q.kind === 'source') && q.item === g))
       for (const g of imports) assert((arrived[g] || 0) > 0, f + ': ' + name + ': ' + G.goods[g] + ' arrives by boat')
       for (const p of work) assert((made[p.item] || 0) > 0, f + ': ' + name + ': ' + p.id + ' makes ' + G.goods[p.item])
       for (const sh of shelves) for (const g of sh.items) assert((bought[g] || 0) >= 10, f + ': ' + name + ': customers buy ' + G.goods[g] + ' (' + (bought[g] || 0) + ')')
       assert(customers.size >= 30, f + ': ' + name + ': the counter is busy (' + customers.size + ' customers)')
       assert(s.cash > cash0, f + ': ' + name + ': earns money')
+      // Eating in: customers sit down at the shop's tables, and the cleaner clears them.
+      if (byId[shop.till].dine) assert(diners.size >= 30 && cleared >= 20, f + ': ' + name + ': customers eat in (' + diners.size + ' diners, ' + cleared + ' tables cleared)')
       // The kiln's rare glaze comes at least every seventh firing.
       if (all.some((p) => p.rare)) assert(glazes >= Math.floor(batches / 7) && glazeCash > 0, f + ': ' + name + ': rare glazes come out (' + glazes + ' in ' + batches + ' firings)')
       if (all.some((p) => p.batch)) assert(batches > 0 && biggest >= 8, f + ': ' + name + ': big batches come out (' + batches + ', ×' + biggest + ')')

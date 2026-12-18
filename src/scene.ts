@@ -27,7 +27,7 @@ type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
 type Voyage = { from: number; to: number; t: number; done: boolean }
 const CHUNK = 960
 // The station at a point (effects carry a position, not an id).
-const stationAt = (pos: { x: number; y: number }) => stations.find((q) => q.batch && Math.abs(q.x - pos.x) < 0.01 && Math.abs(q.y - pos.y) < 0.01)?.id || ''
+const stationAt = (pos: { x: number; y: number }) => stations.find((q) => (q.batch || q.pull) && Math.abs(q.x - pos.x) < 0.01 && Math.abs(q.y - pos.y) < 0.01)?.id || ''
 export class Island extends Phaser.Scene {
   routeKey = ''
   trail: Point[] = []
@@ -272,7 +272,24 @@ export class Island extends Phaser.Scene {
       if (st.n) this.pile(p.item, st.n, x + 66, y - 40, 0.68, depth + 0.5)
       // A batch cooker (1.15.0): its loaded tiers stack up on the stove, a lid on top while it cooks,
       // and steam pours out.
-      if (p.batch && p.id === 'h.kiln') {
+      if (p.pull) {
+        // The noodle pulling table (1.17.0): while a dough is on, its strands stretch between two hands and
+        // double with every pull; the count shows in the label.
+        const pulls = st.w && st.p > 0 ? st.m || 0 : -1
+        if (pulls >= 0) {
+          const n = 2 ** pulls,
+            lines = Math.min(16, n),
+            span = 0.35 + 0.1 * pulls,
+            sway = s.motion ? 0 : Math.sin(this.seconds * 10) * 2
+          if (pulls === 0) this.icon('46', x, y - 88, 1.1, depth + 0.6)
+          else
+            for (let k = 0; k < lines; k++) {
+              const yy = y - 90 + (k - lines / 2) * (10 / Math.sqrt(lines)) + sway * (k % 2 ? 1 : -1)
+              this.icon('strand', x, yy, 1, depth + 0.6 + k * 0.001).setScale(span, 1.4)
+            }
+          l = t(p.key) + '  ' + st.n + ' · ' + t('ui.strands', { n })
+        }
+      } else if (p.batch && p.id === 'h.kiln') {
         // The kiln (1.15.0): the loaded blanks sit in rows in its mouth; while it fires, flames flicker in
         // the mouth and smoke rises from the chimney.
         const n = st.m || 0,
@@ -409,7 +426,9 @@ export class Island extends Phaser.Scene {
       dy = 106
       if (st.t === 2) {
         l = t('ui.eat')
-        this.icon('11', x, y - 61, 0.88, y - 9)
+        // (1.17.0: the diner's own dish, e.g. a bowl of noodles; burgers at the town's tables.)
+        const diner = s.guests.find((g) => g.id === st.n)
+        this.icon(diner && diner.it >= 0 ? String(diner.it) : '11', x, y - 61, 0.88, y - 9)
       } else if (st.t === 3) {
         l = t('ui.dirty')
         this.icon('dirty', x, y - 57, 0.95, y - 9)
@@ -1179,6 +1198,16 @@ export class Island extends Phaser.Scene {
         rr = age / 0.72,
         X0 = a.pos.x * X,
         Y0 = a.pos.y * Y
+      // A pull: the strand count pops up, bigger with every doubling.
+      if (a.kind === 'pull') {
+        if (rr < 1) this.text('×' + a.g, X0 + 70, Y0 - 60 - rr * 30, true, -1, 952).setScale(0.8 + Math.log2(a.g) * 0.12)
+        for (let j = 0; j < 3 * many; j++) this.icon('dust', X0 - 50 + j * 50, Y0 - 80 - rr * 20, 0.8 + rr, 950).setAlpha(Math.max(0, 0.7 - rr))
+        continue
+      }
+      if (a.kind === 'tier' && stationAt(a.pos) === 'w.npull') {
+        if (rr < 0.5) this.icon('46', X0, Y0 - 96 - (1 - rr * 2) * 40, 0.9, 950).setAlpha(1 - rr)
+        continue
+      }
       if (a.kind === 'tier' && stationAt(a.pos) === 'h.kiln') {
         if (rr < 0.5) this.icon('53', X0 - 27 + ((a.g - 1) % 4) * 18, Y0 - 40 - Math.floor((a.g - 1) / 4) * 16 - (1 - rr * 2) * 40, 0.55, 950).setAlpha(1 - rr)
         continue

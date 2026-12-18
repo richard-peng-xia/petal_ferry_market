@@ -52,6 +52,7 @@ import {
   findReward,
   mounts,
   shops,
+  linked,
   type FindKind,
 } from './data'
 
@@ -833,7 +834,7 @@ export class Market {
       if (from.kind === 'source' && from.sweep) continue
       const items = from.kind === 'land' ? from.items : [this.cargoOf(from)]
       for (const to of vis) {
-        if (to.id === from.id || !items.some((g) => this.takesList(to).includes(g))) continue
+        if (to.id === from.id || !items.some((g) => this.takesList(to).includes(g)) || !linked(from, to)) continue
         if (to.kind === 'ferry' && from.kind === 'land') continue
         if (!covered.has(from.id + '>' + to.id)) v.push([from.id, to.id])
       }
@@ -896,7 +897,7 @@ export class Market {
     }
     const jobsHere = (rr: number, pairs: [string, string][]) => jobs.filter((j) => j.r === rr && pairs.some(([a, b]) => this.carries(j, a, b, g)))
     const beltFeeds = (from: string[], to: string) => machines.some((mc) => this.s.mach[mc.id] && from.includes(mc.from) && mc.to.includes(to) && this.beltItems(mc).includes(g))
-    const local = this.makers(r, g).filter((q) => q.id !== p.id)
+    const local = this.makers(r, g).filter((q) => q.id !== p.id && linked(q, p))
     if (local.length) {
       // Still being made: nothing to carry yet.
       if (local.every((q) => this.supply(q, g) <= 0)) return { kind: '' }
@@ -1128,6 +1129,44 @@ export class Market {
   // A batch cooker (1.15.0), e.g. the dumpling steamer: every load of its recipe fills one tier (shown
   // stacking up), and when all tiers are full, or a moment after the last one with nothing more coming,
   // it cooks them all at once and puts out tiers × yield together. The tier count is kept in `m`.
+  // The noodle pulling table (1.17.0): it takes one dough (its recipe), then pulls it `pull` times at an
+  // even beat, each pull doubling the strands (shown with a rising ×2, ×4 … ×64), and after the last one
+  // cuts them into `yield` portions at once. `m` is the number of pulls so far, `p` the time to the next.
+  private pullStep(p: Station, st: Sta, r: number, dt: number) {
+    const s = this.s
+    const boost = machines.find((m) => m.kind === 'boost' && m.at === p.id && s.mach[m.id])
+    const each = p.time / (p.pull + 1) / (boost ? 2 + 0.5 * s.mach[boost.id].lv : 1)
+    if (st.p > 0) {
+      st.p = Math.max(0, st.p - dt)
+      if (st.p > 0) return
+      if (st.w < 1) {
+        // (w marks a dough on the table; m counts the pulls.)
+        return
+      }
+      if ((st.m || 0) < p.pull) {
+        st.m = (st.m || 0) + 1
+        st.p = each
+        this.effect('pull', p, 2 ** st.m, r)
+        return
+      }
+      st.n = Math.min(p.cap, st.n + p.yield)
+      st.m = 0
+      st.w = 0
+      this.effect('batch', p, p.yield, r)
+      return
+    }
+    const ins = slots(p),
+      per = ins.map((g) => p.recipe.filter((z) => z === g).length)
+    if (st.n + p.yield > p.cap || !ins.every((_, k) => st.i[k] >= per[k])) {
+      st.w = 0
+      return
+    }
+    ins.forEach((_, k) => (st.i[k] -= per[k]))
+    st.m = 0
+    st.w = 1
+    st.p = each
+    this.effect('tier', p, 0, r)
+  }
   private batchWait = new Map<string, number>()
   private sinceRare = new Map<string, number>()
   private batchStep(p: Station, st: Sta, r: number, dt: number) {
@@ -1215,6 +1254,8 @@ export class Market {
             st.n = Math.min(p.cap, st.n + p.yield)
           }
         } else st.p = 0
+      } else if (p.kind === 'make' && p.pull) {
+        this.pullStep(p, st, r, dt)
       } else if (p.kind === 'make' && p.batch) {
         this.batchStep(p, st, r, dt)
       } else if (p.kind === 'make') {
@@ -1865,7 +1906,7 @@ export class Market {
               s.drops.push({ x: dest.x + 0.9, y: dest.y + 0.6, r, age: 0, cash: tip })
               this.effect('tip', dest, tip, r)
             }
-          } else if (!this.hired(dest.r === 7 ? 'c.clean' : 't.clean') && r === s.region) this.notice('msg.plate')
+          } else if (!jobs.some((j) => j.r === dest.r && j.targets.includes('table') && this.hired(j.id)) && r === s.region) this.notice('msg.plate')
           this.leave(g, false)
         }
       } else if (g.st === 7) {
@@ -1931,6 +1972,17 @@ export class Market {
       g.mood = 2
       g.st = 6
       g.w = 0
+      // A shop where people eat in (1.17.0): sit down at a free table of the scene, if there is one.
+      if (flow.dine) {
+        const table = this.visible(r).find((p) => p.kind === 'table' && this.sta(p.id).t === 0)
+        if (table) {
+          const ts = this.sta(table.id)
+          ts.t = 1
+          ts.n = g.id
+          g.room = table.id
+          g.st = 4
+        }
+      }
     } else if (flow.kind === 'desk') {
       const room = this.visible(r).find((p) => p.kind === 'room' && this.sta(p.id).t === 0 && this.sta(p.id).w === 1)
       const bath = this.sta('i.bath')
