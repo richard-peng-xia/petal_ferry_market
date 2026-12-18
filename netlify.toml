@@ -2,7 +2,7 @@
 # Link this repository to your EXISTING site (Site settings → Build & deploy → Link repository)
 # so the URL, and therefore the save stored in the browser, stays the same.
 [build]
-  command = "npm ci && npm run build"
+  command = "npm ci --include=dev && npm run build"
   publish = "dist"
 
 [build.environment]
