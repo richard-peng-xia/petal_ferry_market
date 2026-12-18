@@ -1242,6 +1242,20 @@ async function backup() {
   wide('save.in', importCode, 'import', '')
   const old = await store.read(true).catch(() => undefined)
   if (old && $('heading').textContent === t('save.menu')) wide('save.old', () => confirmImport(old, true), 'undo', '')
+  if ($('heading').textContent === t('save.menu')) wide('save.auto', autoBackups, 'autos', '')
+}
+// The rolling automatic snapshots (and any older save kept aside), newest first: pick one to restore.
+async function autoBackups() {
+  panel(t('save.auto'))
+  text(t('save.autoTip'))
+  const list = await store.recoverable().catch(() => [])
+  if ($('heading').textContent !== t('save.auto')) return
+  if (!list.length) text(t('save.autoNone'), 'dim')
+  list.forEach((a, k) => {
+    const when = new Date(a.at || a.s.at).toLocaleString('zh-CN')
+    button(row(when, t('save.preview', { place: t(regions[a.s.region].key), n: Math.round(a.s.cash) })), t('save.pick'), () => confirmImport(a.s, false, 'save.auto'), '', false, 'auto-' + k)
+  })
+  wide('act.back', backup, 'autoback')
 }
 function area() {
   const a = document.createElement('textarea')
@@ -1339,8 +1353,8 @@ function importCode() {
     'verify',
   )
 }
-function confirmImport(s: State, undo: boolean) {
-  panel(t(undo ? 'save.old' : 'save.in'))
+function confirmImport(s: State, undo: boolean, title = '') {
+  panel(t(title || (undo ? 'save.old' : 'save.in')))
   text(t('save.preview', { place: t(regions[s.region].key), n: s.cash }))
   text(t('save.time', { time: new Date(s.at).toLocaleString('zh-CN') }))
   text(t(undo ? 'save.undo' : 'save.warn'))
