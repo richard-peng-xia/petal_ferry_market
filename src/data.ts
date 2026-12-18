@@ -332,7 +332,7 @@ const gate = (id: string, r: number, x: number, y: number, to: number) =>
 // Region 0: Reed Landing (starting village)
 source('v.bed', 0, 4, 10.2, 's.bed', 0, 0.5, { cap: 40, sweep: true, flat: true })
 make('v.wrap', 0, 8, 10.2, 's.wrap', 5, [0, 0], 1.2)
-shelf('v.shelf', 0, 13, 10.2, [5, 6, 7, 22, 16, 31, 37])
+shelf('v.shelf', 0, 13, 10.2, [5, 6, 7, 22, 16, 31, 37, 25])
 till('v.till', 0, 17, 10.2, 'v.shelf')
 plot('v.p.duck', 0, 6, 5.35, 'z1', 48, 'v.duck')
 source('v.nest', 0, 4, 5.35, 's.nest', 1, 2, { group: 'v.duck', yield: 4, cap: 40 })
@@ -395,7 +395,7 @@ add(base('i.bath', 2, 34, 5.35, 'bath', 's.bath', { cap: 24, items: [20] }))
 add(base('i.laundry', 2, 12, 10.2, 'laundry', 's.laundry', { item: 19, time: 1.2, cap: 24 }))
 source('i.paper', 2, 18, 10.2, 's.paper', 20, 1.2, { cap: 40, yield: 2 })
 plot('i.p.cafe', 2, 28, 10.2, 'z11', 2000, 'i.cafe')
-shelf('i.cshelf', 2, 26, 10.2, [5, 16, 7, 37, 29, 36, 6, 35], { group: 'i.cafe', key: 's.cafe' })
+shelf('i.cshelf', 2, 26, 10.2, [5, 16, 7, 37, 29, 36, 6, 35, 33], { group: 'i.cafe', key: 's.cafe' })
 make('i.toast', 2, 22, 10.2, 's.toast', 37, [31, 7], 1.5, { group: 'i.cafe' })
 till('i.ctill', 2, 30, 10.2, 'i.cshelf', { group: 'i.cafe' })
 plot('i.p.spring', 2, 37, 10.2, 'z12', 3200, 'i.spring', { group: 'i.cafe' })
@@ -422,7 +422,7 @@ make('t.oven', 3, 17, 5.35, 's.oven', 9, [4], 2, { group: 't.bake' })
 make('t.build', 3, 22, 5.35, 's.build', 11, [10, 9], 1.2, { group: 't.bake' })
 add(base('t.pass', 3, 27, 5.35, 'pass', 's.pass', { group: 't.bake', cap: 24, item: 11, q: { x: 1, y: 0 } }))
 make('t.fry', 3, 4, 10.2, 's.chip', 8, [3, 3], 2)
-shelf('t.shelf', 3, 9, 10.2, [8, 7, 22, 17, 31, 34], { key: 's.street' })
+shelf('t.shelf', 3, 9, 10.2, [8, 7, 22, 17, 31, 34, 25], { key: 's.street' })
 till('t.till', 3, 13, 10.2, 't.shelf')
 add(base('t.tab1', 3, 21, 10.2, 'table', 's.table', { group: 't.bake', time: 8 }))
 add(base('t.tab2', 3, 25, 10.2, 'table', 's.table', { group: 't.bake', time: 8 }))
@@ -452,7 +452,7 @@ plot('n.p.sweet', 4, 18.5, 5.35, 'z13', 4000, 'n.sweet')
 source('n.sugar', 4, 16, 5.35, 's.sugar', 26, 1.5, { group: 'n.sweet', yield: 3, cap: 40 })
 make('n.tang', 4, 21, 5.35, 's.tang', 27, [26, 26], 1.5, { group: 'n.sweet' })
 make('n.lamp', 4, 6, 10.2, 's.lamp', 25, [23, 23, 24], 2.4)
-shelf('n.shelf', 4, 13, 10.2, [25, 27, 5, 22, 7, 29, 34, 11], { key: 's.nightstall' })
+shelf('n.shelf', 4, 13, 10.2, [25, 27, 5, 22, 7, 29, 34, 11, 33], { key: 's.nightstall' })
 till('n.till', 4, 17, 10.2, 'n.shelf')
 hire('n.h.lamp', 4, 6, 13.2, 'n.lamp')
 hire('n.h.stock', 4, 10, 13.2, 'n.stock')
@@ -470,7 +470,7 @@ source('f.net', 5, 4, 5.35, 's.net', 28, 0, { cap: 60, tide: 40, burst: 35 })
 make('f.grill', 5, 9, 5.35, 's.fishgrill', 29, [28], 2)
 plot('f.p.dry', 5, 14, 5.35, 'z14', 5000, 'f.dry')
 make('f.dry', 5, 14, 5.35, 's.fishdry', 34, [28, 28], 2.5, { group: 'f.dry' })
-shelf('f.shelf', 5, 16, 10.2, [29, 34, 8, 7, 31, 22, 25], { key: 's.seastall' })
+shelf('f.shelf', 5, 16, 10.2, [29, 34, 8, 7, 31, 22, 25, 16], { key: 's.seastall' })
 till('f.till', 5, 20, 10.2, 'f.shelf')
 hire('f.h.fish', 5, 6.5, 7.5, 'f.fish')
 hire('f.h.cook', 5, 11, 13.2, 'f.cook')
@@ -531,14 +531,29 @@ add(base('c.dock', 7, 46, 10.2, 'dock', 'ui.dock', { flat: true }))
 // Delivery dock crates: one per scene on the pier at the bottom shore. A crate accepts the
 // products made in its scene that some shelf or counter in another scene lists.
 const uniqItems = (a: number[]) => [...new Set(a)]
-export const madeIn = (r: number) =>
-  uniqItems(stations.filter((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item >= 0).map((p) => p.item))
+// Both lookups depend only on the static station data, so they are memoised: delivery planning
+// calls them for every station of every scene many times a second.
+const madeCache = new Map<number, number[]>()
+export const madeIn = (r: number) => {
+  let v = madeCache.get(r)
+  if (!v) {
+    v = uniqItems(stations.filter((p) => p.r === r && (p.kind === 'make' || p.kind === 'source') && p.item >= 0).map((p) => p.item))
+    madeCache.set(r, v)
+  }
+  return v
+}
 export const listed = (p: Station) => (p.kind === 'pass' ? [p.item] : p.items)
 // Items a shelf, counter or workshop needs from other scenes.
+const importCache = new Map<string, number[]>()
 export const importsOf = (p: Station) => {
-  const local = madeIn(p.r)
-  const wants = p.kind === 'make' ? [...new Set(p.recipe)] : listed(p)
-  return wants.filter((g) => !local.includes(g))
+  let v = importCache.get(p.id)
+  if (!v) {
+    const local = madeIn(p.r)
+    const wants = p.kind === 'make' ? [...new Set(p.recipe)] : listed(p)
+    v = wants.filter((g) => !local.includes(g))
+    importCache.set(p.id, v)
+  }
+  return v
 }
 // What an imported product sells for in each scene, relative to its base price.
 export const importPremium = [1, 1.3, 1.6, 1.4, 1.9, 1.5, 1.4, 1.5]
@@ -797,7 +812,7 @@ for (const r of regions) {
 export const jobById = Object.fromEntries(jobs.map((j) => [j.id, j])) as Record<string, Job>
 export const upKinds = ['walk', 'carry', 'work'] as const
 export const jobUpCost = (j: Job, lv: number) => Math.round(j.cost * [0.9, 1.5, 2.4][lv] / 10) * 10
-export const helperWalk = (lv: number) => 3 + 0.45 * lv
+export const helperWalk = (lv: number) => 2.7 + 0.4 * lv
 export const helperCarry = (lv: number) => 10 + 8 * lv
 export const helperWork = (lv: number) => 1 + 0.25 * lv
 export const maxLevel = 3
@@ -930,7 +945,7 @@ export const ups = ['bag', 'walk', 'tool'] as const
 export const prices = [
   [40, 80, 150, 280, 500, 900, 1600, 2800],
   [60, 120, 240, 480, 900],
-  [150, 600, 2400],
+  [150, 320, 600, 1400],
 ]
 // Plant slots inside a walkable field: 8 columns × 5 rows, each with its own grown/cut bit.
 export const SLOTS = 40
@@ -943,13 +958,17 @@ export const fmt = (n: number) => {
   return t('hud.big', { n: (Math.floor(v / 1e7) / 10).toLocaleString('zh-CN') })
 }
 export const capacity = (u: number) => [10, 16, 24, 34, 46, 60, 76, 94, 120][Math.min(u, 8)]
-// Base pace 3.5 tiles/s (a quarter below 1.4.0); upgrades add 12% each. The settings pace option scales it.
-export const walkSpeed = (u: number) => 3.5 * (1 + u * 0.12)
+// Base pace 2.6 tiles/s (1.6.0: another quarter below 1.5.0's 3.5, which still felt dizzying);
+// upgrades add 8% each, so the top speed is 3.6. The settings pace option scales it.
+export const walkSpeed = (u: number) => 2.6 * (1 + u * 0.08)
 export const paceFactor = [0.8, 1, 1.2]
-// Harvest tools: sickle, scythe, push mower, harvester. Radius in tiles, cuts per second.
-export const toolNames = ['tool.0', 'tool.1', 'tool.2', 'tool.3']
-export const cutRadius = (l: number) => [1.15, 1.6, 2.2, 3][Math.min(l, 3)]
-export const cutRate = (l: number) => [14, 20, 30, 45][Math.min(l, 3)]
+// Harvest tools (1.7.0: five tiers): wooden sickle, iron sickle, long scythe, push mower, harvester
+// cart. Radius in tiles, cuts per second. The two pushed tools roll in front of the character.
+export const toolNames = ['tool.0', 'tool.1', 'tool.2', 'tool.3', 'tool.4']
+export const TOOLS = toolNames.length
+export const cutRadius = (l: number) => [1.15, 1.4, 1.7, 2.2, 3][Math.min(l, TOOLS - 1)]
+export const cutRate = (l: number) => [14, 17, 21, 30, 45][Math.min(l, TOOLS - 1)]
+export const pushed = (l: number) => l >= 3
 export const shelfCap = 40
 export const maxGuests = 40
 export const rushEvery = 300

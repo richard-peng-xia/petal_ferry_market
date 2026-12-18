@@ -8,9 +8,11 @@ const sta = (s, id) => {
 }
 // Items riding a named belt, rail or cable car.
 const beltOf = (s, id) => +((s.belt.match(new RegExp('(?:^|,)' + id.replace(/\./g, '\\.') + ':(\\d+)')) || [0, 0])[1])
-async function buyHere() {
-  await page.locator('#buy').waitFor({ timeout: 2500 })
-  await tap('#buy')
+// Standing on a pad already drains its price, so the tap is only needed if the walk ended early.
+async function buyHere(done = () => false) {
+  if (done(await state())) return
+  await page.locator('#buy').waitFor({ timeout: 2500 }).catch(() => {})
+  if (await page.locator('#buy').isVisible()) await tap('#buy')
 }
 async function sail(r) {
   await tap('#map')
@@ -51,8 +53,8 @@ try {
     [10.5, 13.2, 'v.stock'],
   ]) {
     await walk(x, y)
-    await buyHere()
-    await until((s) => s.hired.includes(id), 3000)
+    await buyHere((s) => s.hired.includes(id))
+    await until((s) => s.hired.includes(id), 6000)
   }
   await shot('hired')
   await walk(30, 12)
@@ -127,8 +129,8 @@ try {
   await tap('#give5k')
   await closePanel()
   await walk(5.6, 14.5)
-  await buyHere()
-  await until((s) => s.hired.includes('v.clerk'), 3000)
+  await buyHere((s) => s.hired.includes('v.clerk'))
+  await until((s) => s.hired.includes('v.clerk'), 6000)
   await walk(8.8, 14.4)
   await wait(400)
   const [tx, ty] = (await state()).tap.split(',').map(Number)
@@ -157,7 +159,14 @@ try {
   await tap('#logistics')
   await page.locator('svg.logi').waitFor({ timeout: 3000 })
   assert((await page.locator('svg.logi circle.node').count()) === 8, 'eight scenes on the logistics map')
+  assert((await page.locator('svg.logi circle.dot').count()) >= 1, 'a marker travels along the live route')
+  const headings = await page.locator('#content h3').allTextContents()
+  assert(headings.some((h) => h.includes('盈余')) && headings.some((h) => h.includes('缺货')), 'shortage and surplus sections: ' + headings.join('|'))
   await shot('logistics')
+  await closePanel()
+  // Every product is one tap from its info card: here from the stack.
+  await tap('#bag')
+  if ((await state()).bag) await page.locator('button[id^="detail-"]').first().waitFor({ timeout: 3000 })
   await closePanel()
   await tap('#team')
   await page.locator('[id="find-v.clerk"]').tap()
@@ -181,8 +190,8 @@ try {
   // 7. Inn loop: check in, clean the room, restock the towel.
   await sail(2)
   await walk(12, 14.5)
-  await buyHere()
-  await until((s) => s.hired.includes('i.dock'), 3000)
+  await buyHere((s) => s.hired.includes('i.dock'))
+  await until((s) => s.hired.includes('i.dock'), 6000)
   await walk(20, 12.6)
   const before7 = +(await state()).sold.split(',')[2]
   // Village goods on the café shelf: bouquets, honey, jam or egg boxes (auto routing shares them with other scenes).
@@ -272,8 +281,20 @@ try {
   await page.locator('#sortafford').tap()
   await wait(150)
   await shot('upgrades')
+  // The harvest tool row previews the next tier; buying one closes the panel with a celebration and
+  // points at the nearest field.
+  await page.locator('#tab-me').tap()
+  await wait(250)
+  assert.equal(await page.locator('#content .tools img.tool').count(), 2, 'current and next tool previewed')
+  const toolBefore = +(await state()).hired.length // placeholder to keep the state call cheap
+  void toolBefore
+  await page.locator('#up2').tap()
+  await wait(300)
+  assert(await page.locator('#shade').isHidden(), 'panel closed after the tool purchase')
+  const hintText = await page.locator('#hint').textContent()
+  assert(/茶园|花田|麦田|薄荷田|菊花田|桂花林|草莓丛/.test(hintText || ''), 'hint points at a field: ' + hintText)
   await closePanel()
-  console.log('PASS upgrade menu keeps scroll, updates in place, tabs and sorting')
+  console.log('PASS upgrade menu keeps scroll, updates in place, tabs and sorting; tool preview and celebration')
   // 9. Persistence: export code uses the new format, a backup file downloads, a file imports.
   await tap('#settings')
   const version = await page.locator('#content p.dim').last().textContent()
@@ -281,7 +302,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM6\./.test(code), code.slice(0, 8))
+  assert(/^PFM9\./.test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

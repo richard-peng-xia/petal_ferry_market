@@ -1,13 +1,13 @@
 {
   "name": "petal-ferry-market",
-  "version": "1.5.0",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node tools/prepare.mjs && tsc --noEmit && vite build",
     "dev": "node tools/prepare.mjs && vite --host 0.0.0.0",
     "preview": "vite preview",
-    "test": "node tests/sim.mjs && node tests/play.mjs && node tests/layout.mjs && node tests/perf.mjs && node tests/migrate.mjs && node tests/saves.mjs && node tests/update.mjs",
+    "test": "node tests/sim.mjs && node tests/boat.mjs && node tests/saves.mjs && node tests/play.mjs && node tests/layout.mjs && node tests/perf.mjs && node tests/migrate.mjs && node tests/update.mjs",
     "pace": "node tests/pace.mjs 60",
     "icons": "node tools/prepare.mjs && node tools/icons.mjs"
   },

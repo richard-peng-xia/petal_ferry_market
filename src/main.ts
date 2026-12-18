@@ -30,7 +30,7 @@ import { Archive, encode, decode } from './save'
 import stamp from './version.json'
 import { Island } from './scene'
 import { Sound } from './audio'
-import { glyph } from './art'
+import { glyph, makeSprite } from './art'
 import { guide } from './guide'
 import './style.css'
 
@@ -44,6 +44,12 @@ const gameRoot = $('shell'),
   content = $('content'),
   stick = $('stick')
 const icons = new Map<string, string>()
+// Data URL of a world sprite (tools, wheels) for the menus.
+function spriteUrl(key: string) {
+  const k = 'sprite:' + key
+  if (!icons.has(k)) icons.set(k, makeSprite(key).toDataURL())
+  return icons.get(k)!
+}
 function img(name: string) {
   if (!icons.has(name)) icons.set(name, glyph(name).toDataURL())
   const a = new Image()
@@ -464,17 +470,44 @@ function upgrades(keep = false) {
       r: -1,
       cost: costOf(),
       build: () => {
-        const r = row('', '', ['bag', 'upgrade', 'tool'][i])
+        const r = row('', '', i === 2 ? '' : ['bag', 'upgrade', 'tool'][i])
         const name = r.querySelector('strong')!,
           sub = document.createElement('small')
         name.after(sub)
+        // The harvest tool row previews the next tool beside the current one.
+        let cur: HTMLImageElement | undefined, next: HTMLImageElement | undefined, arrow: HTMLSpanElement | undefined
+        if (i === 2) {
+          const left = r.firstElementChild as HTMLElement
+          const box = document.createElement('span')
+          box.className = 'tools'
+          cur = new Image()
+          next = new Image()
+          arrow = document.createElement('span')
+          arrow.textContent = '→'
+          cur.alt = next.alt = ''
+          cur.className = 'tool'
+          next.className = 'tool next'
+          box.append(cur, arrow, next)
+          left.prepend(box)
+        }
         live.push(() => {
           const l = s.up[i],
             p = prices[i][l]
           name.textContent = t('up.' + k) + '  ' + t('up.lvl', { n: l })
           sub.textContent = p ? t('up.change', { old: effects[i](l), new: effects[i](l + 1) }) : effects[i](l)
+          if (cur && next && arrow) {
+            cur.src = spriteUrl('tool' + l)
+            next.src = spriteUrl('tool' + Math.min(l + 1, toolNames.length - 1))
+            next.hidden = arrow.hidden = !p
+            if (p) next.title = t('ui.toolnext', { name: t(toolNames[l + 1]) })
+          }
         })
-        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'up.buy') : t('up.max')), () => m.upgradePlayer(i), 'up' + i)
+        priceButton(r, costOf, (c) => (c ? priceLabel(c, 'up.buy') : t('up.max')), () => {
+          const before = s.up[i]
+          const ok = m.upgradePlayer(i)
+          if (ok && i === 2) toolBought(before + 1)
+          return ok
+        }, 'up' + i)
       },
     })
   }
@@ -540,6 +573,17 @@ function upgrades(keep = false) {
   }
   if (!shown.length) text(t('ui.nohire'))
 }
+// A new harvest tool: celebrate, then send the player to the nearest field to try it.
+function toolBought(level: number) {
+  const s = m.s
+  close()
+  scene.fx.push({ kind: 'toolup', pos: { ...s.player }, g: level, start: scene.seconds, r: s.region })
+  scene.banners.push({ text: t('msg.tool', { name: t(toolNames[Math.min(level, toolNames.length - 1)]) }), start: scene.seconds })
+  audio.play('unlock')
+  const fields = m.active.filter((p) => p.kind === 'source' && p.sweep)
+  fields.sort((a, b) => Math.hypot(a.x - s.player.x, a.y - s.player.y) - Math.hypot(b.x - s.player.x, b.y - s.player.y))
+  if (fields[0]) m.pin = fields[0].id
+}
 // Pan the camera to a helper; sail there first if they work in another scene.
 let pendingFocus = ''
 function locate(id: string) {
@@ -587,6 +631,11 @@ function team(keep = false) {
     for (const j of mine) {
       const r1 = helperRow(j, upKinds.map((_, i) => () => (s.hired[j.id].lv[i] < maxLevel ? jobUpCost(j, s.hired[j.id].lv[i]) : 0)))
       button(r1.querySelector('.ups') as HTMLElement, t('act.locate'), () => locate(j.id), 'small', false, 'find-' + j.id)
+      // Tapping anywhere on the row (not a button) also finds the helper.
+      r1.classList.add('tap')
+      r1.addEventListener('click', (ev) => {
+        if (!(ev.target as HTMLElement).closest('button')) locate(j.id)
+      })
     }
   }
   const open = jobs.filter((j) => !s.hired[j.id] && m.regionOpen(j.r) && m.isOpen(j.need))
@@ -661,6 +710,7 @@ function inventory() {
   counts.forEach((n, i) => {
     if (!n) return
     const r = row(t(goods[i]) + ' × ' + n, price[i] ? t('info.price', { n: price[i] }) : '', 'i' + i)
+    button(r, t('act.detail'), () => itemCard(i), 'small', false, 'detail-' + i)
     const options = m.active.filter((p) => {
       if (p.kind === 'make') return slots(p).includes(i)
       if (p.kind === 'shelf' || p.kind === 'ferry') return p.items.includes(i)
@@ -697,6 +747,7 @@ function crateSettings(p: Station, keep = false) {
     box.className = 'ups'
     r.append(box)
     button(box, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
+    if (!m.takers(g, p.r).length) text(t('ui.nodest'), 'dim')
     const limitLabel = (lim: number) => (lim < 0 ? t('ui.ship.auto') : lim === 0 ? t('ui.ship.off') : t('ui.ship.n', { n: lim }))
     button(box, limitLabel(rule.limit), () => {
       const i = limitSteps.indexOf(rule.limit)
@@ -712,10 +763,13 @@ function crateSettings(p: Station, keep = false) {
     if (rule.mode === 'manual') {
       // One share button per scene that can take this product.
       const places = regions.filter((reg) => reg.id !== p.r && m.regionOpen(reg.id) && shipTargets(g, p.r).some((q) => q.r === reg.id && m.isOpen(q.group)))
+      const total = places.reduce((a, reg) => a + (rule.split[reg.id] || 0), 0)
       for (const reg of places) {
-        const share = rule.split[reg.id] || 0
-        const r2 = row(t(reg.key), t('info.price', { n: Math.round(price[g] * importPremium[reg.id]) }) + ' · ' + t('ui.item.demand') + ' ' + ((m.destinations(g, p.r).find((d) => d.r === reg.id)?.room ?? 0) + ''), 'boat')
-        button(r2, share ? t('ui.ship.split', { place: '', n: share }).replace('：', '') : t('ui.ship.off1'), () => {
+        const share = rule.split[reg.id] || 0,
+          wave = demandWave(reg.id)
+        // Each destination: its price for this product, the demand swell and how many it can still take.
+        const r2 = row(t(reg.key) + (wave > 1.15 ? ' ↑' : wave < 0.85 ? ' ↓' : ''), t('info.price', { n: Math.round(price[g] * importPremium[reg.id]) }) + ' · ' + t('ui.item.demand') + ' ' + ((m.destinations(g, p.r).find((d) => d.r === reg.id)?.room ?? 0) + ''), 'boat')
+        button(r2, share ? t('ui.ship.share', { n: share, pct: Math.round((100 * share) / total) }) : t('ui.ship.off1'), () => {
           m.setRule(p.id, g, { split: { ...rule.split, [reg.id]: (share + 1) % 4 } })
           void save()
           crateSettings(p, true)
@@ -753,6 +807,16 @@ function itemCard(g: number) {
   if (used.length) text(t('ui.item.used', { places: [...new Set(used)].join('、') }))
   const sold = stations.filter((q) => (q.kind === 'shelf' || q.kind === 'pass') && (q.kind === 'pass' ? q.item === g : q.items.includes(g)) && m.regionOpen(q.r) && m.isOpen(q.group))
   if (sold.length) text(t('ui.item.sold', { places: sold.map((q) => t(regions[q.r].key) + '·' + t(q.key)).join('、') }))
+  // How it travels: conveyors or cable cars that carry it, helpers whose routes include it, the boat, you.
+  const ways: string[] = []
+  const carriers = machines.filter((mc) => (mc.kind === 'belt' || mc.kind === 'cable') && mc.from && P[mc.from]?.item === g && m.regionOpen(mc.r))
+  if (carriers.some((mc) => mc.kind === 'belt')) ways.push(t('ui.item.viabelt'))
+  if (carriers.some((mc) => mc.kind === 'cable')) ways.push(t('ui.item.viacable'))
+  if (jobs.some((j) => m.regionOpen(j.r) && j.routes.some(([a]) => P[a]?.item === g))) ways.push(t('ui.item.viastaff'))
+  const abroad = [...new Set(regions.filter((reg) => m.regionOpen(reg.id) && crateOf(reg.id)?.items.includes(g)).flatMap((reg) => m.takers(g, reg.id)))]
+  if (abroad.length) ways.push(t('ui.item.viaboat', { places: abroad.map((r) => t(regions[r].key)).join('·') }), t('ui.item.vialand'))
+  ways.push(t('ui.item.viayou'))
+  text(t('ui.item.via', { ways: ways.join('，') }))
   heading(t('ui.item.demand'))
   const takers = stations
     .filter((q) => (q.kind === 'shelf' || q.kind === 'pass' || q.kind === 'make') && m.regionOpen(q.r) && m.isOpen(q.group) && (q.kind === 'make' ? q.recipe.includes(g) : q.kind === 'pass' ? q.item === g : q.items.includes(g)))
@@ -795,11 +859,24 @@ function logisticsPanel() {
       b = pos(route.to)
     const mx = (a.x + b.x) / 2,
       my = (a.y + b.y) / 2 - (route.from < route.to ? 34 : -34)
+    const d = 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y
     const path = document.createElementNS(svgNS, 'path')
-    path.setAttribute('d', 'M' + a.x + ',' + a.y + ' Q' + mx + ',' + my + ' ' + b.x + ',' + b.y)
+    path.setAttribute('d', d)
     path.setAttribute('class', 'route' + (route.planned ? ' planned' : ''))
     path.setAttribute('stroke-width', String(route.planned ? 2 : Math.min(8, 2 + route.perMin / 4)))
     svg.append(path)
+    // A marker travels along every live route, so the flow direction is obvious at a glance.
+    if (!route.planned && !s.motion) {
+      const dot = document.createElementNS(svgNS, 'circle')
+      dot.setAttribute('r', '5')
+      dot.setAttribute('class', 'dot')
+      const mo = document.createElementNS(svgNS, 'animateMotion')
+      mo.setAttribute('dur', (2.2 + ((route.from * 7 + route.to) % 5) * 0.3).toFixed(1) + 's')
+      mo.setAttribute('repeatCount', 'indefinite')
+      mo.setAttribute('path', d)
+      dot.append(mo)
+      svg.append(dot)
+    }
     const label = document.createElementNS(svgNS, 'text')
     label.setAttribute('x', String(mx))
     label.setAttribute('y', String((a.y + my * 2 + b.y) / 4 - 6))
@@ -833,6 +910,7 @@ function logisticsPanel() {
     }
   }
   content.append(svg)
+  text(t('ui.flow.legend'), 'dim')
   const nextStop = regions.find((r) => m.regionOpen(r.id) && s.boat.cargo.some((c) => c.to === r.id))
   text(nextStop ? t('ui.flow.boat', { place: t(nextStop.key), n: Math.ceil(Math.max(0, s.boat.t)) }) : t('ui.nextboat', { n: Math.ceil(Math.max(0, s.boat.t)) }), 'dim')
   heading(t('ui.flow.routes'))
@@ -850,6 +928,30 @@ function logisticsPanel() {
     }
   }
   if (!shortages) text(t('ui.flow.shortNone'))
+  // Surplus: goods with nowhere to go right now, so the player can see where stock is piling up.
+  heading(t('ui.flow.surplus'))
+  let surplus = 0
+  for (const r of regions) {
+    if (!m.regionOpen(r.id)) continue
+    const crate = crateOf(r.id),
+      cs = m.sta(crate.id)
+    for (const [k, g] of crate.items.entries())
+      if (cs.i[k] > 0 && !m.destinations(g, r.id).length) {
+        surplus++
+        row(t(r.key) + '·' + t(crate.key) + '  ' + t(goods[g]) + ' ×' + cs.i[k], t(m.takers(g, r.id).length ? 'ui.crateWait' : 'ui.surplus.nodest'), 'i' + g)
+      }
+    for (const [g, n] of m.landing(r.id))
+      if (!m.taker(r.id, g)) {
+        surplus++
+        row(t(r.key) + '·' + t(landOf(r.id).key) + '  ' + t(goods[g]) + ' ×' + n, t('ui.surplus.full'), 'i' + g)
+      }
+    for (const q of m.visible(r.id))
+      if (q.kind === 'make' && m.sta(q.id).n >= q.cap * 0.8) {
+        surplus++
+        row(t(r.key) + '·' + t(q.key) + '  ' + t(goods[q.item]) + ' ×' + m.sta(q.id).n, t('ui.surplus.pile'), 'i' + q.item)
+      }
+  }
+  if (!surplus) text(t('ui.flow.surplusNone'))
 }
 function inspect(p: Station) {
   const s = m.s,
@@ -859,11 +961,11 @@ function inspect(p: Station) {
   if (p.kind === 'land') {
     text(t('ui.land.info'))
     for (const [k, g] of p.items.entries()) {
-      const dest = m.visible(p.r).find((q) => importsOf(q).includes(g))
+      const dest = m.visible(p.r).find((q) => q.kind !== 'land' && importsOf(q).includes(g))
       const r1 = row(t(goods[g]), t('info.stock', { n: st.i[k], max: p.cap }) + (dest ? ' · ' + t('ui.goesto', { place: t(dest.key) }) : ''), 'i' + g)
       button(r1, t('act.detail'), () => itemCard(g), 'small', false, 'detail-' + g)
     }
-    text(t('ui.clerkTip'), 'dim')
+    text(t(m.dockStaffed(p.r) ? 'ui.clerkTip' : 'ui.dockhand'), 'dim')
   } else if (p.kind === 'make') {
     const r0 = row(t(goods[p.item]), t('info.time', { n: p.time }) + ' · ' + t('info.stock', { n: st.n, max: p.cap }), 'i' + p.item)
     button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
@@ -871,10 +973,16 @@ function inspect(p: Station) {
     const parts = rt.local.map((l) => l.name + '（' + t(l.via) + '）')
     if (rt.abroad.length) parts.push(rt.abroad.map((r) => t(regions[r].key)).join('·') + '（' + t('ui.via.boat') + '）')
     if (parts.length) text(t('ui.sendto', { places: parts.join(' ') }))
-    slots(p).forEach((a, k) => row(t('info.needs', { item: t(goods[a]), n: p.recipe.filter((z) => z === a).length }), t('info.stock', { n: st.i[k], max: p.cap }), 'i' + a))
+    slots(p).forEach((a, k) => {
+      const ri = row(t('info.needs', { item: t(goods[a]), n: p.recipe.filter((z) => z === a).length }), t('info.stock', { n: st.i[k], max: p.cap }), 'i' + a)
+      button(ri, t('act.detail'), () => itemCard(a), 'small', false, 'detail-' + a)
+    })
     if (price[p.item]) text(t('info.price', { n: price[p.item] }))
   } else if (p.kind === 'source') {
-    row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }) + ' · ' + t('info.time', { n: p.time }) + (p.water ? ' · ' + t('info.water', { n: Math.round(st.w * 100) }) : ''), 'i' + p.item)
+    const r0 = row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }) + ' · ' + t('info.time', { n: p.time }) + (p.water ? ' · ' + t('info.water', { n: Math.round(st.w * 100) }) : ''), 'i' + p.item)
+    button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
+    const rt = m.routesOf(p)
+    if (rt.local.length) text(t('ui.sendto', { places: rt.local.map((l) => l.name + '（' + t(l.via) + '）').join(' ') }))
     text(t(p.id === 'h.well' ? 'ui.well.info' : 'ui.source'))
   } else if (p.kind === 'shelf') {
     text(t('ui.shelf'))
@@ -926,7 +1034,11 @@ function inspect(p: Station) {
     }
     return
   } else if (p.kind === 'till') text(t('ui.till') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
-  else if (p.kind === 'pass') text(t('ui.bell') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+  else if (p.kind === 'pass') {
+    text(t('ui.bell') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
+    const r0 = row(t(goods[p.item]), t('info.stock', { n: st.n, max: p.cap }), 'i' + p.item)
+    button(r0, t('act.detail'), () => itemCard(p.item), 'small', false, 'detail-' + p.item)
+  }
   else if (p.kind === 'desk') text(t('ui.desk.info') + ' ' + t('ui.orders', { n: s.guests.filter((g) => g.flow === p.id && g.st === 3).length }))
   else if (p.kind === 'room') text(t('ui.room.info') + ' ' + t(st.t === 1 ? 'ui.stay' : st.t === 2 ? 'ui.dirty' : st.w ? 'ui.clean' : 'ui.towel'))
   else if (p.kind === 'bath') text(t('ui.bath.info') + ' ' + t('info.stock', { n: st.n, max: p.cap }))
@@ -935,6 +1047,25 @@ function inspect(p: Station) {
   else if (p.kind === 'table') text(t('ui.wipe'))
   else if (p.kind === 'deco') text(t(p.key))
   if (p.id !== m.target) wide('act.find', () => pin(p))
+}
+// What the last migration did with goods that had been sent where nothing could use them.
+function tidyPanel() {
+  const s = m.s
+  if (!s.tidy.length) return
+  panel(t('save.tidy'))
+  text(t('save.tidyInfo'))
+  const place = (id: string) => (id === 'boat' ? t('tidy.boat') : P[id] ? t(regions[P[id].r].key) + '·' + t(P[id].key) : id)
+  let refunded = 0
+  for (const a of s.tidy) {
+    refunded += a.cash
+    row(t(a.to ? 'tidy.home' : 'tidy.cash', { item: t(goods[a.g]), n: a.n, from: place(a.from), to: a.to ? place(a.to) : '', c: fmt(a.cash) }), '', 'i' + a.g)
+  }
+  if (refunded) text(t('hud.gain', { n: fmt(refunded) }), 'dim')
+  wide('act.close', () => {
+    s.tidy = []
+    void save()
+    close()
+  }, 'tidyclose')
 }
 async function backup() {
   panel(t('save.menu'))
@@ -1382,7 +1513,7 @@ function run(dt: number, rate: number) {
     d.held = s.guests.filter((g) => g.r === s.region && g.it >= 0 && g.st >= 2 && g.st <= 6).map((g) => g.it).join(',')
     // Compact station states of the current region: id=n|inputs|water|state
     d.st = m.active
-      .filter((p) => ['source', 'make', 'shelf', 'room', 'bath', 'laundry', 'pass', 'table', 'spring', 'ferry'].includes(p.kind))
+      .filter((p) => ['source', 'make', 'shelf', 'room', 'bath', 'laundry', 'pass', 'table', 'spring', 'ferry', 'land'].includes(p.kind))
       .map((p) => {
         const a = m.sta(p.id)
         return p.id + '=' + a.n + '|' + a.i.join('.') + '|' + a.w + '|' + a.t
@@ -1492,7 +1623,7 @@ async function launch() {
     else if (kind === 'region') banner('msg.region', { name: t(regions[g].key) })
     else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
     else if (kind === 'rush') banner('msg.rush')
-    const sound: Record<string, string> = { firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)
@@ -1526,6 +1657,8 @@ async function launch() {
     m.s.seen.push('econ5told')
     setTimeout(() => toast('msg.converted', { k: ECON }), 2500)
   }
+  // A migration that moved or refunded stranded goods explains itself once, then forgets the list.
+  if (ok && m.s.tidy.length) setTimeout(tidyPanel, 1200)
   if (!ok) toast('web.space')
   if (ok && navigator.storage?.persist) navigator.storage.persist().catch(() => {})
   // Gentle backup reminder once there is something worth keeping.

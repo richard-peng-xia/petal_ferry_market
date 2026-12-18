@@ -1,26 +1,21 @@
-// A v1 backup code (made with the original game's own encoder) must import and migrate.
-import { build } from 'esbuild'
+// A v1 backup code (the original game's format) must import through the settings UI and migrate.
+// The code is built here with the original payload shape and the shared gzip + CRC container.
+import { gzipSync } from 'fflate'
 import { page, browser, assert, errors, tap, until, wait, state } from './driver.mjs'
-const [{ text }] = (
-  await build({
-    stdin: { contents: "export * from './src/save';export * from './src/game';", resolveDir: '/home/user/incoming/source' },
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    write: false,
-    nodePaths: [process.cwd() + '/node_modules'],
-    logLevel: 'silent',
-  })
-).outputFiles
-const Old = await import('data:text/javascript;base64,' + Buffer.from(text).toString('base64'))
-const v1 = Old.fresh()
-v1.cash = 321
-v1.zone = 3
-v1.orders = 57
-v1.staff = [1, 1, 0, 1]
-v1.up = [2, 1, 0, 0]
-v1.firstStock = true
-const code = Old.encode(v1)
+function crc(a) {
+  let r = -1
+  for (const b of a) {
+    r ^= b
+    for (let j = 0; j < 8; j++) r = (r >>> 1) ^ (r & 1 ? 0xedb88320 : 0)
+  }
+  return ((r ^ -1) >>> 0).toString(16).padStart(8, '0')
+}
+function encodeV1(s) {
+  const data = gzipSync(new TextEncoder().encode(JSON.stringify(s)))
+  return 'PFM1.' + Buffer.from(data).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.' + crc(data)
+}
+const v1 = { version: 1, at: Date.now(), cash: 321, zone: 3, orders: 57, burgers: 0, washes: 0, staff: [1, 1, 0, 1], up: [2, 1, 0, 0], firstStock: true, walked: true, tutorial: true, mute: false }
+const code = encodeV1(v1)
 assert(code.startsWith('PFM1.'))
 try {
   await tap('#settings')

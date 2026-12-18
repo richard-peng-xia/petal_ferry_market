@@ -1,5 +1,5 @@
-import { byId as P, t, regions, jobById, machineById, goods, stations, type Station } from './data'
-import { Market, padCost, slots, statOf } from './game'
+import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, type Station } from './data'
+import { Market, padCost, slots, statOf, LAND_WAIT } from './game'
 // The hint always reflects the current situation, so it recovers after any detour.
 export type Hint = { text: string; id: string }
 const h = (k: string, id = '', v: Record<string, string | number> = {}): Hint => ({ text: t(k, v), id })
@@ -85,9 +85,16 @@ export function guide(m: Market): Hint {
   }
   // Cross-scene supply: something here is out of imported stock, or another scene is waiting for ours.
   if (s.open.includes('r1')) {
-    // Goods waiting on the landing pile with nobody to carry them.
+    // Goods have waited on the landing pile for a while: a gentle nudge, with the arrow, to carry them.
     const land = vis.find((p) => p.kind === 'land')
-    if (land && !bag.length && !s.hired[land.id.replace('.land', '.dock')] && !m.built(land.id.replace('.land', '.crane'))) {
+    if (land && bag.length < m.max && m.landWait[r] > LAND_WAIT) {
+      for (const [g] of m.landing(r)) {
+        const dest = vis.find((q) => q.kind !== 'land' && importsOf(q).includes(g) && m.room(q, g) > 0)
+        if (dest) return h('g.waiting', land.id, { item: t(goods[g]), place: t(dest.key) })
+      }
+    }
+    // Arrivals with a counter that has run out, when nobody is hired to carry them yet.
+    if (land && !bag.length && !m.dockStaffed(r)) {
       for (const [g] of m.landing(r)) {
         const dest = vis.find((q) => (q.kind === 'shelf' || q.kind === 'pass') && m.missing(q).some(([item]) => item === g))
         if (dest) return h('g.landing', land.id, { item: t(goods[g]), place: t(dest.key) })

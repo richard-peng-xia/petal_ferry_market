@@ -28,15 +28,17 @@ A cozy Arcade Idle for iPad Safari. You are a market keeper on a river: walk pas
 ### 2b. Cross-scene supply: the delivery boat
 
 - Each scene has a 发货箱 crate on the pier at the bottom shore. Crates exist as soon as the second scene is open. A crate accepts the products made in its scene that some shelf or counter elsewhere lists (derived from the data, not hand-written).
-- One boat serves the whole river on a fixed schedule: period 30 / 22 / 15 s and cargo 30 / 50 / 80 by level (upgrade in 升级, 1,200 then 2,600 base). On each trip it visits every open pier in scene order: unload what that scene imports into shelves/counters with room, then load the crate.
+- One boat serves the whole river on a fixed schedule: period 30 / 22 / 15 s and cargo 30 / 50 / 80 by level (upgrade in 升级, 1,200 then 2,600 base). Each call docks at every open pier at once, in two phases (1.6.0): first everything on board bound for a scene is unloaded onto that scene's landing pile, then every crate is loaded. Goods therefore ride the boat for a whole period, with their icons on deck, and arrive on the next call.
 - The crate tag shows 下一班 N 秒 and a progress bar; the boat sails in from the right 3 s before the trip, waits 2.5 s, then leaves to the left. Shelves with an imported item at zero show 缺货：需要{scene}的{item}; the hint system points to the crate in the producing scene (and to the item's source if the stack is empty).
 - Imports by scene: 药草坡 sells village honey; 湖畔小咖啡 sells bouquets, tea, jam; 河畔镇 street shelf sells jam, honey, balm; 花灯夜市 sells bouquets, honey, tea; 渔港码头 sells crisps and honey; 风车面包村 sells tea and needs village jam for jam buns; 茶山梯田 sells bread and needs honey for honey tea. Foreign goods sell for 1.5× price.
 - Helpers whose routes include the crate (stockers, the grill cook, the baker, the roaster) prefer an empty crate slot; the player can unload the stack into the crate at any time.
-- **Landing pile (到货区):** the boat unloads imports onto the receiving scene's landing pile (12 per item), never straight onto a counter. From there the player (walking past picks up what the counters need), a 码头搬运工, or a 码头吊臂 carries them to the shelves and counters that import them.
+- **Landing pile (到货区):** the boat unloads imports onto the receiving scene's landing pile (40 per item), never straight onto a counter. From there the player (walking past picks up what the counters need), a 码头搬运工, a 码头吊臂, or, before any of those exist, the **free dock hand** (1.6.0: one item every `DOCK_HAND` = 4 s, drawn as a handcart by the pile, also counted offline) carries them to the shelves and counters that import them. The chain never stalls; hiring makes it fast.
+- **Where goods may go (1.6.0):** `destinations(g, from)` lists only open scenes with an *open* counter or workshop that imports g. Room there = Σ free slots at those stations − what already waits on the landing pile − what is on the boat for that scene, capped by the landing pile's capacity: that is the per-destination stock limit. A crate accepts an item (`canShip`) only if some open scene uses it at all, and `need(crate, g)` = min(crate room, total destination room − crate stock), so clerks, belts and the player never fill a crate with goods that cannot sail; surplus stays on the output pile or sells locally. A crate whose goods have had no destination room for 8 s shows 目的地已满，先留着.
+- **Waiting warnings (1.6.0):** `landWait[r]` counts the seconds a landing pile has held goods without emptying; past `LAND_WAIT` = 12 s the hint bar says 码头有货待取 with the edge arrow and petal trail to the pile (`g.waiting`), and the pile's tag turns highlighted. Arrivals show a 到货 ×n banner above the pile.
 - **Shipping staff:** every exporting scene has a 发货员 hire pad on the shore left of the crate (routes: each export product's output pile → crate); every importing scene has a 码头搬运工 hire pad right of the landing pile (routes: landing pile → every importing shelf/counter, choosing among the items it holds). Both have walk / carry / work upgrades like other helpers and appear in 伙伴 and 升级.
 - **Dock machines:** 传送带 from the scene's main export pile to the crate (shore build pad, left) and 码头吊臂 at the landing pile (right) that moves one arrival to a counter every 1.4 s (1.1 s, 0.8 s with levels).
 - **Crate settings:** tapping a crate shows contents with destinations, the next boat's load, the boat's current cargo and the countdown. Each item cycles 自动 → 不发 → 2 → 4 → 8 per boat; automatic ships only what some open scene can still take. Settings are saved (`s.ship`).
-- Offline: `settle()` runs `floor(elapsed / period)` trips (max 30). Between trips, scenes with a clerk or crate conveyor move up to 3 × carry (+12 with a belt) items from output piles into the crate, and scenes with a dock worker or crane move the same budget from the landing pile to counters.
+- Offline: `settle()` runs `floor(elapsed / period)` trips (max 30). Between trips, scenes with a clerk or crate conveyor move up to 3 × carry (+12 with a belt) items from output piles into the crate (only as far as `need(crate, g)` allows), and scenes with a dock worker or crane move the same budget from the landing pile to counters; without them the free dock hand moves `period / 4` items per trip.
 
 | Scene | 发货员 | 码头搬运工 | 传送带→发货箱 | 码头吊臂 | hires needed for machines |
 |-------|--------|-----------|----------------|----------|---------------------------|
@@ -59,9 +61,10 @@ Scenes with no exports (the inn, the night market) have no clerk; the village im
 
 ## 3. Core loop, stacking and the 1.4.0 game feel
 
-- Stack capacity 10 → 120 (`背篓容量`, 8 levels), walk speed 3.5 → 5.6 tiles/s (5 levels of +12 %, i.e. `walkSpeed(u) = 3.5 × (1 + 0.12u)`; 1.4.0 ran 4.8 → 9.6, 1.5.0 lowered the base by 27 % and made the upgrades gradual), harvest tool 镰刀 → 大镰刀 → 推式割草机 → 收割机 (3 levels: cut radius 1.15 / 1.6 / 2.2 / 3 tiles, 14 / 20 / 30 / 45 cuts per second). Costs in `prices` (× ECON).
-- Movement: velocity chases the joystick with a 9/s lerp, so the character reaches full speed in about half a second and glides to a stop over the same time; dust puffs while running. Settings → 移动速度 (慢 / 正常 / 快 = × 0.8 / 1 / 1.2, `paceFactor`) scales every speed level without touching the save's upgrade count.
-- Camera: a 70 × 30 px dead zone around the player, then an exponential follow (`1 − e^(−5·dt)`); scene changes and the 伙伴 → 定位 button snap or glide to the target through `focusOn`. Shake happens only when 12 or more plants fall in one step, is capped at 3 px, and Settings → 镜头晃动 turns it off entirely.
+- Stack capacity 10 → 120 (`背篓容量`, 8 levels), walk speed 2.6 → 3.6 tiles/s (5 levels of +8 %, i.e. `walkSpeed(u) = 2.6 × (1 + 0.08u)`; 1.4.0 ran 4.8 → 9.6, 1.5.0 lowered the base to 3.5 with +12 % levels, 1.6.0 lowered it another 26 % and flattened the levels because it still felt dizzying), harvest tool (1.7.0: five tiers) 木镰刀 → 铁镰刀 → 长柄大镰刀 → 推式割草机 → 小型收割车 (cut radius 1.15 / 1.4 / 1.7 / 2.2 / 3 tiles, 14 / 17 / 21 / 30 / 45 cuts per second; upgrade costs 150 / 320 / 600 / 1,400 base). Costs in `prices` (× ECON). Helpers walk 2.7 → 3.9 tiles/s.
+- **Harvest tool presentation (1.7.0).** All five tools are painted by `tool(level)` in `src/art.ts` with one style: soft ink outline, a silhouette that reads at 60–100 px, materials wood → iron → copper → red enamel → enchanted gold with a halo, sparkles and a petal flag. Tiers 0–2 are held and swing while cutting (`swing`); tiers 3–4 (`pushed(level)`) roll ahead of the character with separate `wheel` sprites turned by distance walked (`toolWheels` gives the axle positions). While cutting, a `cutring<level>` ellipse the size of `cutRadius` lies on the ground in the tool's colour; tier 3+ throws sparks (`sparkle` fx) and tier 4 leaves a petal trail (`trail` fx). The 升级 row shows the current and the next tool side by side; a purchase closes the panel, plays the `toolup` fx (the tool rises with a shine, sparks and its name), shows a banner and pins the nearest field as the hint.
+- Movement: velocity chases the joystick with a 6/s lerp, so the character reaches most of its speed in a third of a second, full speed by three quarters, and glides to a stop over the same time; dust puffs while running. Settings → 移动速度 (慢 / 正常 / 快 = × 0.8 / 1 / 1.2, `paceFactor`) scales every speed level without touching the save's upgrade count.
+- Camera: a 70 × 30 px dead zone around the player, then an exponential follow (`1 − e^(−4·dt)`); scene changes and the 伙伴 → 定位 button snap or glide to the target through `focusOn`. Shake happens only when 20 or more plants fall in one step, is capped at 2 px for 0.18 s, and Settings → 镜头晃动 turns it off entirely.
 - **Sweep fields** (flowers, berries, mint, mum, osmanthus, wheat, both tea terraces) are walkable and hold 40 plant slots in an 8 × 5 grid (`slotPos`), tracked as a bit mask `st.m` with `st.n` as the count. Every step, plants within the tool radius are cut (up to the tool's rate and the stack's room, and only as many as the scene can absorb), each spawning a bend-and-snap effect with petals, an arcing item onto the stack, a pop whose pitch rises with the streak, and a squash on the character; six or more cuts in one step shake the camera. Fields regrow 2 plants every 0.5–0.9 s (slower when dry) with a pop-up animation. Helpers and belts take plants from the back of the field.
 - **Batch piles** (nest 4 eggs / 2 s, hive 3 / 2.5 s, well 3 / 0.4 s, pond 4 / 2 s, mill 2 / 1.5 s, paper 2 / 1.2 s, coloured paper 3, candles 2, sugar 3, catch basket 35 per 40 s tide, cap 60) hand out one item every 0.05 s with the same arcing pickup effect; unloading streams items back the same way.
 - **Streaks:** pickups within 1.2 s of each other count up; at 10 / 25 / 50 / 100 a bonus of 2 × streak coins drops with a banner. The HUD badge shows 连击 ×N.
@@ -84,7 +87,7 @@ Scenes with no exports (the inn, the night market) have no clerk; the village im
 
 ## 5. Staff
 
-Every job has a `type` (farm / kitchen / inn / ship / shop / craft). The type picks the uniform (`uniform` in `src/art.ts`): farm = green apron + straw hat, kitchen = white apron + chef hat, inn = blue vest + cap, ship = orange vest + cap, shop = yellow apron + cap, craft = purple apron + cap. A small job icon (`job-<type>`) floats above every helper, with the helper's name under it when Settings → 伙伴名牌 is on (default on). The 伙伴 overview has a 定位 button per helper that travels to their scene if needed, glides the camera to them and pulses a glow ring under their feet.
+Every job has a `type` (farm / kitchen / inn / ship / shop / craft). The type picks the uniform (`uniform` in `src/art.ts`, 1.7.0): the whole torso is a vest in the job colour with a white collar, pocket and name badge (farm green, kitchen white, inn blue, ship orange, shop yellow, craft purple) and a distinct hat (wide straw hat with a green band, tall toque, knotted bandana, long-peaked dock cap with an anchor badge, shop cap with a dark band, tilted beret). A job badge (`job-<type>`) with a ring in the job colour floats above every helper, with the helper's name under it when Settings → 显示伙伴名字 is on (default off). Customers draw from a warm casual palette (rose, peach, sand, sage; never a saturated uniform colour), get one of four head accessories (sun visor, flower pin, bow headband, round glasses) plus scarves, belts or a small backpack, show their wanted item in a thought bubble while browsing and carry a bag after buying. Two in three shoppers stroll along the path before browsing (`guests()` st 0, `w` as the stroll flag); staff walk their routes directly. The 伙伴 overview has a 找到 button per helper, and tapping anywhere on the row does the same: travel to their scene if needed, glide the camera to them and pulse a glow ring under their feet.
 
 | Scene | Job (CSV) | Kind | Cost | Routes / station |
 |-------|-----------|------|------|------------------|
@@ -192,60 +195,61 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 
 | 果酱吐司 jam toast | bread + jam (inn café) | 1.5 s | 100 |
 
-### 7b. Where every product goes (1.5.0 audit)
+### 7b. Where every product goes (audit regenerated for 1.9.0)
 
-`node tests/audit.mjs` walks the data and prints this table; the build fails the delivery if any product has no destination. Prices are the base price; a destination abroad pays `importPremium` × the base (芦苇渡 1.0, 药草坡 1.3, 湖畔客栈 1.6, 河畔镇 1.4, 花灯夜市 1.9, 渔港码头 1.5, 风车面包村 1.4, 茶山梯田 1.5), further scaled by that scene's demand wave.
+`node tests/audit.mjs` walks the data and prints this table (1.8.0: towels now list the laundry as their origin, and the transport column names conveyors, cable cars, the towel rail, helpers, the boat and the landing-pile carry separately); the build fails the delivery if any product has no destination. Prices are the base price; a destination abroad pays `importPremium` × the base (芦苇渡 1.0, 药草坡 1.3, 湖畔客栈 1.6, 河畔镇 1.4, 花灯夜市 1.9, 渔港码头 1.5, 风车面包村 1.4, 茶山梯田 1.5), further scaled by that scene's demand wave.
 
 | # | 产品 | 基础价 | 产地 | 用途（加工） | 销售/使用 | 运输 |
 |---|------|--------|------|--------------|-----------|------|
-| 0 | 小雏菊 | — | 芦苇渡·花田 | 芦苇渡·包花台→雏菊花束 | — | 传送带/缆车，伙伴，玩家 |
-| 1 | 鸭蛋 | — | 芦苇渡·鸭窝 | 芦苇渡·装盒台→盒装鸭蛋 | — | 传送带/缆车，伙伴，玩家 |
-| 2 | 草莓 | — | 芦苇渡·草莓丛 | 芦苇渡·果酱锅→草莓酱 | — | 传送带/缆车，伙伴，玩家 |
-| 3 | 莲藕 | — | 河畔镇·采藕台 | 河畔镇·煎台→香煎藕饼、河畔镇·炸锅→脆藕片 | — | 传送带/缆车，伙伴，玩家 |
-| 4 | 面粉 | — | 河畔镇·磨坊、风车面包村·风车磨坊 | 河畔镇·面包炉→小圆面包、风车面包村·面包炉→面包 | — | 传送带/缆车，伙伴，玩家 |
-| 5 | 雏菊花束 | 12 | 芦苇渡·包花台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、花灯夜市·夜市摊 | 伙伴，小船→湖畔客栈/花灯夜市，玩家 |
-| 6 | 盒装鸭蛋 | 16 | 芦苇渡·装盒台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→湖畔客栈/风车面包村，玩家 |
-| 7 | 草莓酱 | 22 | 芦苇渡·果酱锅 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→湖畔客栈/风车面包村/药草坡/河畔镇/花灯夜市/渔港码头/茶山梯田，玩家 |
-| 8 | 脆藕片 | 26 | 河畔镇·炸锅 | — | 河畔镇·市集街摊位、渔港码头·海鲜摊 | 伙伴，小船→渔港码头，玩家 |
+| 0 | 小雏菊 | — | 芦苇渡·花田 | 芦苇渡·包花台→雏菊花束 | — | 传送带，伙伴，玩家 |
+| 1 | 鸭蛋 | — | 芦苇渡·鸭窝 | 芦苇渡·装盒台→盒装鸭蛋 | — | 传送带，伙伴，玩家 |
+| 2 | 草莓 | — | 芦苇渡·草莓丛 | 芦苇渡·果酱锅→草莓酱 | — | 传送带，伙伴，玩家 |
+| 3 | 莲藕 | — | 河畔镇·采藕台 | 河畔镇·煎台→香煎藕饼、河畔镇·炸锅→脆藕片 | — | 传送带，伙伴，玩家 |
+| 4 | 面粉 | — | 河畔镇·磨坊、风车面包村·风车磨坊 | 河畔镇·面包炉→小圆面包、风车面包村·面包炉→面包 | — | 传送带，伙伴，玩家 |
+| 5 | 雏菊花束 | 12 | 芦苇渡·包花台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、花灯夜市·夜市摊 | 伙伴，小船→湖畔客栈/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 6 | 盒装鸭蛋 | 16 | 芦苇渡·装盒台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→湖畔客栈/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 7 | 草莓酱 | 22 | 芦苇渡·果酱锅 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→湖畔客栈/风车面包村/药草坡/河畔镇/花灯夜市/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 8 | 脆藕片 | 26 | 河畔镇·炸锅 | — | 河畔镇·市集街摊位、渔港码头·海鲜摊 | 伙伴，小船→渔港码头，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 9 | 小圆面包 | — | 河畔镇·面包炉 | 河畔镇·汉堡台→藕饼汉堡 | — | 伙伴，玩家 |
 | 10 | 香煎藕饼 | — | 河畔镇·煎台 | 河畔镇·汉堡台→藕饼汉堡 | — | 伙伴，玩家 |
-| 11 | 藕饼汉堡 | 52 | 河畔镇·汉堡台 | — | 河畔镇·出餐台、花灯夜市·夜市摊 | 传送带/缆车，伙伴，小船→花灯夜市，玩家 |
-| 12 | 薄荷 | — | 药草坡·薄荷田 | 药草坡·晒药架→干薄荷 | — | 传送带/缆车，伙伴，玩家 |
+| 11 | 藕饼汉堡 | 52 | 河畔镇·汉堡台 | — | 河畔镇·出餐台、花灯夜市·夜市摊 | 传送带，伙伴，小船→花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 12 | 薄荷 | — | 药草坡·薄荷田 | 药草坡·晒药架→干薄荷 | — | 传送带，伙伴，玩家 |
 | 13 | 菊花 | — | 药草坡·菊花田 | 药草坡·茶壶→草本茶 | — | 伙伴，玩家 |
 | 14 | 桂花 | — | 药草坡·桂花林 | 药草坡·熬膏炉→桂花香膏 | — | 伙伴，玩家 |
 | 15 | 干薄荷 | 20 | 药草坡·晒药架 | 药草坡·茶壶→草本茶、药草坡·熬膏炉→桂花香膏 | 药草坡·药铺柜台 | 伙伴，玩家 |
-| 16 | 草本茶 | 44 | 药草坡·茶壶 | — | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 传送带/缆车，伙伴，小船→芦苇渡/湖畔客栈/风车面包村，玩家 |
-| 17 | 桂花香膏 | 80 | 药草坡·熬膏炉 | — | 药草坡·药铺柜台、河畔镇·市集街摊位、茶山梯田·茶摊 | 伙伴，小船→河畔镇/茶山梯田，玩家 |
+| 16 | 草本茶 | 44 | 药草坡·茶壶 | — | 芦苇渡·货架、药草坡·药铺柜台、湖畔客栈·咖啡柜台、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→芦苇渡/湖畔客栈/渔港码头/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 17 | 桂花香膏 | 80 | 药草坡·熬膏炉 | — | 药草坡·药铺柜台、河畔镇·市集街摊位、茶山梯田·茶摊 | 伙伴，小船→河畔镇/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 18 | 一桶水 | — | 药草坡·水井 | — | 药草坡·薄荷田、药草坡·菊花田、药草坡·桂花林 | 伙伴，玩家 |
-| 19 | 干净毛巾 | — | — | — | 湖畔客栈·温泉池、湖畔客栈·客房 | 伙伴，玩家 |
+| 19 | 干净毛巾 | — | 湖畔客栈·洗衣房 | — | 湖畔客栈·温泉池、湖畔客栈·客房 | 毛巾索道，伙伴，玩家 |
 | 20 | 卫生纸 | — | 湖畔客栈·备品架 | — | 湖畔客栈·公共洗手间 | 伙伴，玩家 |
 | 21 | 蜂巢蜜 | — | 芦苇渡·蜂箱 | 芦苇渡·装瓶台→瓶装蜂蜜 | — | 伙伴，玩家 |
-| 22 | 瓶装蜂蜜 | 34 | 芦苇渡·装瓶台 | 茶山梯田·蜜茶台→蜜茶 | 芦苇渡·货架、药草坡·药铺柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带/缆车，伙伴，小船→茶山梯田/药草坡/河畔镇/花灯夜市/渔港码头/风车面包村，玩家 |
-| 23 | 彩纸 | — | 花灯夜市·彩纸架 | 花灯夜市·花灯作坊→花灯 | — | 传送带/缆车，伙伴，玩家 |
+| 22 | 瓶装蜂蜜 | 34 | 芦苇渡·装瓶台 | 茶山梯田·蜜茶台→蜜茶 | 芦苇渡·货架、药草坡·药铺柜台、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→茶山梯田/药草坡/河畔镇/花灯夜市/渔港码头/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 23 | 彩纸 | — | 花灯夜市·彩纸架 | 花灯夜市·花灯作坊→花灯 | — | 传送带，伙伴，玩家 |
 | 24 | 蜡烛 | — | 花灯夜市·蜡烛架 | 花灯夜市·花灯作坊→花灯 | — | 伙伴，玩家 |
-| 25 | 花灯 | 66 | 花灯夜市·花灯作坊 | — | 花灯夜市·夜市摊、渔港码头·海鲜摊、茶山梯田·茶摊 | 伙伴，小船→渔港码头/茶山梯田，玩家 |
+| 25 | 花灯 | 66 | 花灯夜市·花灯作坊 | — | 芦苇渡·货架、河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊、茶山梯田·茶摊 | 伙伴，小船→芦苇渡/河畔镇/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 | 26 | 麦芽糖 | — | 花灯夜市·糖锅 | 花灯夜市·糖画板→糖画 | — | 伙伴，玩家 |
-| 27 | 糖画 | 38 | 花灯夜市·糖画板 | — | 花灯夜市·夜市摊、茶山梯田·茶摊 | 伙伴，小船→茶山梯田，玩家 |
-| 28 | 鲜鱼 | — | 渔港码头·渔获筐 | 渔港码头·烤鱼架→烤鱼、渔港码头·晒鱼架→鱼干 | — | 传送带/缆车，伙伴，玩家 |
-| 29 | 烤鱼 | 70 | 渔港码头·烤鱼架 | — | 湖畔客栈·咖啡柜台、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带/缆车，伙伴，小船→湖畔客栈/花灯夜市/风车面包村，玩家 |
-| 30 | 麦穗 | — | 风车面包村·麦田 | 风车面包村·风车磨坊→面粉 | — | 传送带/缆车，伙伴，玩家 |
-| 31 | 面包 | 48 | 风车面包村·面包炉 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、河畔镇·市集街摊位、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 传送带/缆车，伙伴，小船→湖畔客栈/芦苇渡/河畔镇/渔港码头/茶山梯田，玩家 |
-| 32 | 茶青 | — | 茶山梯田·低坡茶园、茶山梯田·高坡茶园 | 茶山梯田·炒茶锅→炒茶 | — | 传送带/缆车，伙伴，玩家 |
-| 33 | 炒茶 | 90 | 茶山梯田·炒茶锅 | 茶山梯田·蜜茶台→蜜茶 | 茶山梯田·茶馆、茶山梯田·茶摊 | 伙伴，玩家 |
-| 34 | 鱼干 | 46 | 渔港码头·晒鱼架 | — | 河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊 | 伙伴，小船→河畔镇/花灯夜市，玩家 |
-| 35 | 果酱面包 | 90 | 风车面包村·果酱面包台 | — | 药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→药草坡/湖畔客栈/茶山梯田，玩家 |
-| 36 | 蜜茶 | 120 | 茶山梯田·蜜茶台 | — | 湖畔客栈·咖啡柜台、茶山梯田·茶摊 | 传送带/缆车，伙伴，小船→湖畔客栈，玩家 |
-| 37 | 果酱吐司 | 100 | 湖畔客栈·果酱吐司台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→芦苇渡/风车面包村，玩家 |
+| 27 | 糖画 | 38 | 花灯夜市·糖画板 | — | 花灯夜市·夜市摊、茶山梯田·茶摊 | 伙伴，小船→茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 28 | 鲜鱼 | — | 渔港码头·渔获筐 | 渔港码头·烤鱼架→烤鱼、渔港码头·晒鱼架→鱼干 | — | 传送带，伙伴，玩家 |
+| 29 | 烤鱼 | 70 | 渔港码头·烤鱼架 | — | 湖畔客栈·咖啡柜台、花灯夜市·夜市摊、渔港码头·海鲜摊、风车面包村·面包铺 | 传送带，伙伴，小船→湖畔客栈/花灯夜市/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 30 | 麦穗 | — | 风车面包村·麦田 | 风车面包村·风车磨坊→面粉 | — | 传送带，伙伴，玩家 |
+| 31 | 面包 | 48 | 风车面包村·面包炉 | 湖畔客栈·果酱吐司台→果酱吐司、风车面包村·果酱面包台→果酱面包 | 芦苇渡·货架、河畔镇·市集街摊位、渔港码头·海鲜摊、风车面包村·面包铺、茶山梯田·茶摊 | 传送带，伙伴，小船→湖畔客栈/芦苇渡/河畔镇/渔港码头/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 32 | 茶青 | — | 茶山梯田·低坡茶园、茶山梯田·高坡茶园 | 茶山梯田·炒茶锅→炒茶 | — | 传送带，缆车，伙伴，玩家 |
+| 33 | 炒茶 | 90 | 茶山梯田·炒茶锅 | 茶山梯田·蜜茶台→蜜茶 | 湖畔客栈·咖啡柜台、花灯夜市·夜市摊、茶山梯田·茶馆、茶山梯田·茶摊 | 伙伴，小船→湖畔客栈/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 34 | 鱼干 | 46 | 渔港码头·晒鱼架 | — | 河畔镇·市集街摊位、花灯夜市·夜市摊、渔港码头·海鲜摊 | 伙伴，小船→河畔镇/花灯夜市，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 35 | 果酱面包 | 90 | 风车面包村·果酱面包台 | — | 药草坡·药铺柜台、湖畔客栈·咖啡柜台、风车面包村·面包铺、茶山梯田·茶摊 | 伙伴，小船→药草坡/湖畔客栈/茶山梯田，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 36 | 蜜茶 | 120 | 茶山梯田·蜜茶台 | — | 湖畔客栈·咖啡柜台、茶山梯田·茶摊 | 传送带，伙伴，小船→湖畔客栈，到货区→柜台（小推车/搬运工/吊臂），玩家 |
+| 37 | 果酱吐司 | 100 | 湖畔客栈·果酱吐司台 | — | 芦苇渡·货架、湖畔客栈·咖啡柜台、风车面包村·面包铺 | 伙伴，小船→芦苇渡/风车面包村，到货区→柜台（小推车/搬运工/吊臂），玩家 |
 
 ### 7c. Multi-destination routing
 
 - A product made in one scene can be wanted by several counters and workshops in several other scenes (`importsOf` includes shelves, passes and make-station inputs). Every crate (`*.ferry`) holds a `ShipRule` per product: `limit` (−1 unlimited, 0 off, or 5 / 10 / 20 per boat), `mode` (自动分配 / 手动) and `split` (destination → weight; in manual mode a weight of 1 is one share).
-- 自动分配 scores each destination by `room × importPremium × demandWave` and shares every load in proportion to the scores (capped by each scene's room, leftovers to the best scenes), so the best-paying scene gets the most and no scene with room is left out. 手动 divides the load by weight among the chosen scenes; a scene with no room passes its share on.
+- 自动分配 scores each destination by `room × importPremium × demandWave` and shares every load in proportion to the scores (capped by each scene's room, leftovers to the best scenes), so the best-paying scene gets the most and no scene with room is left out. 手动 divides the load by weight among the chosen scenes (1.9.0: each destination row shows its share as `n份 · pct%`, the demand arrow and the scene's price for the product); a scene with no room passes its share on.
+- Buyers added in 1.9.0: roasted tea (33) at the inn café and the night stall; lanterns (25) at the village market and the market street; herbal tea (16) at the seafood stall. Crates, landing piles and shipping staff routes follow the data automatically.
 - Demand changes gently: `demandWave(r) = 1 + 0.3·sin(t / 240 s + 1.3 r)`, a 4-minute wave per scene with a ↑ / ↓ indicator on crate rows, the item card and the logistics map. Customers in a scene with a high wave buy imported goods in bigger batches.
 - Combinations: strawberry jam + bread → 果酱吐司 (inn café, 100) and 果酱面包 (windmill, 90); honey + roasted tea → 蜜茶; crisps go to the pier, tea to the windmill, honey to the terraces. Make stations fed from abroad show 缺货：需要X的Y until the boat brings the input.
 - Boat cargo is tagged with its destination (`Cargo {g, to}`); `boatTick` unloads cargo bound for the scene onto its landing pile, shows a 到货 toast when the player is there and logs the shipment for the logistics screen (5-minute window, `flowRates` per minute). Offline, `logistics(load)` runs the same trips.
-- Signs: every production station, source and crate within a few tiles of the player shows 发往：… with the transport method (传送带 / 伙伴 / 小船 / 自己). Tapping a product row anywhere (crate, shelf, workshop) opens its card: price, where it is made, what it is used for, which counters sell it, and the current demand per destination.
-- 物流总览 (from the map or a crate): the eight scenes as nodes with their demand arrows, animated route lines for the last five minutes with goods per minute, the next boat countdown and the shortage list.
+- Signs (1.8.0: within 4.5 tiles): every production station, source field, crate and landing pile near the player shows 发往：… / 送往：… with the transport method (传送带 / 缆车 / 伙伴搬运 / 你来搬 / 小船; for the landing pile 码头小推车 / 伙伴搬运 / 吊臂 from `landVia`). Tapping a product row anywhere (crate, landing pile, shelf, workshop output and inputs, source, serving counter, the stack) opens its card: price, where it is made, what it is used for, which counters sell it, how it travels (`ui.item.via`), and the current demand per destination.
+- 物流总览 (from the map or a crate): the eight scenes as nodes with their demand arrows, animated route lines for the last five minutes with goods per minute and a travelling marker per live route (SVG `animateMotion`, off with 减少动态效果), a legend, the next boat countdown, the shortage list and (1.8.0) the surplus list: crate goods with no destination or with full destinations, landing goods whose counters are full, and output piles at 80 % or more.
 
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
@@ -283,6 +287,8 @@ Decorations raise reputation (more customers) and are deliberately the most expe
 | Scene 6 (渔港码头) | ~88 min | 115–130 min | |
 | Scene 7 (风车面包村) | ~105 min | 135–155 min | |
 | Scene 8 (茶山梯田) | ~135 min | 175–195 min | |
+
+(1.6.0 bot run, 60 minutes, walking at 2.6 tiles/s: first hire 1.3 min, first machine 6.8 min, scene 2 at 9.8 min, scene 3 at 27.6 min, scene 4 at 53.8 min; income per 5 minutes 4,000 at minute 5, 9,400–16,000 at 15–35, 19,000–28,000 at 40–55. The second speed cut barely moves the early milestones, and scene 4 arrives nine minutes earlier than in 1.5.0 because imported goods now reach the counters.)
 
 (1.5.0 bot run, 90 minutes, with the slower walk: first hire 1.1 min, first machine 5.7 min, scene 2 at 8.8 min, scene 3 at 27.3 min, scene 4 at 62.8 min; income per 5 minutes 5,800 at minute 5, 10,000–14,000 at 10–40, 16,000–26,000 at 55–90. The 27 % lower base speed costs the bot about 10 % on the early milestones and 20 % on scene 4, because sweeping, batch piles, staff and boats, not walking, carry the mid game. The table above keeps the 1.4.0 figures; add roughly 10–20 % for 1.5.0.)
 
@@ -327,12 +333,13 @@ The dips at minutes 30 and 70 are the arrival in a new scene: the player stops w
 
 ## 12. Save and migration
 
-- Schema v6 state: cash, region, player, stack, open pads, per-station state (with plant masks `m`), hires, machines, guests (with `want`), upgrades [stack, walk, tool], `fx` effects level, `pace` (移动速度), `shake` (镜头晃动), `labels` (伙伴名牌), stats, settings, `exported` (last manual backup), `wind` phase, `boat` {level, countdown, cargo as `{g, to}`}, `ship` (per-crate `ShipRule`s: limit, mode, split). IndexedDB `petal-ferry-v1`; `PFM6.` backup codes (gzip + CRC).
+- Schema v9 state: cash, region, player, stack, open pads, per-station state (with plant masks `m`), hires, machines, guests (with `want`), upgrades [stack, walk, tool], `fx` effects level, `pace` (移动速度), `shake` (镜头晃动), `labels` (伙伴名牌), stats, settings, `exported` (last manual backup), `wind` phase, `boat` {level, countdown, cargo as `{g, to}`}, `ship` (per-crate `ShipRule`s: limit, mode, split), `tidy` (what the last migration moved or refunded, shown once), `cols` (1.9.0: the slot order, as item ids, of every counted station at save time, stamped by `stampCols` on every write and export). IndexedDB `petal-ferry-v1`; `PFM9.` backup codes (gzip + CRC).
 - Save moments: every 5 s of play, after purchases, on pagehide / visibilitychange / freeze / blur, before an update reload. Persistent storage is requested.
 - Rolling snapshots `auto0..auto4` (every 2 min, plus 20 s after a purchase); `previous` (the save before the last write); `backup` (pre-import). Load order: current → previous → newest valid snapshot → backup, with a toast naming an automatic recovery.
-- Migration chain: v1 → v2 (`up1`: zones to plots, staff to jobs, refunds) → v3 (`up2`: boat from any ferry machines, vectors padded to the scene count, state for removed stations dropped) → v4 (`up3`: empty shipping settings, unknown station/job/machine ids dropped) → v5 (`up4`: cash, pad progress, income rate and coin drops × ECON, upgrades padded with the tool level, effects level, field masks from counts, boat countdown clamped) → v6 (`up5`: pace 1 / shake on / labels on, guests get an empty `want`, boat cargo numbers become `{g, to: −1}` so cargo already at sea unloads at the next scene that wants it, shipping limits become `{limit, mode: 'auto', split: {}}`). Walk-speed upgrade levels are kept as levels, so a save with 3 speed upgrades keeps 3; the new base simply makes each level worth 3.5 × 0.12 instead of 4.8 × 0.25 tiles/s. Unknown fields are kept at every step; `valid()` accepts extra fields.
+- Migration chain: v1 → v2 (`up1`: zones to plots, staff to jobs, refunds) → v3 (`up2`: boat from any ferry machines, vectors padded to the scene count, state for removed stations dropped) → v4 (`up3`: empty shipping settings, unknown station/job/machine ids dropped) → v5 (`up4`: cash, pad progress, income rate and coin drops × ECON, upgrades padded with the tool level, effects level, field masks from counts, boat countdown clamped) → v6 (`up5`: pace 1 / shake on / labels on, guests get an empty `want`, boat cargo numbers become `{g, to: −1}` so cargo already at sea unloads at the next scene that wants it, shipping limits become `{limit, mode: 'auto', split: {}}`) → v7 (`up6`, 1.6.0: every station's slot array is padded to today's item list with `repair()`, then goods stranded where nothing can use them are returned to their output pile or refunded at the base price and listed in `tidy`: crate items no open scene uses, landing-pile items no open counter in that scene takes, boat cargo bound for such a scene) → v8 (`up7`, 1.7.0: the harvest tool gains a tier, so a tool level ≥ 1 becomes level + 1 and keeps its reach) → v9 (`up8`, 1.9.0: shelf lists grew and some landing-pile orders changed, so every count is moved to the slot of the same item using `src/cols-v8.json`, the order snapshot taken before the change with `tools/cols.mjs`). From v9 on, `repair()` remaps by item whenever a save's recorded `cols` differ from the current lists, so adding or reordering products never needs a positional migration again. Walk-speed upgrade levels are kept as levels, so a save with 3 speed upgrades keeps 3; the new base simply makes each level worth 2.6 × 0.08 tiles/s. Unknown fields are kept at every step; `valid()` accepts extra fields.
+- **Why v7 exists.** 1.5.0 added products to shelves, crates and landing piles, but a save made earlier kept the shorter slot arrays (`st[id].i`). Slots beyond the old length read as `undefined`: `room()` became NaN, so `destinations()` planned `null` loads and the boat never collected the crate; unloading did `undefined++` and arrivals vanished; `need()` was NaN so dock workers, cranes and helpers never carried. `repair()` now runs on every load (not only in the migration), so a future build that lists more products cannot reintroduce the bug, and the runtime accessor `sta()` pads on access as a last line of defence. `tests/fixtures/v5-stale.txt` (made by `tests/mkstale.mjs`) is a 1.4.0-shaped save with short arrays and stranded goods that every test run migrates.
 - Updates: no service worker. `version.json` is polled; a newer build shows 新版本可用 after saving and reloads only on tap. Settings shows version and build time.
-- Fixtures in `tests/fixtures/*.txt` are decoded, migrated, compared and imported through the UI on every `npm test`.
+- Fixtures in `tests/fixtures/*.txt` are decoded, migrated, compared and imported through the UI on every `npm test`; the comparison prints what the v7 migration tidied up for each fixture. The player's real iPad save belongs in `tests/fixtures/my-ipad.txt` (not yet received as of 1.6.0).
 
 ## 12b. Menus
 

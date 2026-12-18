@@ -32,25 +32,37 @@ for (const f of files) {
   assert(S.valid(s), f + ' valid')
   // Saves made before the 1.4.0 economy convert their money by ECON; nothing else changes.
   const K = before.version >= 5 ? 1 : S.ECON
+  // 1.6.0 (v7) returns goods that were stranded where nothing could use them, or refunds them at the
+  // base price; the save lists every such move so the player (and this test) can see it.
+  const refunded = (before.version >= 7 ? [] : s.tidy).reduce((a, x) => a + x.cash, 0)
+  const touched = new Set(s.tidy.flatMap((x) => [x.from, x.to]))
+  for (const x of s.tidy) console.log('  tidy', f + ':', S.t(S.goods[x.g]), '×' + x.n, 'from', x.from, x.to ? '→ ' + x.to : '→ refunded ' + x.cash)
   if (before.version >= 2) {
-    assert.equal(s.cash, Math.round(before.cash * K), f + ' cash ×' + K)
+    assert.equal(s.cash, Math.round(before.cash * K) + refunded, f + ' cash ×' + K + ' + refunds ' + refunded)
     assert.equal(s.region, before.region, f + ' region')
     assert.deepEqual(s.open, before.open, f + ' unlocks')
     assert.deepEqual(Object.keys(s.hired).sort(), Object.keys(before.hired).sort(), f + ' staff')
     const oldMach = Object.keys(before.mach).filter((id) => Object.hasOwn(S.machineById, id)).sort()
     assert.deepEqual(Object.keys(s.mach).sort(), oldMach, f + ' machines')
-    assert.deepEqual(s.up.slice(0, before.up.length), before.up, f + ' upgrades kept (new slots start at 0)')
+    // 1.7.0 (v8) added a tool tier: a bought scythe, mower or harvester moves up one tier number.
+    const wantUp = before.up.map((v, i) => (i === 2 && before.version <= 7 && v >= 1 ? v + 1 : v))
+    assert.deepEqual(s.up.slice(0, before.up.length), wantUp, f + ' upgrades kept (tool tier mapped, new slots start at 0)')
     assert.equal(s.orders, before.orders, f + ' orders')
     assert.equal(s.checkins, before.checkins, f + ' check-ins')
     for (const [id, st] of Object.entries(before.st))
       if (Object.hasOwn(S.byId, id)) {
         const p = S.byId[id],
           got = s.st[id]
-        assert.deepEqual(got.i, st.i, f + ' station stock ' + id)
+        // Slot arrays grow with the item lists: the saved counts keep their slots, new slots start at 0.
+        assert.equal(got.i.length, S.slots(p).length, f + ' station slots ' + id)
+        if (!touched.has(id)) {
+          assert.deepEqual(got.i.slice(0, st.i.length), st.i, f + ' station stock ' + id)
+          assert(got.i.slice(st.i.length).every((n) => n === 0), f + ' new slots empty ' + id)
+        }
         assert.equal(got.w, st.w, f + ' station water ' + id)
         assert.equal(got.t, st.t, f + ' station state ' + id)
         assert.equal(got.paid, st.paid * K, f + ' station paid ' + id)
-        if (!(p.kind === 'source' && p.sweep)) assert.equal(got.n, st.n, f + ' station count ' + id)
+        if (!(p.kind === 'source' && p.sweep) && !touched.has(id)) assert.equal(got.n, st.n, f + ' station count ' + id)
       }
   } else {
     assert(s.cash >= before.cash, f + ' cash kept')
@@ -65,12 +77,52 @@ for (const f of files) {
   const m = new S.Market(s)
   for (let i = 0; i < 300; i++) m.step(1 / 30)
   assert(S.valid(m.s), f + ' valid after play')
-  console.log('PASS fixture', f, 'v' + before.version, '→ v' + s.version, 'cash', s.cash, 'region', s.region, 'staff', Object.keys(s.hired).length)
+  console.log('PASS fixture', f, 'v' + before.version, '→ v' + s.version, 'cash', s.cash, 'region', s.region, 'staff', Object.keys(s.hired).length, 'tidied', s.tidy.length)
   n++
 }
-// A v3 code round-trips byte-for-byte in content.
+// A current code round-trips byte-for-byte in content.
 const s0 = S.fresh()
 s0.cash = 123
 const s1 = S.decode(S.encode(s0))
 assert.deepEqual(s1, s0)
+// A v8 save: its slot arrays follow the v8 order snapshot; the v9 migration moves every count to the
+// slot of the same item even where the list was reordered (the inn's landing pile gained 炒茶 before 面包).
+{
+  const colsV8 = JSON.parse(fs.readFileSync('src/cols-v8.json', 'utf8'))
+  const v8 = S.fresh()
+  v8.version = 8
+  delete v8.cols
+  const landOld = colsV8['i.land'],
+    shelfOld = colsV8['v.shelf']
+  v8.st['i.land'] = { n: 0, p: 0, i: landOld.map((g) => (g === 31 ? 7 : g === 5 ? 3 : 0)), w: 1, t: 0, paid: 0, m: 0 }
+  v8.st['v.shelf'] = { n: 0, p: 0, i: shelfOld.map((g) => (g === 37 ? 4 : 0)), w: 1, t: 0, paid: 0, m: 0 }
+  const v9 = S.migrate(JSON.parse(JSON.stringify(v8)))
+  assert(v9 && v9.version === S.SCHEMA, 'v8 migrates')
+  const landNow = S.slots(S.byId['i.land']),
+    shelfNow = S.slots(S.byId['v.shelf'])
+  assert.equal(v9.st['i.land'].i[landNow.indexOf(31)], 7, 'bread count followed the bread slot: ' + v9.st['i.land'].i)
+  assert.equal(v9.st['i.land'].i[landNow.indexOf(5)], 3, 'bouquet count followed the bouquet slot')
+  assert.equal(v9.st['i.land'].i[landNow.indexOf(33)], 0, 'the new 炒茶 slot starts empty')
+  assert.equal(v9.st['v.shelf'].i[shelfNow.indexOf(37)], 4, 'toast count followed the toast slot')
+  assert.deepEqual(v9.cols['i.land'], landNow, 'the save now records its slot order')
+  // A v9 save whose recorded order differs from today's is remapped by item on load, whatever the build.
+  const odd = S.fresh()
+  odd.st['t.shelf'] = { n: 0, p: 0, i: [9, 8, 7, 6, 5, 4, 3], w: 1, t: 0, paid: 0, m: 0 }
+  odd.cols = { 't.shelf': [...S.slots(S.byId['t.shelf'])].reverse() }
+  // (encode() stamps the current order, so the planted order is checked through repair(), which is what
+  // every load runs.)
+  const back = S.repair(JSON.parse(JSON.stringify(odd)))
+  assert(S.valid(back), 'repaired state valid')
+  const want = [...S.slots(S.byId['t.shelf'])].reverse()
+  for (const [k, g] of S.slots(S.byId['t.shelf']).entries()) assert.equal(back.st['t.shelf'].i[k], [9, 8, 7, 6, 5, 4, 3][want.indexOf(g)], 'remapped by item ' + g)
+  console.log('PASS slot-order remap: v8 → v9 by snapshot, v9+ by the order recorded in the save')
+}
+// A current save whose shelves grow in a later build is repaired on load without a schema bump.
+const s2 = S.fresh()
+s2.st['v.shelf'] = { n: 0, p: 0, i: [1, 2], w: 1, t: 0, paid: 0, m: 0 }
+s2.st['h.shelf'] = { n: 0, p: 0, i: [0, 0, NaN, 3], w: 1, t: 0, paid: 0, m: 0 }
+const s3 = S.decode(S.encode(s2))
+assert.deepEqual(s3.st['v.shelf'].i, [1, 2, 0, 0, 0, 0, 0, 0])
+assert.deepEqual(s3.st['h.shelf'].i, [0, 0, 0, 3, 0, 0])
+assert(S.valid(s3))
 console.log('PASS', n, 'fixtures, encode/decode round trip')

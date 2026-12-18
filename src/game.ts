@@ -85,8 +85,11 @@ const zeros = (n: number) => Array<number>(n).fill(0)
 export type Boat = { lv: number; t: number; cargo: Cargo[] }
 export type Cargo = { g: number; to: number } // item on the boat and the scene it is bound for (-1 any)
 export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<string, number> }
+// One thing a migration moved or refunded: item g × n taken from station `from`, put on station
+// `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
+export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 export const fresh = () => ({
-  version: 6,
+  version: 9,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -131,8 +134,22 @@ export const fresh = () => ({
   shake: true, // camera shake on big moments
   labels: false, // names above staff
   ship: {} as Record<string, Record<string, ShipRule>>, // crate id → item → shipping rule
-  boat: { lv: 0, t: 36, cargo: [] as Cargo[] } as Boat,
+  boat: { lv: 0, t: 30, cargo: [] as Cargo[] } as Boat,
+  tidy: [] as Tidy[], // what the last migration moved or refunded, shown once
+  cols: {} as Record<string, number[]>, // slot order (item ids) each counted station was saved with
 })
+// A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
+// Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
+export function fixSlots(p: Station, i: unknown): number[] {
+  const n = slots(p).length,
+    a = Array.isArray(i) ? i : []
+  const out: number[] = []
+  for (let k = 0; k < n; k++) {
+    const v = a[k]
+    out.push(Number.isFinite(v) && (v as number) >= 0 ? Math.floor(v as number) : 0)
+  }
+  return out
+}
 export type State = ReturnType<typeof fresh>
 export type Notify = (key: string, v?: Record<string, string | number>) => void
 export type Effect = (kind: string, pos: Point, item: number, r?: number) => void
@@ -186,6 +203,10 @@ export function settle(s: State) {
   }
   return sum
 }
+// Seconds between two carries of the free dock hand that works a landing pile before any dock worker is hired.
+export const DOCK_HAND = 4
+// Seconds a landing pile may hold goods before the gentle 码头有货待取 nudge appears.
+export const LAND_WAIT = 12
 type Leg = { tx: number; ty: number; points: Point[] }
 export class Market {
   axis = { x: 0, y: 0 }
@@ -194,6 +215,10 @@ export class Market {
   streak = 0 // quick successive pickups
   streakAt = -9
   cuts = 0 // plants cut in the latest step (for the camera shake)
+  landWait: number[] = zeros(regions.length) // seconds each landing pile has held goods without emptying
+  crateWait: number[] = zeros(regions.length) // seconds goods have waited in each crate with nowhere to go
+  private handT: number[] = zeros(regions.length)
+  private destCache = new Map<string, { r: number; room: number; score: number }[]>()
   target = ''
   hold = 0
   interval = 0
@@ -231,6 +256,9 @@ export class Market {
     this.target = this.pin = ''
     this.hold = this.interval = 0
     this.openKey = ''
+    this.landWait = zeros(regions.length)
+    this.crateWait = zeros(regions.length)
+    this.destCache.clear()
     this.resetInput()
   }
   sta(id: string): Sta {
@@ -243,7 +271,7 @@ export class Market {
       if (p.kind === 'source' && p.sweep) a.m = 2 ** Math.min(SLOTS, p.cap) - 1
       if (p.kind === 'bath') a.n = 4
       if (p.kind === 'laundry') a.n = 2
-    }
+    } else if (a.i.length !== slots(P[id]).length) a.i = fixSlots(P[id], a.i)
     return a
   }
   isOpen(g: string) {
@@ -450,9 +478,11 @@ export class Market {
     this.clock += dt
     this.warn -= dt
     this.payTick -= dt
-    // Snappy control: velocity chases the joystick quickly, and stops just as quickly.
-    const top = walkSpeed(s.up[1]) * paceFactor[s.pace] ,
-      k = Math.min(1, dt * 9)
+    this.destCache.clear()
+    // Gentle control: velocity eases toward the joystick over about three quarters of a second, and
+    // glides to a stop the same way, so turns and stops never jolt the camera.
+    const top = walkSpeed(s.up[1]) * paceFactor[s.pace],
+      k = Math.min(1, dt * 6)
     this.vel.x += (this.axis.x * top - this.vel.x) * k
     this.vel.y += (this.axis.y * top - this.vel.y) * k
     if (Math.abs(this.vel.x) < 0.02) this.vel.x = 0
@@ -489,9 +519,11 @@ export class Market {
       if (!this.regionOpen(r)) continue
       this.produce(r, dt)
       this.machinesStep(r, dt)
+      this.dockHand(r, dt)
       this.guests(r, dt)
     }
     this.boatStep(dt)
+    this.waiting(dt)
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
@@ -556,7 +588,64 @@ export class Market {
         this.effect('cut', sp, p.item, s.region)
       }
     }
-    if (this.cuts >= 12) this.effect('shake', q, this.cuts, s.region)
+    if (this.cuts >= 20) this.effect('shake', q, this.cuts, s.region)
+  }
+  // Track how long each landing pile has held goods without emptying, and how long a crate has held
+  // goods the boat cannot take anywhere. Both drive the gentle warnings.
+  private waiting(dt: number) {
+    for (let r = 0; r < regions.length; r++) {
+      if (!this.regionOpen(r) || !this.s.open.includes('r1')) continue
+      const land = landOf(r),
+        total = land ? this.sta(land.id).i.reduce((a, b) => a + b, 0) : 0
+      this.landWait[r] = total > 0 ? this.landWait[r] + dt : 0
+      const crate = crateOf(r)
+      const stuck = !!crate && crate.items.some((g, k) => this.sta(crate.id).i[k] > 0 && !this.destinations(g, r).length)
+      this.crateWait[r] = stuck ? this.crateWait[r] + dt : 0
+    }
+  }
+  // Free dock hand: until a dock worker or crane exists, one arrival is carried to a counter every few
+  // seconds, so a delivery never stalls at the pier. It is slow on purpose; hiring is the upgrade.
+  private dockHand(r: number, dt: number) {
+    const s = this.s
+    if (!s.open.includes('r1')) return
+    const land = landOf(r)
+    if (!land || !land.items.length) return
+    if (this.dockStaffed(r)) return
+    this.handT[r] -= dt
+    if (this.handT[r] > 0) return
+    this.handT[r] = DOCK_HAND
+    for (const [g] of this.landing(r)) {
+      const dest = this.taker(r, g)
+      if (!dest) continue
+      this.takeOne(land, g)
+      this.put(dest, g)
+      this.effect('hput', dest, g, r)
+      this.effect('hand', land, g, r)
+      break
+    }
+  }
+  // Whether a scene's landing pile has a hired dock worker or a crane.
+  dockStaffed(r: number) {
+    const s = this.s
+    return jobs.some((j) => j.r === r && j.id.endsWith('.dock') && s.hired[j.id]) || machines.some((mc) => mc.r === r && mc.kind === 'crane' && s.mach[mc.id])
+  }
+  // An open counter or workshop in scene r with room for item g (the landing pile itself never counts).
+  taker(r: number, g: number) {
+    return this.visible(r).find((q) => q.kind !== 'land' && importsOf(q).includes(g) && this.room(q, g) > 0)
+  }
+  // Whether any open station in scene r uses item g from abroad.
+  uses(r: number, g: number) {
+    return this.visible(r).some((q) => q.kind !== 'land' && importsOf(q).includes(g))
+  }
+  // Open scenes other than `from` with a counter or workshop that uses g at all (room or not).
+  takers(g: number, from: number) {
+    const out: number[] = []
+    for (const reg of regions) if (reg.id !== from && this.regionOpen(reg.id) && this.uses(reg.id, g)) out.push(reg.id)
+    return out
+  }
+  // May this crate accept item g right now: a shipping rule allows it and some open scene uses it.
+  canShip(crate: Station, g: number) {
+    return crate.items.includes(g) && this.rule(crate.id, g).limit !== 0 && this.takers(g, crate.r).length > 0
   }
   // Pickup streak: quick successive pickups raise the pop pitch and pay a small bonus at milestones.
   private bump() {
@@ -678,7 +767,8 @@ export class Market {
         st.i[ins.indexOf(g)]++
       } else if (st.n > 0 && take(p.item)) st.n--
     } else if (p.kind === 'shelf' || p.kind === 'ferry') {
-      const g = [...s.bag].reverse().find((g) => p.items.includes(g) && st.i[p.items.indexOf(g)] < p.cap)
+      // A crate only takes goods some open scene can still use, so nothing sits in it with nowhere to go.
+      const g = [...s.bag].reverse().find((g) => p.items.includes(g) && st.i[p.items.indexOf(g)] < p.cap && (p.kind === 'shelf' || this.need(p, g) > 0))
       if (g !== undefined) {
         send(g)
         st.i[p.items.indexOf(g)]++
@@ -789,7 +879,6 @@ export class Market {
       this.boatTick()
     }
   }
-  // One round trip: at every open scene's pier, unload what that scene needs, then load its crate.
   // Shipments of the last five minutes, for the logistics screen: time, from, to, item, count.
   shipments: { t: number; from: number; to: number; g: number; n: number }[] = []
   // Where a station's product goes and how it gets there: local takers (by belt, helper or you) and export scenes (by boat).
@@ -802,9 +891,9 @@ export class Market {
         if (q.id === p.id) continue
         const takes = q.kind === 'make' ? slots(q).includes(g) : q.kind === 'shelf' || q.kind === 'ferry' ? q.items.includes(g) : q.kind === 'pass' ? q.item === g : false
         if (!takes) continue
-        const belt = machines.some((mc) => mc.from === p.id && mc.to.includes(q.id) && s.mach[mc.id])
+        const belt = machines.find((mc) => mc.from === p.id && mc.to.includes(q.id) && s.mach[mc.id])
         const helper = jobs.some((j) => s.hired[j.id] && j.routes.some(([a, b]) => a === p.id && b === q.id))
-        local.push({ name: q.kind === 'ferry' ? t('s.crate') : t(q.key), via: belt ? 'ui.via.belt' : helper ? 'ui.via.staff' : 'ui.via.you' })
+        local.push({ name: q.kind === 'ferry' ? t('s.crate') : t(q.key), via: belt ? (belt.kind === 'cable' ? 'ui.via.cable' : 'ui.via.belt') : helper ? 'ui.via.staff' : 'ui.via.you' })
       }
     }
     const crate = crateOf(p.r)
@@ -813,21 +902,58 @@ export class Market {
     for (const item of items) for (const q of shipTargets(item, p.r)) if (this.regionOpen(q.r) && this.isOpen(q.group) && !abroad.includes(q.r)) abroad.push(q.r)
     return { local, abroad }
   }
-  // Where an item from one scene can go: open scenes with a counter or workshop that imports it,
-  // scored by free room, the scene's import price and its current demand swell.
+  // How arrivals leave a scene's landing pile: by crane, by the dock worker, or by the free dock hand's cart.
+  landVia(r: number) {
+    const s = this.s
+    if (machines.some((mc) => mc.r === r && mc.kind === 'crane' && s.mach[mc.id])) return 'ui.via.crane'
+    if (jobs.some((j) => j.r === r && j.id.endsWith('.dock') && s.hired[j.id])) return 'ui.via.staff'
+    return 'ui.via.cart'
+  }
+  // Where the goods on a landing pile go (or, when it is empty, where its imports would go): counter names.
+  landRoutes(r: number): string[] {
+    const land = landOf(r)
+    if (!land) return []
+    const items = this.landing(r).map(([g]) => g)
+    const out: string[] = []
+    for (const g of items.length ? items : land.items) {
+      const q = this.visible(r).find((q) => q.kind !== 'land' && importsOf(q).includes(g))
+      if (q && !out.includes(t(q.key))) out.push(t(q.key))
+    }
+    return out
+  }
+  // Where an item from one scene can go: open scenes with an open counter or workshop that imports it,
+  // scored by free room, the scene's import price and its current demand swell. Room is what those
+  // counters can still take, less what already waits on the landing pile or on the boat, and never
+  // more than the landing pile can hold: that is each destination's stock limit for the product.
   destinations(g: number, from: number) {
+    const key = g + '@' + from
+    const hit = this.destCache.get(key)
+    if (hit) return hit
     const out: { r: number; room: number; score: number }[] = []
     for (const reg of regions) {
       if (reg.id === from || !this.regionOpen(reg.id)) continue
       const land = landOf(reg.id)
       if (!land || !land.items.includes(g)) continue
-      let room = land.cap - this.sta(land.id).i[land.items.indexOf(g)]
-      for (const q of this.visible(reg.id)) if (importsOf(q).includes(g)) room += this.room(q, g)
-      room -= this.s.boat.cargo.filter((c) => c.g === g && c.to === reg.id).length
+      let need = 0
+      for (const q of this.visible(reg.id)) if (q.kind !== 'land' && importsOf(q).includes(g)) need += this.room(q, g)
+      if (need <= 0) continue
+      const piled = this.sta(land.id).i[land.items.indexOf(g)],
+        afloat = this.s.boat.cargo.filter((c) => c.g === g && c.to === reg.id).length
+      const room = Math.min(need - piled - afloat, land.cap - piled - afloat)
       if (room <= 0) continue
       out.push({ r: reg.id, room, score: room * importPremium[reg.id] * demandWave(reg.id) })
     }
-    return out.sort((a, b) => b.score - a.score)
+    out.sort((a, b) => b.score - a.score)
+    this.destCache.set(key, out)
+    return out
+  }
+  // Forget the per-step destination cache after state was changed outside of step().
+  invalidate() {
+    this.destCache.clear()
+  }
+  // How many more of item g all destinations together could take from a crate right now.
+  shipRoom(g: number, from: number) {
+    return this.destinations(g, from).reduce((a, d) => a + d.room, 0)
   }
   rule(crateId: string, g: number): ShipRule {
     return this.s.ship[crateId]?.[g] ?? { limit: -1, mode: 'auto', split: {} }
@@ -840,6 +966,7 @@ export class Market {
       if (s.ship[crateId]) delete s.ship[crateId][g]
       if (s.ship[crateId] && !Object.keys(s.ship[crateId]).length) delete s.ship[crateId]
     } else (s.ship[crateId] ||= {})[g] = next
+    this.invalidate()
     this.commit()
   }
   // Plan the next boat's load from a scene's crate: [item, count, destination scene] entries.
@@ -906,34 +1033,38 @@ export class Market {
     }
     return out
   }
+  // One call of the boat: it docks at every open pier at once. First everything on board that is bound
+  // for a scene is unloaded onto that scene's landing pile, then every crate is loaded. Goods therefore
+  // ride the boat for a whole period, visibly, and arrive on the next call.
   boatTick(quiet = false) {
     const s = this.s,
       b = s.boat
     for (const reg of regions) {
       if (!this.regionOpen(reg.id)) continue
-      const crate = crateOf(reg.id)
-      if (!crate) continue
-      let moved = 0
-      // Unload what is bound for this scene onto its landing pile.
       const land = landOf(reg.id)
-      const arrived = new Map<number, number>()
-      if (land && land.items.length) {
-        const ls = this.sta(land.id)
-        for (let k = b.cargo.length - 1; k >= 0; k--) {
-          const c = b.cargo[k],
-            slot = land.items.indexOf(c.g)
-          if (slot < 0 || ls.i[slot] >= land.cap) continue
-          if (c.to !== reg.id && c.to !== -1) continue
-          ls.i[slot]++
-          b.cargo.splice(k, 1)
-          arrived.set(c.g, (arrived.get(c.g) || 0) + 1)
-          moved++
-        }
+      if (!land || !land.items.length) continue
+      const ls = this.sta(land.id),
+        arrived = new Map<number, number>()
+      for (let k = b.cargo.length - 1; k >= 0; k--) {
+        const c = b.cargo[k],
+          slot = land.items.indexOf(c.g)
+        if (slot < 0 || ls.i[slot] >= land.cap) continue
+        if (c.to !== reg.id && !(c.to === -1 && this.uses(reg.id, c.g))) continue
+        ls.i[slot]++
+        b.cargo.splice(k, 1)
+        arrived.set(c.g, (arrived.get(c.g) || 0) + 1)
       }
       if (arrived.size) {
-        this.effect('arrive', land!, -1, reg.id)
+        this.effect('arrive', land, [...arrived.values()].reduce((a, b) => a + b, 0), reg.id)
         if (reg.id === s.region && !quiet) this.notice('msg.arrived', { items: [...arrived].map(([g, n]) => t(goods[g]) + '×' + n).join('　') })
       }
+    }
+    this.destCache.clear()
+    for (const reg of regions) {
+      if (!this.regionOpen(reg.id)) continue
+      const crate = crateOf(reg.id)
+      if (!crate || !crate.items.length) continue
+      let moved = 0
       // Load the planned cargo, each unit tagged with its destination.
       for (const [g, n, to] of this.nextLoad(reg.id)) {
         const cs = this.sta(crate.id),
@@ -949,6 +1080,7 @@ export class Market {
           moved++
         }
       }
+      this.destCache.clear()
       if (moved && !quiet) this.effect('ship', crate, -1, reg.id)
     }
     this.shipments = this.shipments.filter((f) => this.clock - f.t < 300)
@@ -985,9 +1117,10 @@ export class Market {
           const src = stations.find((p) => p.r === reg.id && (p.kind === 'make' || p.kind === 'source') && p.item === g)
           if (!src || !this.exists(src)) continue
           const ss = this.sta(src.id)
-          while (budget > 0 && ss.n > 0 && cs.i[k] < crate.cap && this.rule(crate.id, g).limit !== 0) {
+          while (budget > 0 && ss.n > 0 && this.need(crate, g) > 0) {
             this.takeOne(src, g)
             cs.i[k]++
+            this.destCache.clear()
             budget--
           }
         }
@@ -995,11 +1128,11 @@ export class Market {
       if (!load && land) {
         const docker = jobs.find((j) => j.r === reg.id && j.id.endsWith('.dock') && s.hired[j.id])
         const crane = machines.find((mc) => mc.r === reg.id && mc.kind === 'crane' && s.mach[mc.id])
-        if (!docker && !crane) continue
-        let budget = (docker ? helperCarry(s.hired[docker.id].lv[1]) * 3 : 0) + (crane ? 12 : 0)
+        // Without staff the free dock hand still worked the pile, one item every few seconds.
+        let budget = docker || crane ? (docker ? helperCarry(s.hired[docker.id].lv[1]) * 3 : 0) + (crane ? 12 : 0) : Math.floor(boatPeriod(s.boat.lv) / DOCK_HAND)
         for (const [g] of this.landing(reg.id)) {
           while (budget > 0 && this.supply(land, g) > 0) {
-            const dest = this.visible(reg.id).find((q) => importsOf(q).includes(g) && this.room(q, g) > 0)
+            const dest = this.taker(reg.id, g)
             if (!dest) break
             this.takeOne(land, g)
             this.put(dest, g)
@@ -1075,7 +1208,7 @@ export class Market {
         if (mc.t > 0) continue
         mc.t = 1.4 - 0.3 * mc.lv
         for (const [g] of this.landing(r)) {
-          const dest = this.visible(r).find((q) => importsOf(q).includes(g) && this.room(q, g) > 0)
+          const dest = this.taker(r, g)
           if (!dest) continue
           this.takeOne(land, g)
           this.put(dest, g)
@@ -1096,10 +1229,12 @@ export class Market {
       // A conveyor into a crate yields to the player standing at its source with room on the stack:
       // the player transfers before machines run, so without this the belt would take every output.
       const yields = this.target === from.id && s.bag.length < this.max && m.to.some((id) => P[id]?.kind === 'ferry')
-      // Pull a new item onto the track.
+      // Pull a new item onto the track, but only while some destination can still take it: a belt into a
+      // crate must not strip the output pile for goods no open scene wants.
       mc.t -= dt
       const last = mc.items[mc.items.length - 1]
-      if (mc.t <= 0 && src.n > 0 && !yields && mc.items.length < 20 && (last === undefined || last > gap)) {
+      const wanted = m.to.reduce((a, id) => a + (P[id] ? this.need(P[id], item) : 0), 0) > mc.items.length
+      if (mc.t <= 0 && src.n > 0 && !yields && wanted && mc.items.length < 20 && (last === undefined || last > gap)) {
         this.takeOne(from, item)
         mc.items.push(0)
         mc.t = 0.12
@@ -1125,7 +1260,7 @@ export class Market {
             ok = true
           } else if (dest.kind === 'shelf' || dest.kind === 'ferry') {
             const k = dest.items.indexOf(item)
-            if (k >= 0 && ds.i[k] < dest.cap) {
+            if (k >= 0 && ds.i[k] < dest.cap && (dest.kind === 'shelf' || this.need(dest, item) > 0)) {
               ds.i[k]++
               ok = true
             }
@@ -1213,6 +1348,12 @@ export class Market {
       if (g.st === 0) {
         if (flow.kind === 'till') {
           const shelf = P[flow.use]
+          // Shoppers wander: two in three first drift to a spot along the path before they browse.
+          if (g.w === 0 && g.id % 3 !== 0) {
+            const stroll = { x: clamp(shelf.x - 9 + (g.id % 13) * 1.5, 2.5, regions[r].w - 3), y: 12.1 + (g.id % 4) * 0.3 }
+            if (this.move(g, stroll, speed * g.sp * 0.8, dt, 'g' + g.id, r)) g.w = 1
+            continue
+          }
           const spot = { x: shelf.x + ((g.id % 3) - 1) * 0.6, y: shelf.y + 1.3 + (g.id % 2) * 0.25 }
           if (this.move(g, spot, speed * g.sp, dt, 'g' + g.id, r)) {
             g.st = 1
@@ -1435,9 +1576,16 @@ export class Market {
       const k = slots(to).indexOf(cargo)
       return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
     }
-    if (to.kind === 'shelf' || to.kind === 'ferry') {
+    if (to.kind === 'shelf') {
       const k = to.items.indexOf(cargo)
       return k < 0 ? 0 : Math.max(0, to.cap - st.i[k])
+    }
+    if (to.kind === 'ferry') {
+      // A crate wants only what some open scene can still take: surplus stays on the source pile or
+      // sells locally instead of being shipped to a place that cannot use it.
+      const k = to.items.indexOf(cargo)
+      if (k < 0 || !this.canShip(to, cargo)) return 0
+      return Math.max(0, Math.min(to.cap - st.i[k], this.shipRoom(cargo, to.r) - st.i[k]))
     }
     if (to.kind === 'room') return cargo === 19 && !st.w && st.t !== 1 ? 1 : 0
     if (to.kind === 'bath' || to.kind === 'spring') return cargo === to.items[0] ? Math.max(0, to.cap - st.n) : 0

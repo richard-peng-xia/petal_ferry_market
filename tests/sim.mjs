@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 const [{ text }] = (
   await build({
     stdin: {
-      contents: "export * from './src/game';export * from './src/save';export * from './src/data';",
+      contents: "export * from './src/game';export * from './src/save';export * from './src/data';export * from './src/guide';",
       resolveDir: process.cwd(),
     },
     bundle: true,
@@ -62,13 +62,16 @@ if (process.argv[1].endsWith('sim.mjs')) {
     m.s.player = { x: byId['v.till'].x + 0.9, y: byId['v.till'].y + 1.6 }
     tick(m, 1)
     assert(s.cash >= 12, 'collected ' + s.cash)
-    // Movement is snappy: full speed within a quarter second, and it stops just as fast.
+    // Movement is gentle: most of the top speed (2.6 tiles/s) within a third of a second, full speed by
+    // three quarters, and a glide to a stop over the same time.
     m.axis = { x: 1, y: 0 }
     tick(m, 0.3)
-    assert(m.vel.x > 3.1 && m.vel.x <= 3.5, 'accelerated gently to ' + m.vel.x)
+    assert(m.vel.x > 2.0 && m.vel.x < 2.5, 'accelerated gently to ' + m.vel.x)
+    tick(m, 0.5)
+    assert(m.vel.x > 2.55 && m.vel.x <= 2.6, 'reached top speed ' + m.vel.x)
     m.axis = { x: 0, y: 0 }
-    tick(m, 0.35)
-    assert(m.vel.x < 0.3, 'stopped smoothly to ' + m.vel.x)
+    tick(m, 0.4)
+    assert(m.vel.x < 0.3 && m.vel.x > 0.02, 'stopped smoothly to ' + m.vel.x)
     log('PASS stacking, shelf, queue, register, coins', s.cash, 'cash', s.guests.length, 'guests')
   }
   // 1b. Delivery boat: goods in the village crate reach the apothecary and the café on the next trip.
@@ -83,27 +86,37 @@ if (process.argv[1].endsWith('sim.mjs')) {
     s.guests = []
     let arrived = false
     const landed = (r, g) => (m.landing(r).find(([x]) => x === g) || [g, 0])[1]
-    for (let i = 0; i < 40 * 30 && !arrived; i++) {
+    // The boat loads on one call and unloads on the next, so goods ride it visibly for a whole period.
+    // The free dock hand then carries arrivals on, so count the landing pile and the counters together.
+    const hillHoney0 = () => landed(1, 22) + m.sta('h.shelf').i[byId['h.shelf'].items.indexOf(22)]
+    const innBouquets = () => landed(2, 5) + m.sta('i.cshelf').i[byId['i.cshelf'].items.indexOf(5)]
+    let afloat = false
+    for (let i = 0; i < 75 * 30 && !arrived; i++) {
       m.step(1 / 30)
       s.guests = []
-      arrived = landed(1, 22) === 5 && landed(2, 5) === 3
+      if (s.boat.cargo.length) afloat = true
+      arrived = hillHoney0() === 5 && innBouquets() === 3
     }
+    assert(afloat, 'cargo rode the boat between two calls')
     assert(arrived, 'boat delivered to the landing piles: hill ' + JSON.stringify(m.landing(1)) + ' inn ' + JSON.stringify(m.landing(2)))
     assert.equal(m.sta('v.ferry').i.reduce((a, b) => a + b, 0), 0, 'crate emptied: ' + m.sta('v.ferry').i)
     assert(m.missing(byId['i.cshelf']).some(([g, r]) => g === 16 && r === 1), 'café reports missing tea from the hillside')
-    // The player carries arrivals from the landing pile to the counter.
+    // The player can carry arrivals from the landing pile to the counter too.
     s.region = 2
+    m.sta('i.land').i[G.landOf(2).items.indexOf(5)] = 3
     at(m, 'i.land', 0, 0.3)
     tick(m, 1)
     assert(s.bag.includes(5), 'player picked bouquets off the landing pile: ' + s.bag)
     at(m, 'i.cshelf')
     tick(m, 1)
     assert(m.sta('i.cshelf').i[0] >= 1, 'bouquets reached the café shelf')
-    // Offline: a full crate is delivered while the game was closed.
+    // Offline: a full crate is delivered while the game was closed, and the free dock hand puts it on the shelf.
+    const hillHoney = () => landed(1, 22) + m.sta('h.shelf').i[byId['h.shelf'].items.indexOf(22)] + s.boat.cargo.filter((c) => c.g === 22).length
+    const hadHoney = hillHoney()
     m.sta('v.ferry').i[crate.items.indexOf(22)] = 8
     s.at -= 3600e3
     G.settle(s)
-    assert(landed(1, 22) >= 8 || s.boat.cargo.includes(22), 'offline trips moved the honey: ' + JSON.stringify(m.landing(1)))
+    assert(hillHoney() >= hadHoney + 8, 'offline trips moved the honey: ' + hillHoney() + ' vs ' + hadHoney)
     log('PASS delivery boat: crate → boat → landing piles → counter, offline trips')
   }
   // 1c. Shipping staff: a clerk fills the village crate, a dock worker empties the inn's landing pile.
@@ -157,6 +170,12 @@ if (process.argv[1].endsWith('sim.mjs')) {
     const openDests = m.destinations(7, 0).length
     assert(openDests < 2 || autoJam.length >= 2, 'auto mode shares jam between scenes: ' + JSON.stringify(autoJam) + ' of ' + openDests)
     assert(autoJam.reduce((a, [, n]) => a + n, 0) === 12, 'auto mode ships the whole crate: ' + JSON.stringify(autoJam))
+    // 1.9.0: more buyers. Roasted tea sells at the café and the night stall, lanterns at the village market
+    // and the market street, herbal tea at the seafood stall; the crates follow the data.
+    assert([2, 4].every((r) => G.shipTargets(33, 7).some((q) => q.r === r)), 'roasted tea has buyers at the inn and the night market')
+    assert([0, 3].every((r) => G.shipTargets(25, 4).some((q) => q.r === r)), 'lanterns have buyers at the village and the town')
+    assert(G.shipTargets(16, 1).some((q) => q.r === 5), 'herbal tea has a buyer at the pier')
+    assert(G.crateOf(7).items.includes(33) && G.landOf(2).items.includes(33), 'crate and landing lists follow the new buyers')
     // Offline: with staff hired, crates fill and landings empty between boats.
     m.sta('v.wrap').n = 8
     s.boat.cargo = []
