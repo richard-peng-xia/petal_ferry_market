@@ -21,7 +21,7 @@ import {
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
-import { townBuilding, roadTile, roadStrip, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard, guardPiece, critter } from './art'
+import { townBuilding, roadTile, roadStrip, roadPatch, roadMask, noRoadIcon, footPoor, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard, guardPiece, critter } from './art'
 import { GUARD, guardDef, gsize, gmiddle, pathCells, GCOLS, GROW0, GROW1, FIELD_X, reachOf, pestDefs } from './guard'
 import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1, COLS, middle as townMiddle } from './town'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
@@ -95,26 +95,55 @@ export class Island extends Phaser.Scene {
     const roads = new Set(tw.road)
     const isRoad = (x: number, y: number) => roads.has(cell(x, y)) || isSquare(cell(x, y))
     const g = this.ghost
-    const stroke = new Set(g && g.k === 'road' ? g.cells : [])
-    // Roads, baked into strips of 22 cells that are redrawn only when the roads change.
+    // Roads, baked into strips of 22 cells. (1.22.0: when roads change, only the cells around the changed
+    // ones are painted again, in place, instead of every strip: no hitch when a road is laid.)
+    const STRIP = 22
     const key = tw.road.length + ':' + tw.road.reduce((a, c) => (a * 31 + c) % 1e9, 7)
     if (key !== this.roadKey) {
-      for (const k of this.roadStrips) this.textures.remove(k)
-      this.roadStrips = []
+      const changed: number[] = []
+      for (const c of roads) if (!this.roadSet.has(c)) changed.push(c)
+      for (const c of this.roadSet) if (!roads.has(c)) changed.push(c)
+      // (A whole new town, or most of it, is simply baked again.)
+      if (!this.roadKey || changed.length > 160) {
+        for (const k of this.roadStrips) this.textures.remove(k)
+        this.roadStrips = []
+        this.roadTex.clear()
+        this.roadGen++
+      } else
+        for (const [x0, tex] of this.roadTex) {
+          const x1 = Math.min(COLS, x0 + STRIP)
+          const near = changed.filter((c) => c % COLS >= x0 - 2 && c % COLS < x1 + 2)
+          if (!near.length) continue
+          roadPatch(tex.getSourceImage() as HTMLCanvasElement, x0, x1, isRoad, near.map((c) => cellXY(c)))
+          tex.refresh()
+        }
       this.roadKey = key
-      this.roadGen++
+      this.roadSet = roads
     }
-    const STRIP = 22
     for (let x0 = 0; x0 < COLS; x0 += STRIP) {
       const x1 = Math.min(COLS, x0 + STRIP)
       if (Math.abs(((x0 + x1) / 2) * X - this.cx) > range + (STRIP / 2) * X) continue
       const k = 'roads' + this.roadGen + '_' + x0
       if (!this.textures.exists(k)) {
         const cells = tw.road.map((c) => cellXY(c)).filter(([x]) => x >= x0 && x < x1)
-        this.textures.addCanvas(k, roadStrip(x0, x1, ROW1 + 1, isRoad, cells))
+        const tex = this.textures.addCanvas(k, roadStrip(x0, x1, ROW1 + 1, isRoad, cells))
+        if (tex) this.roadTex.set(x0, tex)
         this.roadStrips.push(k)
       }
       this.image(k, x0 * X + ((x1 - x0) * X + 8) / 2, ((ROW1 + 1) * Y + 8) / 2, (x1 - x0) * X + 8, (ROW1 + 1) * Y + 8, -4)
+    }
+    // Cells just laid pop up over the strip for a moment (1.22.0).
+    for (const [c, at] of this.roadPops) {
+      const age = this.seconds - at
+      if (age > 0.3 || s.motion) {
+        if (age > 0.3) this.roadPops.delete(c)
+        continue
+      }
+      if (age < 0) continue
+      const [x, y] = cellXY(c)
+      const k = 1 + Math.sin((age / 0.3) * Math.PI) * 0.18
+      const mask = roadMask(x, y, isRoad)
+      this.image('road' + mask, (x + 0.5) * X, (y + 0.5) * Y, (X + 8) * k, (Y + 8) * k, -3.9, () => roadTile(mask)).setAlpha(1 - age / 0.3)
     }
     if (this.selRoad >= 0) {
       const [x, y] = cellXY(this.selRoad)
@@ -122,6 +151,8 @@ export class Island extends Phaser.Scene {
     }
     const lit = this.shadeAlpha > 0.22
     const bob = s.motion ? 0 : Math.sin(this.seconds * 4) * 4
+    // (With the road tool out the buildings are see-through, so the roads behind them show, 1.22.0.)
+    const see = this.buildOn && this.roadMode ? 0.42 : 1
     for (const b of tw.b) {
       if (g && g.moving === b.i) continue
       const d = townDef[b.k]
@@ -137,17 +168,22 @@ export class Island extends Phaser.Scene {
       if (b.p < 1) {
         // A building site (1.19.0): the scaffolding, the building showing through as it goes up, how far
         // along it is, and sparks while the builder works on it.
-        this.image('tb_' + b.k + '_' + b.r + '_0_' + (b.i % 6), cx, by - (H / 2 - 12), W, H, by - 0.5, () => townBuilding(b.k, b.r, w, h, false, b.i)).setAlpha(0.15 + 0.6 * b.p)
-        this.image('site' + w + 'x' + h, cx, by - (H / 2 - 12), W, H, by, () => townSite(w, h))
+        this.image('tb_' + b.k + '_' + b.r + '_0_' + (b.i % 6), cx, by - (H / 2 - 12), W, H, by - 0.5, () => townBuilding(b.k, b.r, w, h, false, b.i)).setAlpha((0.15 + 0.6 * b.p) * see)
+        this.image('site' + w + 'x' + h, cx, by - (H / 2 - 12), W, H, by, () => townSite(w, h)).setAlpha(see)
         this.text(t('ui.town.site', { n: Math.floor(b.p * 100) }), cx, by - h * Y - 110, true, b.p, by + 2)
         const hb = s.hands['z.build']
         if (hb && Math.hypot(hb.x - cx / X, hb.y - (b.y + h + 0.45)) < 0.5 && !s.motion)
           for (let j = 0; j < 3; j++) this.icon('spark', cx - 30 + ((this.seconds * 90 + j * 37) % 60), by - 40 - ((this.seconds * 140 + j * 50) % 50), 0.5, by + 3)
-      } else this.image('tb_' + b.k + '_' + b.r + '_' + (lit ? 1 : 0) + '_' + (b.i % 6), cx, by - (H / 2 - 12) * k, W * (2 - k), H * k, by, () => townBuilding(b.k, b.r, w, h, lit, b.i))
+      } else this.image('tb_' + b.k + '_' + b.r + '_' + (lit ? 1 : 0) + '_' + (b.i % 6), cx, by - (H / 2 - 12) * k, W * (2 - k), H * k, by, () => townBuilding(b.k, b.r, w, h, lit, b.i)).setAlpha(see)
       if (b.k === 'fountain' && b.p >= 1 && !s.motion) for (let j = 0; j < 3; j++) this.icon('spark', cx - 20 + j * 20, by - 80 - ((this.seconds * 60 + j * 21) % 30), 0.35, by + 1)
       if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
-      if (b.p >= 1 && !m.townHasRoad(b)) this.text(t('ui.noroad'), cx, by - h * Y - 150 + bob, true, -1, by + 2)
-      else if (this.buildOn && d.home && b.p >= 1) this.text(t('ui.town.home', { n: b.n, max: d.home, joy: m.homeJoys.get(b.i) ?? tw.joy }), cx, by - h * Y - 120, false, -1, by + 2)
+      // A building no road joins to the square: a sign above it (1.22.0), bobbing; its name in build mode.
+      if (!d.deco && !m.townHasRoad(b)) {
+        const top = by - h * Y - 150 + bob
+        const pulse = s.motion ? 1 : 1 + Math.sin(this.seconds * 5) * 0.06
+        this.image('noroad', cx, top, 64 * pulse, 64 * pulse, 900, () => noRoadIcon())
+        if (this.buildOn) this.text(t('ui.noroad'), cx, top + 48, true, -1, 901)
+      } else if (this.buildOn && d.home && b.p >= 1) this.text(t('ui.town.home', { n: b.n, max: d.home, joy: m.homeJoys.get(b.i) ?? tw.joy }), cx, by - h * Y - 120, false, -1, by + 2)
     }
     // Litter on the roads (1.19.0).
     for (const c of tw.litter) {
@@ -169,16 +205,10 @@ export class Island extends Phaser.Scene {
     // The grid over the area the town may use at its level.
     const right = AREA[Math.min(tw.lv, AREA.length - 1)] + 1
     this.image('tgrid' + right, ((1 + right) / 2) * X, ((ROW0 + ROW1) / 2) * Y, (right - 1) * X, (ROW1 - ROW0) * Y, -3.6, () => townGrid(right - 1, ROW1 - ROW0)).setAlpha(0.7)
+    this.drawRoadDraft(roads)
     if (!g) return
     const d = townDef[g.k]
-    if (g.k === 'road') {
-      for (const c of stroke) {
-        const [x, y] = cellXY(c)
-        const free = !roads.has(c) && !isSquare(c)
-        this.image('road15', (x + 0.5) * X, (y + 0.5) * Y, X + 8, Y + 8, -3.5, () => roadTile(15)).setAlpha(0.75)
-        this.image(free && g.ok ? 'foot1' : 'foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.4, () => footCell(free && g.ok))
-      }
-    } else {
+    {
       const [w, h] = townSize(d, g.r)
       const cx = (g.x + w / 2) * X,
         by = (g.y + h) * Y
@@ -196,6 +226,55 @@ export class Island extends Phaser.Scene {
     // The big handle to drag the ghost with (above it).
     const hd = this.handleCell()!
     this.image('drag', hd.x * X, hd.y * Y + bob, 84, 84, 965, () => dragHandle())
+  }
+  // The road tool's stroke, or 自动连路's plan (1.22.0): each cell as the road it will be, joined to the
+  // roads and the square around it and to the rest of the stroke (the existing roads it meets are drawn
+  // joined too), popping up as it appears; green where it goes, red where it cannot, amber past what the
+  // coins cover; for the eraser, the road to take up in red.
+  private drawRoadDraft(roads: Set<number>) {
+    const dr = this.roadDraft
+    if (!dr) return
+    const s = this.market.s
+    const cost = townDef.road.cost
+    const can = Math.floor(s.cash / cost)
+    const adds = new Set(dr.erase ? [] : dr.cells.filter((c) => dr.state.get(c) === 'new'))
+    const gone = new Set(dr.erase ? dr.cells.filter((c) => dr.state.get(c) === 'del') : [])
+    const isRoad = (x: number, y: number) => {
+      const c = cell(x, y)
+      return x >= 0 && x < COLS && !gone.has(c) && (roads.has(c) || isSquare(c) || adds.has(c))
+    }
+    let n = 0
+    const touched = new Set<number>()
+    for (const c of dr.cells) {
+      const st = dr.state.get(c)
+      if (st === 'skip') continue
+      const [x, y] = cellXY(c)
+      const age = this.seconds - (dr.born.get(c) ?? -9)
+      if (age < 0) continue
+      const pop = s.motion || age > 0.18 ? 1 : 0.6 + Math.sin((age / 0.18) * Math.PI * 0.75) * 0.55
+      const px = (x + 0.5) * X,
+        py = (y + 0.5) * Y
+      if (st === 'del') {
+        this.image('foot0', px, py, X * pop, Y * pop, -3.3, () => footCell(false)).setAlpha(0.95)
+        this.icon('dust', px, py - 6, 0.35, -3.2).setAlpha(0.6)
+        continue
+      }
+      if (st === 'new') {
+        n++
+        const mask = roadMask(x, y, isRoad)
+        this.image('road' + mask, px, py, (X + 8) * pop, (Y + 8) * pop, -3.5, () => roadTile(mask)).setAlpha(dr.plan ? 0.9 : 1)
+        const ok = n <= can
+        this.image(ok ? 'foot1' : 'footpoor', px, py, X, Y, -3.4, () => (ok ? footCell(true) : footPoor())).setAlpha(ok ? 0.55 : 0.85)
+        for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) touched.add(cell(x + dx, y + dy))
+      } else if (st === 'bad') this.image('foot0', px, py, X * pop, Y * pop, -3.4, () => footCell(false)).setAlpha(0.9)
+    }
+    // Roads the stroke meets, joined to it.
+    for (const c of touched)
+      if (roads.has(c) && !adds.has(c)) {
+        const [x, y] = cellXY(c)
+        const mask = roadMask(x, y, isRoad)
+        this.image('road' + mask, (x + 0.5) * X, (y + 0.5) * Y, X + 8, Y + 8, -3.6, () => roadTile(mask))
+      }
   }
   // 守护田园 (1.20.0): the defenses, the watchdogs, the pests (hopping rabbits, crows flapping, those that
   // run off), and in build mode the grid off the paths, each defense's reach and the ghost.
@@ -322,9 +401,12 @@ export class Island extends Phaser.Scene {
     return { x: p.x / X, y: p.y / Y }
   }
   // Screen position (canvas pixels) of a world point; used by the tests to tap stations.
+  // (1.22.0: Phaser zooms about the middle of the view, so the zoom applies around it, not around scroll.)
   screenOf(p: { x: number; y: number }) {
     const cam = this.cameras.main
-    return { x: (p.x * X - cam.scrollX) * cam.zoom, y: (p.y * Y - cam.scrollY) * cam.zoom }
+    const mx = cam.scrollX + cam.width / 2,
+      my = cam.scrollY + cam.height / 2
+    return { x: (p.x * X - mx) * cam.zoom + cam.width / 2, y: (p.y * Y - my) * cam.zoom + cam.height / 2 }
   }
   private image(key: string, x: number, y: number, w: number, h: number, depth: number, make?: () => HTMLCanvasElement) {
     if (!this.textures.exists(key)) this.textures.addCanvas(key, make ? make() : makeSprite(key))
@@ -406,17 +488,40 @@ export class Island extends Phaser.Scene {
   private shade?: Phaser.GameObjects.Rectangle
   shadeAlpha = 0 // how strong the day/night and rain tint is right now (for tests)
   // Town build mode (1.18.0): the camera follows `buildFocus` instead of the player; `ghost` is the
-  // building being placed or moved (with a road stroke's cells), `selB`/`selRoad` what is selected.
+  // building being placed or moved, `selB`/`selRoad` what is selected.
+  // 1.22.0: `buildFocus` is the middle of the view in cells (y NaN: the usual height), `buildZoom` the
+  // pinch zoom, `buildDirect` set while a finger moves the view (it then follows the finger exactly),
+  // `buildBar` the height of the build bar (canvas px); the road tool's stroke or 自动连路 plan is
+  // `roadDraft`, and `roadMode` shows the buildings see-through so the roads behind them show.
   buildOn = false
   private roadKey = ''
   private roadGen = 0
   private roadStrips: string[] = []
+  private roadTex = new Map<number, Phaser.Textures.CanvasTexture>() // strip start → its picture
+  private roadSet = new Set<number>() // the roads the strips show
+  private roadPops = new Map<number, number>() // cells just laid → when (a little pop)
   buildFocus: { x: number; y: number } | null = null
+  buildZoom = 1
+  buildDirect = false
+  buildBar = 0
+  roadMode = false
+  roadDraft: { cells: number[]; state: Map<number, string>; erase: boolean; plan: boolean; born: Map<number, number> } | null = null
   ghost: { k: string; x: number; y: number; r: number; ok: boolean; cells: number[]; moving: number } | null = null
   selB = -1
   selRoad = -1
   private gbirds: { x: number; y: number; fly: number; home: { x: number; y: number }; back: number }[] = []
   private gbirdRegion = -1
+  // The zoom with no pinch, and the size of the view (canvas px).
+  baseZoom() {
+    return Math.min(this.scale.width / 1110, this.scale.height / 660)
+  }
+  viewSize(): [number, number] {
+    return [this.scale.width, this.scale.height]
+  }
+  // Cells just laid pop up for a moment.
+  popRoads(cells: number[]) {
+    for (const [k, c] of cells.entries()) this.roadPops.set(c, this.seconds + Math.min(0.4, k * 0.012))
+  }
   focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
     this.focus = { x: p.x, y: p.y, until: this.seconds + seconds, id }
   }
@@ -1194,7 +1299,8 @@ export class Island extends Phaser.Scene {
       W = this.scale.width,
       H = this.scale.height
     this.next = 0
-    const zoom = this.overview ? Math.min(W / (reg.w * X + 120), H / (HEIGHT * Y + 40)) : Math.min(W / 1110, H / 660)
+    // (In build mode two fingers or ＋/－ zoom, 1.22.0.)
+    const zoom = this.overview ? Math.min(W / (reg.w * X + 120), H / (HEIGHT * Y + 40)) : Math.min(W / 1110, H / 660) * (this.buildOn ? this.buildZoom : 1)
     const half = W / zoom / 2
     const worldW = reg.w * X
     const leftEdge = Math.min(half - 40, half + 8)
@@ -1205,15 +1311,23 @@ export class Island extends Phaser.Scene {
     const vertical = H / zoom / 2
     const high = Math.min(389, vertical - 37)
     const low = Math.max(high, HEIGHT * Y - vertical)
-    // (In build mode the view sits low enough that every buildable row shows above the build bar.)
-    const destY = this.overview ? (HEIGHT * Y) / 2 : this.buildOn ? Math.max(high, Math.min(vertical + 150, 500)) : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
-    if (this.first || s.motion) {
+    // (In build mode the view sits low enough that every buildable row shows above the build bar; since
+    // 1.22.0 a finger can move it up and down too, within the scene and the bar.)
+    let destY = this.overview ? (HEIGHT * Y) / 2 : this.buildOn ? Math.max(high, Math.min(vertical + 150, 500)) : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
+    if (this.buildOn && this.buildFocus && !this.overview) {
+      const usual = destY
+      if (!isNaN(this.buildFocus.y)) destY = clamp(this.buildFocus.y * Y, Math.min(usual, vertical - 60), Math.max(usual, HEIGHT * Y - vertical + this.buildBar / zoom))
+      // (What the view can reach is what the focus is: a pan past the edge does not have to come back.)
+      this.buildFocus.x = dest / X
+      if (!isNaN(this.buildFocus.y)) this.buildFocus.y = destY / Y
+    }
+    if (this.first || s.motion || (this.buildOn && this.buildDirect)) {
       this.cx = dest
       this.cy = destY
     } else {
-      const ease = 1 - Math.exp(-dt * 4),
-        deadX = 70,
-        deadY = 30
+      const ease = 1 - Math.exp(-dt * (this.buildOn ? 10 : 4)),
+        deadX = this.buildOn ? 0 : 70,
+        deadY = this.buildOn ? 0 : 30
       const dx = dest - this.cx,
         dy = destY - this.cy
       if (Math.abs(dx) > deadX) this.cx += (dx - Math.sign(dx) * deadX) * ease
@@ -1505,6 +1619,15 @@ export class Island extends Phaser.Scene {
           const h = j * 0.39
           this.icon(j % 3 ? 'spark' : 'coin', this.cx + Math.cos(h) * rr * 300, Y0 - Math.sin(h) * rr * 200, 0.8 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.3 - rr))
         }
+        continue
+      }
+      // A building a road has just reached (1.22.0): sparkles and 连上路啦.
+      if (a.kind === 'linked') {
+        for (let j = 0; j < 8 * many; j++) {
+          const h = j * 0.79
+          this.icon(j % 2 ? 'spark' : 'star', X0 + Math.cos(h) * rr * 90, Y0 - 110 - Math.sin(h) * rr * 60, 0.55 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        if (rr < 1.3) this.text(t('ui.road.linked'), X0, Y0 - 170 - rr * 30, true, -1, 953)
         continue
       }
       if (a.kind === 'finish' || a.kind === 'wish') {

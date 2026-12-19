@@ -635,6 +635,39 @@ Routing (169 routes in all, none without a job); the supply shed's rows:
 
 **Performance (both scenes).** Every building, road tile and pest uses the scene's pooled images (no new objects per frame), only what is near the camera is drawn, building pictures are cached per kind/turn/night, and scenes the player is not in run a light simulation (residents walk in straight lines off screen).
 
+### 7j. The road tool (1.22.0)
+
+Road building in the town was slow and unresponsive on the iPad. Diagnosed first, in a headless browser at iPad size with touch input, on a grown town (65 buildings, 117 road cells), ranked by impact:
+
+1. **A one-finger drag painted only if it started on the road ghost** (one cell, or its handle above it); anywhere else it panned the map. A drag starting two cells from the ghost moved the view eight cells and laid nothing.
+2. **One road took five steps, and the tool closed after each:** tap 小路 → the ghost appears in the middle of the view, not where the road should go → drag it to the start → paint → ✓; after ✓ the ghost was gone, so the next road began again with the card. Touching the ghost again to extend a stroke threw the unconfirmed stroke away.
+3. **Taking road up was one cell per two taps** (tap a cell, then 拆除); no dragging.
+4. **The stroke was not under the finger:** it kept the offset from where the ghost was grabbed (from the handle, about two rows below the finger), after an 8 px dead zone.
+5. **A weak preview:** the stroke showed as plain cross tiles under green squares, below the buildings (tall houses hid it), not joined to anything; a cell count but no price; cells that could not take road were skipped silently; and ✓ refused the whole stroke when the coins did not cover all of it.
+6. **No two-finger gestures and no zoom:** a second finger took over as a pan; the view showed about 18 × 12 cells. In build mode the camera also followed the finger with easing and a 70 px dead zone, so panning was not 1:1.
+7. **A hitch on every road change:** all visible road strips were baked again in the next frame (9–12 ms of drawing; a 26–42 ms frame in the big town).
+8. **Latency once a stroke was painting was fine:** the tile under the finger was drawn 1–3 ms after the move reached the page, within the frame. The headless browser itself takes about 50 ms to deliver any touch (the same for walking), which is not the game's.
+9. No redo.
+
+**The road tool.** 小路 turns it on, and it stays on (through any number of strokes) until 退出铺路. The bar becomes big buttons: 画路 / 直线 / 橡皮 (one switch), 自动连路, 撤销, 重做, 退出铺路; the cards step aside; the buildings turn see-through so the roads behind them show.
+
+- *画路:* one finger down paints the cell under it at once, and every cell the finger passes over: between two touch samples, however far apart (a fast swipe), the cells along the line are filled in side by side, never corner to corner. Going back over the last cell takes it out again.
+- *直线:* from the cell pressed to the cell under the finger, a straight road, or an L with one corner (along the first way the finger went, then the other); it follows the finger until it lifts.
+- *橡皮:* every road cell the finger passes over is marked to come up (red); lifting takes them up, 80 % back.
+- *Preview and price:* while the finger is down the stroke shows as the road it will be, each tile joined to its neighbours, to the roads it meets (which are drawn joined too) and to the square, popping up as it appears with a soft tick that rises along the stroke; green where it can go, red where it cannot (a building, the square, land not open yet), amber past what the coins cover. The price floats above the finger (铺14格 · 700; 还差… when short; 拆7格 · 返还280 for the eraser) and on the info line. Lifting lays it all as one action (and one undo): as much as the coins cover, the tiles popping into place, and a little chime and sparkle (连上路啦！) for each building that the road has just joined to the square.
+- *Roads join themselves:* every tile is drawn for its neighbours (straight, corner, T, crossing, end), so corners and junctions need nothing.
+- *撤销 / 重做:* the last 30 actions, for roads, the eraser and buildings (placing, moving, removing); a new action forgets what was undone; redo refuses (and keeps) what no longer fits.
+- *Two fingers* pan and pinch-zoom the map (0.55× to 1.8×) and never lay anything: a second finger arriving mid-stroke drops the stroke. ＋ / － on the right zoom too. One finger outside the road tool pans as before, now 1:1 with the finger and up and down as well.
+- *Snapping:* the cell under the finger, every time; a finger past the edge of the land slides along it. Near the left or right edge of the screen the view moves on at a steady 8 cells a second while drawing or dragging a ghost.
+- *自动连路* (in the road tool, or on a selected building no road reaches): the shortest roads from the square's network to every building that has none (or to the selected one), over free land, using any loose road already there for free; later buildings may use the roads planned for earlier ones. The plan shows first, with its price and how many buildings it joins up (and how many it cannot reach); ✓ 铺上 lays it, ✕ drops it.
+- *Buildings without a road* carry a round sign (a bit of road and a red !) above them, bobbing, everywhere in the town; in build mode with 缺路 under it; the info line counts them (2栋还没连上路).
+
+**Responsiveness.** A stroke is only a list of cells while the finger is down: each move adds the new cells (a few comparisons) and nothing else; the stroke is drawn from it in the next frame (the move is handled → the tile is on screen in 1–3 ms, within the frame). Everything heavier waits for the finger to lift: the roads are laid (1–4 ms), the shops' routes, the residents' paths and happiness follow in the next steps as usual, and the save waits 250 ms (several changes in a row are saved once). The road picture is no longer baked again whole: only the 3 × 3 cells around each changed cell are painted again in place (2–3 ms for 40 cells), so laying a long road shows no hitch (the longest frame after laying: 20–24 ms, against 26–42 ms before, in the headless browser where idle frames vary as much). Drawing a long road in the big town holds 60 frames a second.
+
+**The same for buildings and defenses.** In build mode everywhere (the town's buildings and decorations, 守护田园's defenses): two fingers pan and pinch-zoom; a second finger while dragging a ghost puts it back where it was and places nothing; the ghost is grabbed anywhere on it, within a cell around it or by its handle; its price is on ✓ (✓ 放在这里 · 1,000); and 重做 sits beside 撤销.
+
+**Save.** Unchanged (schema 16): roads are still the list of their cells. A town saved by 1.21.0 (tests/fixtures/v16-town.txt) loads with every road, building and defense exactly where it was. Loading or importing a save now also forgets the previous save's undo and redo history and road cache, and lays the town's shops out for the loaded town (before, after an import the shop counters stayed where the previous save had them, out of sight, until the town next changed, and 撤销 could have replayed an action from the save that was loaded before).
+
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
 Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, honeycomb 2 per 6 s, mint 2 per 4 s, mum 2 per 6 s, osm 2 per 8 s (herbs grow at 0.3× when dry; water lasts 75 s), well 2 per 0.6 s, lotus 3 per 4 s (cap 16), flour 1 per 4 s, paper 1 per 2.4 s, coloured paper 2 per 3.5 s, candle 1 per 5 s, sugar 2 per 4 s.

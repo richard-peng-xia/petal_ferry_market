@@ -3458,6 +3458,12 @@ export function townGrid(cols: number, rows: number) {
     for (let y = 0; y <= rows; y++) line('#ffffff55', 1.2, 0, y * Y, cols * X, y * Y)
   })
 }
+// A road cell the coins do not stretch to (1.22.0): amber.
+export function footPoor() {
+  return canvas(X, Y, () => {
+    b(2, 2, X - 4, Y - 4, 6, '#ffb84a77', '#d8841a', 2.5)
+  })
+}
 export function footCell(ok: boolean) {
   return canvas(X, Y, () => {
     b(2, 2, X - 4, Y - 4, 6, ok ? '#5fd27a66' : '#ff6b5a77', ok ? '#2f9a4a' : '#c8382a', 2.5)
@@ -3509,13 +3515,54 @@ export function dragHandle() {
 // to its neighbours (`isRoad`). Roads change only when the player builds, so the renderer draws a few of
 // these instead of one image per cell.
 const roadTiles = new Map<number, HTMLCanvasElement>()
+// Which neighbours a road cell joins (up 1, right 2, down 4, left 8).
+export const roadMask = (x: number, y: number, isRoad: (x: number, y: number) => boolean) =>
+  (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0)
+const tileOf = (mask: number) => {
+  if (!roadTiles.has(mask)) roadTiles.set(mask, roadTile(mask))
+  return roadTiles.get(mask)!
+}
+// (Tiles are drawn row by row, left to right, so a strip painted again in parts comes out the same.)
+const byRow = (a: [number, number], b: [number, number]) => a[1] - b[1] || a[0] - b[0]
 export function roadStrip(x0: number, x1: number, rows: number, isRoad: (x: number, y: number) => boolean, cells: [number, number][]) {
   return canvas((x1 - x0) * X + 8, rows * Y + 8, () => {
-    for (const [x, y] of cells) {
-      const mask = (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0)
-      if (!roadTiles.has(mask)) roadTiles.set(mask, roadTile(mask))
-      c.drawImage(roadTiles.get(mask)!, (x - x0) * X, y * Y)
-    }
+    for (const [x, y] of [...cells].sort(byRow)) c.drawImage(tileOf(roadMask(x, y, isRoad)), (x - x0) * X, y * Y)
+  })
+}
+// Paint a strip again around some changed cells only (1.22.0): each cell's 3×3 neighbourhood is cleared
+// and every road tile that reaches into it is drawn again, clipped to it, in the strip's order.
+export function roadPatch(cv: HTMLCanvasElement, x0: number, x1: number, isRoad: (x: number, y: number) => boolean, changed: [number, number][]) {
+  const g = cv.getContext('2d')!
+  for (const [cx, cy] of changed) {
+    const ax = Math.max(x0, cx - 1),
+      bx = Math.min(x1 - 1, cx + 1)
+    if (ax > bx) continue
+    const left = (ax - x0) * X,
+      top = (cy - 1) * Y,
+      w = (bx - ax + 1) * X + (bx === x1 - 1 ? 8 : 0),
+      h = 3 * Y
+    g.save()
+    g.beginPath()
+    g.rect(left, top, w, h)
+    g.clip()
+    g.clearRect(left, top, w, h)
+    const tiles: [number, number][] = []
+    for (let y = cy - 2; y <= cy + 1; y++) for (let x = Math.max(x0, ax - 1); x <= bx; x++) if (isRoad(x, y) && y >= 0) tiles.push([x, y])
+    for (const [x, y] of tiles.sort(byRow)) if (isRoad(x, y)) g.drawImage(tileOf(roadMask(x, y, isRoad)), (x - x0) * X, y * Y)
+    g.restore()
+  }
+}
+// A building no road joins to the square yet (1.22.0): a round sign with a bit of road and a red "!".
+export function noRoadIcon() {
+  return canvas(72, 72, () => {
+    c.translate(36, 36)
+    e(0, 2, 30, 30, '#00000022')
+    e(0, 0, 29, 29, '#fffdf4', '#e0533f', 4)
+    b(-17, -4, 34, 14, 5, '#e6d6b4', '#c4ae86', 2)
+    for (const x of [-9, 1, 10]) e(x, 3, 3, 2, '#d8c6a0')
+    e(15, -15, 11, 11, '#e0533f', '#ffffff', 2.5)
+    b(13.4, -22, 3.4, 9, 1.5, '#ffffff')
+    e(15.1, -9.6, 1.9, 1.9, '#ffffff')
   })
 }
 // The board the residents' wishes are pinned to (1.19.0): a wooden frame with a sheet of paper.

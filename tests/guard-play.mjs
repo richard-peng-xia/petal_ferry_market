@@ -159,6 +159,11 @@ try {
     if (k === 'scarecrow' && x === moved[0] && y === moved[1]) continue
     if (k !== kind) {
       if (kind) await tap('#bcancel')
+      // (1.22.0: the watchdog's spot is east of the view; one finger on the empty map brings it in first.)
+      if (k === 'dog') {
+        await drag(line(900, 330, 500, 330, 8))
+        await wait(300)
+      }
       await tap('#bk-' + k)
       await until((st) => st.ghost.startsWith(k), 3000)
       kind = k

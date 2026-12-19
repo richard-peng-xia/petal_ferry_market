@@ -10,7 +10,7 @@
 // SHOTS=dir saves the pictures for the pull request.
 import fs from 'node:fs'
 import { G } from './sim.mjs'
-import { page, browser, assert, errors, tap, shot, until, wait, state, closePanel, dbg } from './driver.mjs'
+import { page, browser, assert, errors, tap, shot, until, wait, state, closePanel, dbg, cellAt } from './driver.mjs'
 const out = process.env.SHOTS
 if (out) fs.mkdirSync(out, { recursive: true })
 const TOWN = G.T.TOWN
@@ -54,6 +54,19 @@ const handle = async () => (await state()).handle.split(',').map(Number)
 // Drag the ghost by its handle so that it lands on cell (x, y). (A road ghost is put there with a tap:
 // dragging a road paints.)
 async function ghostTo(x, y) {
+  // (1.22.0: a spot outside the view is brought into it first, as a finger panning there would.)
+  // (A tap there then puts the ghost by it.)
+  const [sx] = await cellAt(x, y)
+  const g0 = ghost(await state())
+  const [gx] = await cellAt(g0.x, g0.y)
+  if (sx < 90 || sx > 1060 || gx < 40 || gx > 1110) {
+    await page.evaluate((x) => (window.__pfm.scene.buildFocus.x = x + 2), x)
+    await wait(500)
+    if (g0.k !== 'road') {
+      await page.touchscreen.tap(...(await cellAt(x + 1, y + 1)))
+      await wait(150)
+    }
+  }
   for (let k = 0; k < 3; k++) {
     const g = ghost(await state())
     if (g.x === x && g.y === y) return
@@ -102,21 +115,25 @@ try {
   const p1 = await state()
   assert.equal(p1.x, p0.x, 'a drag on the map pans the view; the player does not walk')
   console.log('PASS build mode opens; dragging the map pans it')
-  // 2. A road: from the square eastwards along row 10, then up to row 6.
+  // 2. A road (1.22.0: the road tool): from the square eastwards along row 10, drawn with one finger
+  // and laid when it lifts; the tool stays on until 退出铺路. (The view is panned a little first, so the
+  // stroke stays on the screen.)
   await tap('#bk-road')
-  await until((x) => x.build === 'place' && x.ghost.startsWith('road'), 3000)
-  await ghostTo(8, 10)
+  await until((x) => x.road.startsWith('road,draw'), 3000)
   await shot('town-1-build-road-ghost')
-  const [cw, ch] = await cellPx()
-  let [hx, hy] = await handle()
-  // (The road ghost's handle sits above its cell; the stroke follows the finger's cell.)
-  await drag([...line(hx, hy, hx + 22 * cw, hy, 30)])
-  let g = ghost(await state())
-  assert(g.n >= 20, 'the stroke painted cells: ' + g.n)
+  const [a0, b0] = await cellAt(8, 10)
+  const [a1, b1] = await cellAt(17, 10)
+  await drag([...line(a0, b0, a1, b1, 12)])
+  await until((x) => num(x, 'road') >= 10, 3000)
   await shot('town-2-road-stroke')
-  await tap('#bok')
+  const [c0, d0] = await cellAt(17, 10)
+  const [c1, d1] = await cellAt(29, 10)
+  await drag([...line(c0, d0, c1, d1, 12)])
   await until((x) => num(x, 'road') >= 20, 3000)
-  console.log('PASS a road stroke of ' + num(await state(), 'road') + ' cells, laid only on ✓')
+  await tap('#rexit')
+  await until((x) => x.road.startsWith('browse'), 3000)
+  console.log('PASS a road of ' + num(await state(), 'road') + ' cells, drawn with one finger in two strokes')
+  let g
   // 3. A cottage: red on the square, green beside the road.
   await tap('#bk-cottage')
   await until((x) => x.build === 'place' && x.ghost.startsWith('cottage'), 3000)
@@ -154,7 +171,10 @@ try {
   await until((x) => x.open.split(',').includes('z.bakery'), 15000)
   await tap('#bcancel')
   console.log('PASS ghost red on the square and refused, green by the road, built with ✓; panning placed nothing')
-  // 4. Select, turn, move, remove, undo.
+  // 4. Select, turn, move, remove, undo. (1.22.0: one finger on the empty map moves the view down a
+  // little first, so the top rows are clear of the coin and basket counters.)
+  await drag(line(640, 200, 640, 360, 8))
+  await wait(300)
   const [, ch2] = await cellPx()
   // The first cottage stands at cells 9–10, 8–9. A ghost put at 9,4 tells where that is on screen
   // (four cells above it); the tap then lands on the cottage itself.

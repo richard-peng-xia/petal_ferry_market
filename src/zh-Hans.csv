@@ -926,3 +926,28 @@ msg.autoon,"Waves will now come on their own, even while you are away",以后每
 msg.autooff,Waves come when you tap Next wave,点「下一波」才会来下一波
 g.guard.mole,"Moles dig under the path: only cats and net traps catch them",鼹鼠从地底下走，只有猫咪和网兜陷阱抓得到
 g.guard.up,"Tap a defense in Build to upgrade it: honey, fish and scarves come by boat to the supply shed",在「建造」里点一下守卫就能升级：蜂蜜、鱼干、围巾这些会坐船运到补给小屋
+ui.build.redo,Redo,重做
+ui.build.noredo,Nothing to redo,没有可以重做的
+ui.road.tool.draw,Draw,画路
+ui.road.tool.line,Straight,直线
+ui.road.tool.erase,Eraser,橡皮
+ui.road.auto,Auto-connect,自动连路
+ui.road.exit,Stop roads,退出铺路
+ui.road.hint.draw,"One finger draws road, two fingers move and zoom the map",单指画路，双指移动和缩放地图
+ui.road.hint.line,"Drag from start to end: a straight road, or one with a corner",从起点拖到终点：一条直路，或者拐一个弯
+ui.road.hint.erase,"Drag along a road to take it up (80% back)",沿着路拖动就能拆掉（返还八成）
+ui.road.loose,{n} buildings have no road yet,{n}栋还没连上路
+ui.road.cost,{n} tiles · {cash},铺{n}格 · {cash}
+ui.road.poor,{n} tiles · {cash} ({lack} short),铺{n}格 · {cash}（还差{lack}）
+ui.road.some,{n} cannot go there,{n}格放不了
+ui.road.blocked,Road cannot go here,这里不能铺路
+ui.road.free,Already road,这里已经是路了
+ui.road.erase,Take up {n} tiles · {cash} back,拆{n}格 · 返还{cash}
+ui.road.erasenone,Drag over road to take it up,拖过路面就能拆
+ui.road.short,Only {n} tiles laid: not enough coins,零钱只够铺{n}格
+ui.road.lay,Lay it · {cash},铺上 · {cash}
+ui.road.plan,Auto-connect: {n} tiles · {cash} · joins {k} buildings,自动连路：铺{n}格 · {cash} · 连上{k}栋
+ui.road.planfail,{n} cannot be reached,{n}栋连不上
+ui.road.nofit,No free way to reach it,找不到能连过去的空地
+ui.road.allok,Every building already has a road,每栋房子都连上路了
+ui.road.linked,Connected!,连上路啦！

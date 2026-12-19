@@ -20,6 +20,11 @@ import {
   size as townSize,
   type Building,
   type Town,
+  occupancy,
+  isSquare,
+  AREA,
+  ROW0,
+  ROW1,
 } from './town'
 import {
   t,
@@ -134,12 +139,21 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
 // A town build action that can be undone (1.18.0).
+// (1.22.0: undone actions can be redone: `b` and `to` keep what redo needs.)
 export type TownAct =
-  | { t: 'add'; i: number; cost: number }
+  | { t: 'add'; i: number; cost: number; b?: Building }
   | { t: 'roads'; cells: number[]; cost: number }
-  | { t: 'move'; i: number; x: number; y: number; r: number }
+  | { t: 'move'; i: number; x: number; y: number; r: number; to?: [number, number, number] }
   | { t: 'del'; b: Building; refund: number }
   | { t: 'unroad'; cells: number[]; refund: number }
+// 守护田园's build actions, for undo and redo.
+type GuardAct =
+  | { t: 'add'; i: number; cost: number; d?: Defense }
+  | { t: 'move'; i: number; x: number; y: number; r: number; to?: [number, number, number] }
+  | { t: 'del'; d: Defense; refund: number }
+  | { t: 'up'; i: number; cash: number; item: number; n: number }
+// A plan for 自动连路 (1.22.0): new road cells, the buildings they join up, the ones no way reaches.
+export type RoadPlan = { cells: number[]; joins: number[]; fail: number[] }
 // A product's name (for notices inside methods where `t` is the town).
 const itemName = (g: number) => t(goods[g])
 export const fresh = () => ({
@@ -351,6 +365,7 @@ export class Market {
   constructor(public s: State) {
     // (Older saves pass through here during their migration, before they have a town.)
     applyLayout(s.town || freshTown())
+    if (s.town) this.linkedNow = this.townLinkedIds()
   }
   get max() {
     return capacity(this.s.up[0])
@@ -370,6 +385,24 @@ export class Market {
   replace(s: State) {
     this.legs.clear()
     this.s = s
+    // (1.22.0: nothing of the save that was loaded before is kept: its roads, its undo and redo, a wave.)
+    this.roadCache = null
+    this.undoStack = []
+    this.redoStack = []
+    this.guardUndo = []
+    this.guardRedoStack = []
+    this.solidCache.clear()
+    this.visibleCache.clear()
+    this.gapCache.clear()
+    this.waveT = -1
+    this.pests = []
+    this.spawnList = []
+    this.dogs.clear()
+    this.nets.clear()
+    if (s.town) {
+      applyLayout(s.town)
+      this.linkedNow = this.townLinkedIds()
+    }
     this.target = this.pin = ''
     this.hold = this.interval = 0
     this.openKey = ''
@@ -1418,12 +1451,14 @@ export class Market {
   // Defenses are placed like the town's buildings (same build mode, same undo); a wave starts with
   // 下一波 and runs only while the player is in the scene (leaving ends it, nothing lost). 1.21.0: with
   // 自动来波 on, waves come on their own every AUTO_GAP seconds and run even while the player is elsewhere.
-  private guardUndo: (
-    | { t: 'add'; i: number; cost: number }
-    | { t: 'move'; i: number; x: number; y: number; r: number }
-    | { t: 'del'; d: Defense; refund: number }
-    | { t: 'up'; i: number; cash: number; item: number; n: number }
-  )[] = []
+  private guardUndo: GuardAct[] = []
+  private guardRedoStack: GuardAct[] = []
+  // (A new action forgets what was undone, 1.22.0.)
+  private guardAct(a: GuardAct, redoing = false) {
+    this.guardUndo.push(a)
+    if (this.guardUndo.length > 30) this.guardUndo.shift()
+    if (!redoing) this.guardRedoStack = []
+  }
   nets = new Map<number, NetState>()
   autoIn = AUTO_GAP // seconds until the next wave comes on its own (自动来波)
   lastUp = -1 // the defense upgraded last (for its banner)
@@ -1444,7 +1479,7 @@ export class Market {
     this.s.cash -= d.cost
     const b: Defense = { i: this.s.guard.next++, k, x, y, r: d.turn ? r % 4 : 0, lv: 1 }
     this.s.guard.d.push(b)
-    this.guardUndo.push({ t: 'add', i: b.i, cost: d.cost })
+    this.guardAct({ t: 'add', i: b.i, cost: d.cost })
     this.commit()
     this.effect('built', { x: gmiddle(b).x, y: b.y + gsize(d, b.r)[1] }, b.i, GUARD)
     return true
@@ -1454,7 +1489,7 @@ export class Market {
     if (!b) return false
     const turn = guardDef[b.k].turn ? r % 4 : 0
     if (this.guardCan(b.k, x, y, turn, i)) return false
-    this.guardUndo.push({ t: 'move', i, x: b.x, y: b.y, r: b.r })
+    this.guardAct({ t: 'move', i, x: b.x, y: b.y, r: b.r })
     ;[b.x, b.y, b.r] = [x, y, turn]
     this.dogs.delete(i)
     this.commit()
@@ -1470,7 +1505,7 @@ export class Market {
     this.s.guard.d.splice(k, 1)
     this.dogs.delete(i)
     this.s.cash += refund
-    this.guardUndo.push({ t: 'del', d: { ...b }, refund })
+    this.guardAct({ t: 'del', d: { ...b }, refund })
     this.commit()
     this.effect('razed', { x: gmiddle(b).x, y: b.y + 1 }, refund, GUARD)
     return true
@@ -1505,7 +1540,7 @@ export class Market {
     if (c.n) this.shedTake(c.item, c.n)
     b.lv++
     this.lastUp = i
-    this.guardUndo.push({ t: 'up', i, cash: c.cash, item: c.item, n: c.n })
+    this.guardAct({ t: 'up', i, cash: c.cash, item: c.item, n: c.n })
     this.nets.delete(i)
     this.commit()
     this.effect('upgraded', { x: gmiddle(b).x, y: b.y + gsize(guardDef[b.k], b.r)[1] }, b.lv, GUARD)
@@ -1527,12 +1562,18 @@ export class Market {
     if (a.t === 'add') {
       const k = g.d.findIndex((q) => q.i === a.i)
       if (k >= 0) {
+        a.d = { ...g.d[k] }
         g.d.splice(k, 1)
+        this.dogs.delete(a.i)
         this.s.cash += a.cost
       }
     } else if (a.t === 'move') {
       const b = g.d.find((q) => q.i === a.i)
-      if (b && !this.guardCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+      if (b && !this.guardCan(b.k, a.x, a.y, a.r, b.i)) {
+        a.to = [b.x, b.y, b.r]
+        ;[b.x, b.y, b.r] = [a.x, a.y, a.r]
+        this.dogs.delete(a.i)
+      }
     } else if (a.t === 'up') {
       // (An upgrade taken back gives back its coins and its goods.)
       const b = g.d.find((q) => q.i === a.i)
@@ -1550,6 +1591,59 @@ export class Market {
       }
       this.s.cash -= a.refund
       g.d.push({ ...a.d })
+    }
+    this.guardRedoStack.push(a)
+    this.commit()
+    this.effect('undo', this.s.player, -1, GUARD)
+    return true
+  }
+  get guardCanRedo() {
+    return this.guardRedoStack.length > 0
+  }
+  // Do again what was last undone (1.22.0); refused, and kept, when it no longer fits or is too dear.
+  guardRedo() {
+    const a = this.guardRedoStack.pop()
+    if (!a) return false
+    const g = this.s.guard
+    let ok = false
+    if (a.t === 'add' && a.d) {
+      ok = !this.guardCan(a.d.k, a.d.x, a.d.y, a.d.r) && this.s.cash >= a.cost
+      if (ok) {
+        this.s.cash -= a.cost
+        g.d.push({ ...a.d })
+        this.guardAct({ t: 'add', i: a.d.i, cost: a.cost }, true)
+      }
+    } else if (a.t === 'move' && a.to) {
+      const b = g.d.find((q) => q.i === a.i)
+      ok = !!b && !this.guardCan(b.k, a.to[0], a.to[1], a.to[2], b.i)
+      if (ok && b) {
+        this.guardAct({ t: 'move', i: b.i, x: b.x, y: b.y, r: b.r }, true)
+        ;[b.x, b.y, b.r] = a.to
+        this.dogs.delete(b.i)
+      }
+    } else if (a.t === 'up') {
+      const b = g.d.find((q) => q.i === a.i)
+      ok = !!b && b.lv < MAXLV && this.s.cash >= a.cash && (!a.n || this.shedHas(a.item) >= a.n)
+      if (ok && b) {
+        this.s.cash -= a.cash
+        if (a.n) this.shedTake(a.item, a.n)
+        b.lv++
+        this.guardAct({ ...a }, true)
+      }
+    } else if (a.t === 'del') {
+      const k = g.d.findIndex((q) => q.i === a.d.i)
+      ok = k >= 0
+      if (ok) {
+        const refund = this.guardRefund(g.d[k])
+        this.guardAct({ t: 'del', d: { ...g.d[k] }, refund }, true)
+        g.d.splice(k, 1)
+        this.dogs.delete(a.d.i)
+        this.s.cash += refund
+      }
+    }
+    if (!ok) {
+      this.guardRedoStack.push(a)
+      return false
     }
     this.commit()
     this.effect('undo', this.s.player, -1, GUARD)
@@ -1742,6 +1836,8 @@ export class Market {
   // Build actions change `s.town`; each can be undone (the last 30, this session). Roads are cells; every
   // other building an entry with a footprint. A shop's stations follow its building (applyLayout).
   private undoStack: TownAct[] = []
+  private redoStack: TownAct[] = []
+  private linkedNow = new Set<number>()
   private roadCache: Set<number> | null = null
   private moveInT = 0
   // Road cells (with the square) that lead to the square.
@@ -1781,6 +1877,10 @@ export class Market {
   }
   private townChanged() {
     this.roadCache = null
+    // A building a road has just reached (it was there before and was not joined up): a chime (1.22.0).
+    const now = this.townLinkedIds()
+    for (const b of this.s.town.b) if (now.has(b.i) && this.linkedNow.has(-b.i - 1) && !this.linkedNow.has(b.i)) this.effect('linked', this.townSpot(b), b.i, TOWN)
+    this.linkedNow = now
     applyLayout(this.s.town)
     this.legs.clear()
     this.solidCache.clear()
@@ -1789,12 +1889,95 @@ export class Market {
     this.invalidate()
     this.commit()
   }
-  private pushAct(a: TownAct) {
+  private pushAct(a: TownAct, redoing = false) {
     this.undoStack.push(a)
     if (this.undoStack.length > 30) this.undoStack.shift()
+    // (A new action forgets what was undone; redoing one keeps the rest.)
+    if (!redoing) this.redoStack = []
   }
   get canUndo() {
     return this.undoStack.length > 0
+  }
+  get canRedo() {
+    return this.redoStack.length > 0
+  }
+  // Buildings joined to the square by road (their ids), and every building as −id−1 (to tell new ones).
+  private townLinkedIds() {
+    const roads = this.townRoads(),
+      out = new Set<number>()
+    for (const b of this.s.town.b) {
+      out.add(-b.i - 1)
+      if (!townDef[b.k].deco && townLinked(b, roads)) out.add(b.i)
+    }
+    return out
+  }
+  // 自动连路 (1.22.0): for each building no road joins to the square (those given, or all), the shortest
+  // way from the square's roads to a cell beside it, over free land; a loose road already there is free
+  // to use. Later buildings may use the roads planned for earlier ones. Nothing is laid here.
+  townPlan(ids?: number[]): RoadPlan {
+    const t = this.s.town
+    const at = occupancy(t)
+    const net = new Set(this.townRoads())
+    const road = new Set(t.road)
+    const right = AREA[Math.min(t.lv, AREA.length - 1)]
+    const open = (c: number) => {
+      const x = c % COLS,
+        y = Math.floor(c / COLS)
+      if (x < 1 || x > right || x >= COLS - 1 || y < ROW0 || y >= ROW1 || isSquare(c)) return false
+      const o = at.get(c)
+      return o === undefined || o === -1
+    }
+    const plan: number[] = [],
+      joins: number[] = [],
+      fail: number[] = []
+    const want = t.b.filter((b) => !townDef[b.k].deco && (!ids || ids.includes(b.i)))
+    for (const b of want) {
+      if (townLinked(b, net)) continue
+      // The cells beside it a road could reach it by.
+      const [w, h] = townSize(townDef[b.k], b.r)
+      const beside = new Set<number>()
+      for (let x = b.x; x < b.x + w; x++) for (const y of [b.y - 1, b.y + h]) beside.add(y * COLS + x)
+      for (let y = b.y; y < b.y + h; y++) for (const x of [b.x - 1, b.x + w]) beside.add(y * COLS + x)
+      // 0–1 search from the network: a road cell costs nothing, a free one costs one.
+      const dist = new Map<number, number>(),
+        from = new Map<number, number>()
+      const dq: number[] = []
+      for (const c of net) {
+        dist.set(c, 0)
+        dq.push(c)
+      }
+      let found = -1
+      while (dq.length) {
+        const c = dq.shift()!
+        const dc = dist.get(c)!
+        if (beside.has(c) && open(c)) {
+          found = c
+          break
+        }
+        const x = c % COLS
+        for (const n of [c - COLS, c + COLS, x > 0 ? c - 1 : -1, x < COLS - 1 ? c + 1 : -1]) {
+          if (n < 0 || !open(n) || net.has(n)) continue
+          const nd = dc + (road.has(n) || plan.includes(n) ? 0 : 1)
+          if (dist.has(n) && dist.get(n)! <= nd) continue
+          dist.set(n, nd)
+          from.set(n, c)
+          if (nd === dc) dq.unshift(n)
+          else dq.push(n)
+        }
+      }
+      if (found < 0) {
+        fail.push(b.i)
+        continue
+      }
+      for (let c = found; !net.has(c); c = from.get(c)!) {
+        if (!road.has(c) && !plan.includes(c)) plan.push(c)
+        net.add(c)
+      }
+      joins.push(b.i)
+    }
+    // (Others the new roads happen to pass by count as joined too.)
+    for (const b of t.b) if (!townDef[b.k].deco && !joins.includes(b.i) && !fail.includes(b.i) && !townLinked(b, this.townRoads()) && townLinked(b, net)) joins.push(b.i)
+    return { cells: plan.reverse(), joins, fail }
   }
   // Centre of a building's footprint, for effects.
   townSpot(b: { k: string; x: number; y: number; r: number }) {
@@ -1863,15 +2046,24 @@ export class Market {
     return true
   }
   townUnroad(c: number) {
-    const k = this.s.town.road.indexOf(c)
-    if (k < 0) return false
-    const refund = Math.round(townDef.road.cost * 0.8)
-    this.s.town.road.splice(k, 1)
+    return this.townUnroads([c]) > 0
+  }
+  // Take up road along a stroke (the eraser, 1.22.0): 80 % back for each cell; one undo for all.
+  townUnroads(cells: number[]) {
+    const t = this.s.town
+    const road = new Set(t.road)
+    const gone = [...new Set(cells)].filter((c) => road.has(c))
+    if (!gone.length) return 0
+    for (const c of gone) road.delete(c)
+    const refund = Math.round(townDef.road.cost * 0.8) * gone.length
+    t.road = t.road.filter((c) => road.has(c))
+    t.litter = t.litter.filter((c) => road.has(c))
     this.s.cash += refund
-    this.pushAct({ t: 'unroad', cells: [c], refund })
+    this.pushAct({ t: 'unroad', cells: gone, refund })
     this.townChanged()
+    const c = gone[gone.length - 1]
     this.effect('razed', { x: (c % COLS) + 0.5, y: Math.floor(c / COLS) + 1 }, refund, TOWN)
-    return true
+    return gone.length
   }
   // Take back the last build action (placing refunds in full).
   townUndo() {
@@ -1883,15 +2075,21 @@ export class Market {
       if (k >= 0) {
         const d = townDef[t.b[k].k]
         if (d.shop) this.s.open = this.s.open.filter((g) => g !== d.shop)
+        a.b = { ...t.b[k] }
         t.b.splice(k, 1)
         this.s.cash += a.cost
       }
     } else if (a.t === 'roads') {
-      t.road = t.road.filter((c) => !a.cells.includes(c))
+      const gone = new Set(a.cells)
+      t.road = t.road.filter((c) => !gone.has(c))
+      t.litter = t.litter.filter((c) => !gone.has(c))
       this.s.cash += a.cost
     } else if (a.t === 'move') {
       const b = t.b.find((q) => q.i === a.i)
-      if (b && !this.townCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+      if (b && !this.townCan(b.k, a.x, a.y, a.r, b.i)) {
+        a.to = [b.x, b.y, b.r]
+        ;[b.x, b.y, b.r] = [a.x, a.y, a.r]
+      }
     } else if (a.t === 'del') {
       const d = townDef[a.b.k]
       if (this.s.cash < a.refund || this.townCan(a.b.k, a.b.x, a.b.y, a.b.r)) {
@@ -1908,6 +2106,71 @@ export class Market {
       }
       for (const c of a.cells) if (!t.road.includes(c) && !this.townCan('road', c % COLS, Math.floor(c / COLS), 0)) t.road.push(c)
       this.s.cash -= a.refund
+    }
+    this.redoStack.push(a)
+    if (this.redoStack.length > 30) this.redoStack.shift()
+    this.townChanged()
+    this.effect('undo', this.s.player, -1, TOWN)
+    return true
+  }
+  // Do again what was last undone (1.22.0). Refused, and kept, when it no longer fits or is too dear.
+  townRedo() {
+    const a = this.redoStack.pop()
+    if (!a) return false
+    const t = this.s.town
+    let ok = true
+    if (a.t === 'add' && a.b) {
+      const b = a.b,
+        d = townDef[b.k]
+      ok = !this.townCan(b.k, b.x, b.y, b.r) && this.s.cash >= a.cost
+      if (ok) {
+        this.s.cash -= a.cost
+        t.b.push({ ...b })
+        if (d.shop && b.p >= 1 && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+        this.pushAct({ t: 'add', i: b.i, cost: a.cost }, true)
+      }
+    } else if (a.t === 'roads') {
+      const free = a.cells.filter((c) => !this.townCan('road', c % COLS, Math.floor(c / COLS), 0))
+      const cost = townDef.road.cost * free.length
+      ok = free.length > 0 && this.s.cash >= cost
+      if (ok) {
+        t.road.push(...free)
+        this.s.cash -= cost
+        this.pushAct({ t: 'roads', cells: free, cost }, true)
+      }
+    } else if (a.t === 'move' && a.to) {
+      const b = t.b.find((q) => q.i === a.i)
+      ok = !!b && !this.townCan(b.k, a.to[0], a.to[1], a.to[2], b.i)
+      if (ok && b) {
+        this.pushAct({ t: 'move', i: b.i, x: b.x, y: b.y, r: b.r }, true)
+        ;[b.x, b.y, b.r] = a.to
+      }
+    } else if (a.t === 'del') {
+      const k = t.b.findIndex((q) => q.i === a.b.i)
+      ok = k >= 0
+      if (ok) {
+        const d = townDef[t.b[k].k]
+        if (d.shop) this.s.open = this.s.open.filter((g) => g !== d.shop)
+        this.pushAct({ t: 'del', b: { ...t.b[k] }, refund: a.refund }, true)
+        t.b.splice(k, 1)
+        this.s.cash += a.refund
+      }
+    } else if (a.t === 'unroad') {
+      const road = new Set(t.road)
+      const gone = a.cells.filter((c) => road.has(c))
+      ok = gone.length > 0
+      if (ok) {
+        for (const c of gone) road.delete(c)
+        t.road = t.road.filter((c) => road.has(c))
+        t.litter = t.litter.filter((c) => road.has(c))
+        const refund = Math.round(townDef.road.cost * 0.8) * gone.length
+        this.s.cash += refund
+        this.pushAct({ t: 'unroad', cells: gone, refund }, true)
+      }
+    } else ok = false
+    if (!ok) {
+      this.redoStack.push(a)
+      return false
     }
     this.townChanged()
     this.effect('undo', this.s.player, -1, TOWN)
