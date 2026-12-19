@@ -4,10 +4,11 @@ import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod,
 import colsV8 from './cols-v8.json'
 import colsV10 from './cols-v10.json'
 import { townDef, freshTown, COLS, ROW1, cellsOf } from './town'
+import { guardDef, freshGuard, GCOLS, GROW1, gcells, pathCells } from './guard'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 15
+export const SCHEMA = 16
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -42,11 +43,12 @@ export function valid(s: State) {
           integer(a.t, 3) &&
           number(a.paid, 1e9) &&
           (a.m === undefined || number(a.m, 2 ** 41)) &&
-          list(a.i, (x) => integer(x, 1000), 12),
+          // (1.20.0: up to 24 slots; the town's landing pile takes 13 goods.)
+          list(a.i, (x) => integer(x, 1000), 24),
       ) &&
       !!s.cols &&
       typeof s.cols === 'object' &&
-      Object.entries(s.cols).every(([id, a]) => Object.hasOwn(byId, id) && list(a, (x) => integer(x, goods.length - 1), 12)) &&
+      Object.entries(s.cols).every(([id, a]) => Object.hasOwn(byId, id) && list(a, (x) => integer(x, goods.length - 1), 24)) &&
       Object.entries(s.hired).every(([id, a]) => Object.hasOwn(jobById, id) && vector(a.lv, 3, (x) => integer(x, 3))) &&
       Object.entries(s.hands).every(
         ([id, a]) =>
@@ -74,7 +76,7 @@ export function valid(s: State) {
           Object.hasOwn(byId, id) &&
           !!a &&
           typeof a === 'object' &&
-          (a.accept === undefined || list(a.accept, (x) => integer(x, goods.length - 1), 12)) &&
+          (a.accept === undefined || list(a.accept, (x) => integer(x, goods.length - 1), 24)) &&
           (a.target === undefined || (typeof a.target === 'object' && Object.entries(a.target).every(([g, n]) => integer(+g, goods.length - 1) && integer(n, 1000)))),
       ) &&
       !!s.staffCfg &&
@@ -84,7 +86,7 @@ export function valid(s: State) {
           Object.hasOwn(jobById, id) &&
           !!a &&
           typeof a === 'object' &&
-          (a.items === undefined || list(a.items, (x) => integer(x, goods.length - 1), 12)) &&
+          (a.items === undefined || list(a.items, (x) => integer(x, goods.length - 1), 24)) &&
           (a.routes === undefined || list(a.routes, (x) => Array.isArray(x) && x.length === 2 && x.every((id: unknown) => typeof id === 'string' && Object.hasOwn(byId, id)), 40)),
       ) &&
       !!s.beltCfg &&
@@ -164,7 +166,8 @@ export function valid(s: State) {
       list(s.boat.cargo, (c) => !!c && integer(c.g, goods.length - 1) && integer(c.to, regions.length - 1, -1), 100) &&
       list(s.drops, (a) => pos(a) && integer(a.r, regions.length - 1) && integer(a.cash, 1e6) && number(a.age, 1e4), 1200) &&
       list(s.tidy, (a) => !!a && integer(a.g, goods.length - 1) && integer(a.n, 1e6) && str(a.from) && str(a.to) && integer(a.cash, 1e9), 200) &&
-      townOk(s.town)
+      townOk(s.town) &&
+      guardOk(s.guard)
     )
   } catch {
     return false
@@ -191,6 +194,23 @@ function townOk(t: any) {
       return b.i < t.next
     },
     2000,
+  )
+}
+// 守护田园's layout and progress (1.20.0): known defenses on free cells off the paths, levels 1–3.
+function guardOk(g: any) {
+  if (!g || typeof g !== 'object' || !integer(g.next, 1e9, 1) || !integer(g.wave, 1e6, 1) || !integer(g.best, 1e6) || !integer(g.cleared, 1e6) || typeof g.auto !== 'boolean') return false
+  const used = new Set<number>()
+  return list(
+    g.d,
+    (d) => {
+      if (!d || !integer(d.i, 1e9, 1) || d.i >= g.next || !Object.hasOwn(guardDef, d.k) || !integer(d.x, GCOLS) || !integer(d.y, GROW1) || !integer(d.r, 3) || !integer(d.lv, 3, 1)) return false
+      for (const c of gcells(d)) {
+        if (used.has(c) || pathCells.has(c)) return false
+        used.add(c)
+      }
+      return true
+    },
+    500,
   )
 }
 // Move saved per-item counts from the slot order they were saved in (`from`) to today's order (`to`),
@@ -587,6 +607,11 @@ function up14(o: any): any {
     town: { ...freshTown(), ...t, b: (Array.isArray(t.b) ? t.b : []).map((b: any) => ({ ...b, p: 1 })), joy: 50, wish: [], litter: [], done: 0, boost: 0 },
   }
 }
+// Version 15 → 16 (1.20.0, 守护田园): a new scene, so the per-scene counters grow again (repair pads
+// them); no defenses yet, the first wave to come.
+function up15(o: any): any {
+  return { ...o, version: 16, guard: freshGuard() }
+}
 function up12(o: any): any {
   const s: any = { ...o, version: 13, open: Array.isArray(o.open) ? [...o.open] : [], mount: 0, ride: false, chests: [], picnic: 0, found: {}, daynight: true, weather: true, minimap: true }
   const need = (g: string) => !s.open.includes(g) && s.open.push(g)
@@ -613,6 +638,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 12) s = up12(s)
     if (s && s.version === 13) s = up13(s)
     if (s && s.version === 14) s = up14(s)
+    if (s && s.version === 15) s = up15(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

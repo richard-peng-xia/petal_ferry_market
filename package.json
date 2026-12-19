@@ -1,13 +1,13 @@
 {
   "name": "petal-ferry-market",
-  "version": "1.19.0",
+  "version": "1.20.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node tools/prepare.mjs && tsc --noEmit && vite build",
     "dev": "node tools/prepare.mjs && vite --host 0.0.0.0",
     "preview": "vite preview",
-    "test": "node tests/sim.mjs && node tests/boat.mjs && node tests/auto.mjs && node tests/estate.mjs && node tests/explore.mjs && node tests/scenes.mjs && node tests/routes.mjs && node tests/delivery.mjs && node tests/shops.mjs && node tests/town.mjs && node tests/town-grow.mjs && node tests/saves.mjs && node tests/play.mjs && node tests/layout.mjs && node tests/perf.mjs && node tests/migrate.mjs && node tests/update.mjs && node tests/recover.mjs && node tests/hint.mjs && node tests/shops-play.mjs && node tests/town-play.mjs && node tests/town-grow-play.mjs",
+    "test": "node tests/sim.mjs && node tests/boat.mjs && node tests/auto.mjs && node tests/estate.mjs && node tests/explore.mjs && node tests/scenes.mjs && node tests/routes.mjs && node tests/delivery.mjs && node tests/shops.mjs && node tests/town.mjs && node tests/town-grow.mjs && node tests/guard.mjs && node tests/saves.mjs && node tests/play.mjs && node tests/layout.mjs && node tests/perf.mjs && node tests/migrate.mjs && node tests/update.mjs && node tests/recover.mjs && node tests/hint.mjs && node tests/shops-play.mjs && node tests/town-play.mjs && node tests/town-grow-play.mjs && node tests/guard-play.mjs",
     "pace": "node tests/pace.mjs 60",
     "icons": "node tools/prepare.mjs && node tools/icons.mjs"
   },

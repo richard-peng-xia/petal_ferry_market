@@ -42,6 +42,7 @@ import { glyph, makeSprite, person } from './art'
 import { guide } from './guide'
 import { buildMode } from './buildmode'
 import { TOWN, townDef, residents as townResidents } from './town'
+import { GUARD } from './guard'
 import './style.css'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -791,7 +792,9 @@ function map() {
     let detail = t('map.desc' + (r.id + 1))
     if (here) detail = t('map.here') + ' · ' + detail
     else if (!open) {
-      const prev = regions[r.id - 1]
+      // (The scene whose ferry leads here: 守护田园's is in the windmill village.)
+      const via = stations.find((p) => p.kind === 'gate' && p.to === r.id)
+      const prev = regions[via ? via.r : r.id - 1]
       const prevOpen = m.regionOpen(prev.id)
       const got = prevOpen ? statOf(s, prev.id) : 0
       detail = (got >= r.goal.n && prevOpen ? t('map.ready', { n: r.cost }) : t('map.goal', { name: t('goal.' + r.goal.stat), n: got, max: r.goal.n }) + ' ' + t('map.fee', { n: r.cost })) + ' · ' + t(prev.key)
@@ -1597,6 +1600,30 @@ rideBtn.onclick = () => {
   m.setRide(!m.s.ride)
   updateRide(true)
 }
+// 守护田园 (1.20.0): the big 下一波 button. While a wave is on it shows how it is going.
+const waveBtn = document.createElement('button')
+waveBtn.id = 'nextwave'
+waveBtn.hidden = true
+$('actions').prepend(waveBtn)
+waveBtn.onclick = () => {
+  if (m.waveOn) return
+  if (build.on) build.close()
+  m.startWave()
+  updateHUD()
+}
+let waveKey = ''
+function updateWave() {
+  const s = m.s,
+    here = s.region === GUARD && !scene?.voyage && launched
+  waveBtn.hidden = !here
+  if (!here) return
+  const on = m.waveOn
+  const key = on ? t('ui.wave.run', { n: s.guard.wave, a: m.waveScared + m.waveLost, b: m.waveTotal }) : t('ui.wave.next', { n: s.guard.wave })
+  if (key === waveKey) return
+  waveKey = key
+  waveBtn.replaceChildren(key)
+  waveBtn.classList.toggle('on', on)
+}
 let rideKey = ''
 function updateRide(force = false) {
   const s = m.s,
@@ -1916,6 +1943,8 @@ function run(dt: number, rate: number) {
     d.cell = ((X * scene.zoom) / ratio).toFixed(2) + ',' + ((Y * scene.zoom) / ratio).toFixed(2)
     const gm = scene.ghostMiddle()
     d.middle = gm ? Math.round(gm.x / ratio) + ',' + Math.round(gm.y / ratio) : ''
+    updateWave()
+    d.wave = s.region === GUARD || s.guard.d.length ? ['w' + s.guard.wave, 'd' + s.guard.d.length, 'on' + Number(m.waveOn), 'p' + m.pests.length, 's' + m.waveScared, 'l' + m.waveLost, 'c' + s.guard.cleared].join(',') : ''
     d.town = s.region === TOWN || s.town.b.length ? ['b' + s.town.b.length, 'road' + s.town.road.length, 'res' + townResidents(s.town), 'lv' + s.town.lv, 'next' + s.town.next].join(',') : ''
     d.bag = s.bag.join(',')
     d.orders = String(s.orders)
@@ -2101,11 +2130,13 @@ async function launch() {
     else if (kind === 'shop') banner('msg.shop', { name: t(shops[g].key) })
     else if (kind === 'townlv') banner('msg.townlv', { n: g })
     else if (kind === 'wish') banner('msg.wishbanner')
+    else if (kind === 'wave') banner('msg.wave', { n: g })
+    else if (kind === 'waveclear') banner('msg.waveclearbanner')
     else if (kind === 'land') {
       banner('msg.land')
       scene.focusOn(p, '', 3.2)
     }
-    const sound: Record<string, string> = { finish: 'build', swept: 'pick', wish: 'gold', rent: '', built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { scared: 'squeak', stolen: '', waveclear: 'gold', waveend: 'put', wave: 'wave', finish: 'build', swept: 'pick', wish: 'gold', rent: '', built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)

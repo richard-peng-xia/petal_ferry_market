@@ -1,4 +1,5 @@
 import { path, blocked, minX, minY, maxY } from './paths'
+import { GUARD, PATHS, pathLength, along, guardDef, freshGuard, gwhy, gmiddle, gsize, waveOf, pestDefs, crowGoal, type Guard, type Defense, type Pest, type PestKind } from './guard'
 import {
   TOWN,
   townDef,
@@ -140,7 +141,7 @@ export type TownAct =
 // A product's name (for notices inside methods where `t` is the town).
 const itemName = (g: number) => t(goods[g])
 export const fresh = () => ({
-  version: 15,
+  version: 16,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -202,6 +203,7 @@ export const fresh = () => ({
   weather: true, // light rain now and then (it also waters the herbs)
   minimap: true, // minimap in the corner
   town: freshTown() as Town, // the town the player builds (1.18.0)
+  guard: freshGuard() as Guard, // 守护田园: defenses and waves (1.20.0)
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -261,6 +263,8 @@ export const autoRules: string[][][] = [
   [['c.cash', 'c.selfpay'], ['c.pick', 'c.belt1', 'c.cable'], ['c.roast'], ['c.server']],
   // The town (1.18.0): someone brings the shipped goods from the landing pile to the shops.
   [['z.dock', 'z.crane'], ['z.build'], ['z.sweep']],
+  // 守护田园 (1.20.0): someone ships the pumpkins.
+  [['g.clerk', 'g.shipbelt']],
 ]
 // Wind strength for the windmill village: a slow swell between 0.6× and 1.8×.
 export const windFactor = (s: State) => 0.6 + 1.2 * (0.5 + 0.5 * Math.sin(s.wind))
@@ -672,6 +676,7 @@ export class Market {
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
     if (this.regionOpen(TOWN) && s.town) this.townStep(dt)
+    if (this.regionOpen(GUARD) && s.guard) this.guardStep(dt)
     if (this.dispatch <= 0) this.dispatch = 0.2
     for (let i = s.drops.length - 1; i >= 0; i--) {
       const c = s.drops[i]
@@ -1407,6 +1412,233 @@ export class Market {
   invalidate() {
     this.destCache.clear()
   }
+  // 守护田园 (1.20.0) -----------------------------------------------------------------------------------
+  // Defenses are placed like the town's buildings (same build mode, same undo); a wave starts with
+  // 下一波 and runs only while the player is in the scene (leaving ends it, nothing lost).
+  private guardUndo: ({ t: 'add'; i: number; cost: number } | { t: 'move'; i: number; x: number; y: number; r: number } | { t: 'del'; d: Defense; refund: number })[] = []
+  pests: Pest[] = []
+  private pestId = 0
+  private spawnList: { k: PestKind; path: number; at: number }[] = []
+  waveT = -1 // seconds into the running wave, -1 when none
+  waveScared = 0
+  waveLost = 0
+  waveTotal = 0
+  dogs = new Map<number, { x: number; y: number; target: number }>()
+  guardCan(k: string, x: number, y: number, r: number, ignore = -1) {
+    return gwhy(this.s.guard, k, x, y, r, ignore)
+  }
+  guardBuild(k: string, x: number, y: number, r: number) {
+    const d = guardDef[k]
+    if (!d || this.guardCan(k, x, y, r) || this.s.cash < d.cost) return false
+    this.s.cash -= d.cost
+    const b: Defense = { i: this.s.guard.next++, k, x, y, r: d.turn ? r % 4 : 0, lv: 1 }
+    this.s.guard.d.push(b)
+    this.guardUndo.push({ t: 'add', i: b.i, cost: d.cost })
+    this.commit()
+    this.effect('built', { x: gmiddle(b).x, y: b.y + gsize(d, b.r)[1] }, b.i, GUARD)
+    return true
+  }
+  guardMove(i: number, x: number, y: number, r: number) {
+    const b = this.s.guard.d.find((q) => q.i === i)
+    if (!b) return false
+    const turn = guardDef[b.k].turn ? r % 4 : 0
+    if (this.guardCan(b.k, x, y, turn, i)) return false
+    this.guardUndo.push({ t: 'move', i, x: b.x, y: b.y, r: b.r })
+    ;[b.x, b.y, b.r] = [x, y, turn]
+    this.dogs.delete(i)
+    this.commit()
+    this.effect('built', { x: gmiddle(b).x, y: b.y + gsize(guardDef[b.k], b.r)[1] }, b.i, GUARD)
+    return true
+  }
+  // Sell a defense for 80 % of what it cost (with its upgrades, 1.21.0).
+  guardRemove(i: number) {
+    const k = this.s.guard.d.findIndex((q) => q.i === i)
+    if (k < 0) return false
+    const b = this.s.guard.d[k]
+    const refund = Math.round(guardDef[b.k].cost * 0.8)
+    this.s.guard.d.splice(k, 1)
+    this.dogs.delete(i)
+    this.s.cash += refund
+    this.guardUndo.push({ t: 'del', d: { ...b }, refund })
+    this.commit()
+    this.effect('razed', { x: gmiddle(b).x, y: b.y + 1 }, refund, GUARD)
+    return true
+  }
+  get guardCanUndo() {
+    return this.guardUndo.length > 0
+  }
+  guardBack() {
+    const a = this.guardUndo.pop()
+    if (!a) return false
+    const g = this.s.guard
+    if (a.t === 'add') {
+      const k = g.d.findIndex((q) => q.i === a.i)
+      if (k >= 0) {
+        g.d.splice(k, 1)
+        this.s.cash += a.cost
+      }
+    } else if (a.t === 'move') {
+      const b = g.d.find((q) => q.i === a.i)
+      if (b && !this.guardCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+    } else {
+      if (this.s.cash < a.refund || this.guardCan(a.d.k, a.d.x, a.d.y, a.d.r)) {
+        this.guardUndo.push(a)
+        return false
+      }
+      this.s.cash -= a.refund
+      g.d.push({ ...a.d })
+    }
+    this.commit()
+    this.effect('undo', this.s.player, -1, GUARD)
+    return true
+  }
+  // Start the next wave (when none is running and the player is in the scene).
+  startWave() {
+    const g = this.s.guard
+    if (this.waveT >= 0 || this.s.region !== GUARD) return false
+    this.spawnList = waveOf(g.wave)
+    // (Stragglers from the last wave still running off just carry on.)
+    this.pests = this.pests.filter((p) => p.st !== 'go')
+    this.waveT = 0
+    this.waveScared = this.waveLost = 0
+    this.waveTotal = this.spawnList.length
+    this.effect('wave', { x: 8, y: 9 }, g.wave, GUARD)
+    if (this.s.region === GUARD) this.notice('msg.wave', { n: g.wave })
+    return true
+  }
+  get waveOn() {
+    return this.waveT >= 0
+  }
+  // The wave: pests come in on their paths (crows fly straight), defenses in reach frighten them (the
+  // sprinkler also slows them), the watchdog runs at one; a frightened pest runs back off the map and
+  // drops coins; one that reaches the field takes a pumpkin. When all have come and gone, the wave ends.
+  private guardStep(dt: number) {
+    const s = this.s,
+      g = s.guard
+    if (this.waveT < 0) {
+      // (After the wave, the last ones still running off finish their run and go.)
+      if (this.pests.length) {
+        if (s.region !== GUARD) this.pests = []
+        for (const p of this.pests) {
+          p.hop += dt
+          this.runOff(p, dt)
+        }
+        this.pests = this.pests.filter((p) => p.st !== 'away')
+      }
+      return
+    }
+    if (s.region !== GUARD) {
+      // (Leaving the scene ends the wave quietly: nothing gained, nothing lost.)
+      this.waveT = -1
+      this.pests = []
+      this.spawnList = []
+      this.dogs.clear()
+      return
+    }
+    this.waveT += dt
+    while (this.spawnList.length && this.spawnList[0].at <= this.waveT) {
+      const q = this.spawnList.shift()!
+      const p0 = PATHS[q.path][0]
+      this.pests.push({ id: ++this.pestId, k: q.k, path: q.path, d: 0, x: p0.x, y: p0.y + (Math.random() - 0.5) * 0.4, f: 0, slow: 0, st: 'go', vx: 0, vy: 0, hop: Math.random() * 6 })
+    }
+    const field = this.sta('g.field')
+    for (const p of this.pests) {
+      const pd = pestDefs[p.k]
+      p.hop += dt
+      if (p.st === 'go') {
+        // Defenses in reach.
+        p.slow = 0
+        for (const b of g.d) {
+          const d = guardDef[b.k]
+          if (d.chase || !d.hits.includes(p.k)) continue
+          const m = gmiddle(b)
+          if (Math.hypot(m.x - p.x, m.y - p.y) > d.range) continue
+          p.f += d.power * dt
+          p.slow = Math.max(p.slow, d.slow)
+        }
+        const v = pd.speed * (1 - p.slow) * dt
+        if (pd.fly) {
+          const goal = crowGoal(p.path)
+          const dist = Math.hypot(goal.x - p.x, goal.y - p.y)
+          if (dist < 0.3) this.pestArrives(p, field)
+          else {
+            p.x += ((goal.x - p.x) / dist) * v
+            p.y += ((goal.y - p.y) / dist) * v
+          }
+        } else {
+          p.d += v
+          const pts = PATHS[p.path]
+          if (p.d >= pathLength(pts)) this.pestArrives(p, field)
+          else Object.assign(p, along(pts, p.d))
+        }
+        if (p.st === 'go' && p.f >= pd.fright) {
+          p.st = 'flee'
+          this.waveScared++
+          s.cash += pd.coin
+          this.effect('scared', { x: p.x, y: p.y }, pd.coin, GUARD)
+          p.vx = -3.2
+          p.vy = (Math.random() - 0.5) * 0.8
+        }
+      } else this.runOff(p, dt)
+    }
+    // Watchdogs: each runs at the nearest pest in its reach (from its kennel), and frightens it hard.
+    for (const b of g.d) {
+      const d = guardDef[b.k]
+      if (!d.chase) continue
+      const home = gmiddle(b)
+      let dog = this.dogs.get(b.i)
+      if (!dog) this.dogs.set(b.i, (dog = { x: home.x, y: home.y + 1, target: -1 }))
+      let best: Pest | undefined,
+        bd = 1e9
+      for (const p of this.pests) {
+        if (p.st !== 'go' || !d.hits.includes(p.k)) continue
+        const e = Math.hypot(p.x - home.x, p.y - home.y)
+        if (e < d.range && e < bd) [best, bd] = [p, e]
+      }
+      const to = best || { x: home.x, y: home.y + 1 }
+      dog.target = best ? best.id : -1
+      const e = Math.hypot(to.x - dog.x, to.y - dog.y)
+      if (e > 0.05) {
+        const step = Math.min(e, 4.6 * dt)
+        dog.x += ((to.x - dog.x) / e) * step
+        dog.y += ((to.y - dog.y) / e) * step
+      }
+      if (best && e < 0.6) best.f += d.power * dt
+    }
+    this.pests = this.pests.filter((p) => p.st !== 'away')
+    if (!this.spawnList.length && !this.pests.some((p) => p.st === 'go')) {
+      // The wave is over (stragglers running off finish on their own).
+      const clean = this.waveLost === 0
+      if (clean) {
+        const bonus = 40 * g.wave
+        s.cash += bonus
+        field.n = Math.min(P['g.field'].cap, field.n + 8 * g.wave)
+        g.cleared++
+        g.best = Math.max(g.best, g.wave)
+        this.effect('waveclear', { x: 30, y: 9 }, bonus, GUARD)
+      } else this.effect('waveend', { x: 30, y: 9 }, this.waveLost, GUARD)
+      this.notice(clean ? 'msg.waveclear' : 'msg.waveend', { n: g.wave, a: this.waveScared, b: this.waveLost })
+      g.wave++
+      this.waveT = -1
+      this.commit()
+    }
+  }
+  // Running off (frightened) or away with a pumpkin: west, quickly, then gone.
+  private runOff(p: Pest, dt: number) {
+    p.x += p.vx * dt
+    p.y = Math.max(3.6, Math.min(14.6, p.y + p.vy * dt))
+    if (p.x < -1) p.st = 'away'
+  }
+  private pestArrives(p: Pest, field: Sta) {
+    p.st = 'flee'
+    this.waveLost++
+    // (Later waves are hungrier: two pumpkins each, one more every third wave.)
+    const took = Math.min(field.n, 2 + Math.floor(this.s.guard.wave / 3))
+    field.n -= took
+    this.effect('stolen', { x: p.x, y: p.y }, took, GUARD)
+    p.vx = -2.6
+    p.vy = 0
+  }
   // The town (1.18.0) --------------------------------------------------------------------------------
   // Build actions change `s.town`; each can be undone (the last 30, this session). Roads are cells; every
   // other building an entry with a footprint. A shop's stations follow its building (applyLayout).
@@ -1803,6 +2035,8 @@ export class Market {
   // what it has waiting against what the later stops have, and within a scene each product gets its
   // share. The first product of the first scene can no longer fill the boat on every call while a
   // workshop elsewhere waits for its last ingredient.
+  private loadOrder = regions.map((q) => q.id)
+  private trip = 0
   nextLoad(r: number): [number, number, number][] {
     const crate = crateOf(r)
     if (!crate) return []
@@ -1810,7 +2044,7 @@ export class Market {
     const free = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
     const mine = this.shippable(r)
     let later = 0
-    for (const reg of regions) if (reg.id > r) later += this.shippable(reg.id)
+    for (const id of this.loadOrder.slice(this.loadOrder.indexOf(r) + 1)) later += this.shippable(id)
     let space = mine + later > 0 ? Math.min(free, Math.max(Math.min(mine, 4), Math.ceil((free * mine) / (mine + later)))) : free
     const out: [number, number, number][] = []
     const add = (g: number, n: number, to: number) => {
@@ -1894,7 +2128,13 @@ export class Market {
       }
     }
     this.destCache.clear()
-    for (const reg of regions) {
+    // (1.20.0: the scene loaded first takes turns from trip to trip, so with many scenes and a small boat
+    // the last one in the list is never left without room.)
+    this.trip++
+    const k0 = this.trip % regions.length
+    this.loadOrder = [...regions.slice(k0), ...regions.slice(0, k0)].map((q) => q.id)
+    for (const id of this.loadOrder) {
+      const reg = regions[id]
       if (!this.regionOpen(reg.id)) continue
       const crate = crateOf(reg.id)
       if (!crate || !crate.items.length) continue

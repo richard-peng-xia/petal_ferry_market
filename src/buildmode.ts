@@ -4,11 +4,40 @@
 // builds, and dragging anywhere else pans the view, so scrolling the map never places anything. For a
 // road, dragging paints a stroke of road cells. Tap a building to select it: move it, turn it, or take
 // it down (80 % back). ↶ takes back the last action.
+// (1.20.0: the same build mode places 守护田园's defenses; each scene brings a "board" below.)
 import type { Market } from './game'
 import { t, X, fmt } from './data'
-import { TOWN, townDefs, townDef, size, cell, cellXY, ROW0, ROW1, COLS, AREA, LEVELS, JOYS } from './town'
-import { townBuilding, roadTile } from './art'
+import { TOWN, townDefs, townDef, ROW0, ROW1, COLS, AREA, LEVELS, JOYS } from './town'
+import { GUARD, guardDefs, guardDef, GCOLS, GROW0, GROW1, FIELD_X } from './guard'
+import { townBuilding, roadTile, guardPiece } from './art'
 import type { Island } from './scene'
+
+type Def = { k: string; key: string; w: number; h: number; cost: number; lv: number; turn: boolean }
+type Piece = { i: number; k: string; x: number; y: number; r: number }
+// What a scene's build mode needs to know and do.
+type Board = {
+  cols: number
+  row0: number
+  row1: number
+  x0: number
+  defs: Def[]
+  def: (k: string) => Def
+  area: () => number
+  lv: () => number
+  items: () => Piece[]
+  can: (k: string, x: number, y: number, r: number, ignore?: number) => string
+  build: (k: string, x: number, y: number, r: number) => boolean
+  move: (i: number, x: number, y: number, r: number) => boolean
+  remove: (i: number) => boolean
+  undo: () => boolean
+  canUndo: () => boolean
+  once: (k: string) => boolean
+  thumb: (k: string) => HTMLCanvasElement
+  status: () => string
+  selText: (i: number) => string
+  road?: { cost: number; can: (c: number) => string; lay: (cells: number[]) => number; has: (c: number) => boolean; remove: (c: number) => boolean }
+}
+const fit = (d: Def, r: number): [number, number] => (d.turn && r % 2 ? [d.h, d.w] : [d.w, d.h])
 
 type Deps = {
   m: Market
@@ -21,6 +50,71 @@ type Deps = {
 type Mode = 'browse' | 'place' | 'edit'
 export function buildMode(dep: Deps) {
   const { m } = dep
+  const townBoard: Board = {
+    cols: COLS,
+    row0: ROW0,
+    row1: ROW1,
+    x0: 1,
+    defs: townDefs,
+    def: (k) => townDef[k],
+    area: () => AREA[Math.min(m.s.town.lv, AREA.length - 1)],
+    lv: () => m.s.town.lv,
+    items: () => m.s.town.b,
+    can: (k, x, y, r, i = -1) => m.townCan(k, x, y, r, i),
+    build: (k, x, y, r) => m.townBuild(k, x, y, r),
+    move: (i, x, y, r) => m.townMove(i, x, y, r),
+    remove: (i) => m.townRemove(i),
+    undo: () => m.townUndo(),
+    canUndo: () => m.canUndo,
+    once: (k) => !!townDef[k].shop && m.s.town.b.some((q) => q.k === k),
+    thumb: (k) => (k === 'road' ? roadTile(15) : townBuilding(k, 0, townDef[k].w, townDef[k].h, false, 2)),
+    status: () => {
+      const s = m.s
+      let text = t('ui.town.sum', { lv: s.town.lv, n: s.town.b.reduce((a, b) => a + b.n, 0), cap: s.town.b.reduce((a, b) => a + townDef[b.k].home, 0), joy: s.town.joy })
+      // What the next level needs (1.19.0: residents and happiness).
+      if (s.town.lv < LEVELS.length - 1) text += ' · ' + t('ui.town.next', { n: LEVELS[s.town.lv + 1], joy: JOYS[s.town.lv + 1] })
+      return text
+    },
+    selText: (i) => {
+      const b = m.s.town.b.find((q) => q.i === i)
+      return b ? t(townDef[b.k].key) + (m.townHasRoad(b) ? '' : ' · ' + t('ui.noroad')) : t('tb.road')
+    },
+    road: {
+      cost: townDef.road.cost,
+      can: (c) => m.townCan('road', c % COLS, Math.floor(c / COLS), 0),
+      lay: (cells) => m.townRoad(cells),
+      has: (c) => m.s.town.road.includes(c),
+      remove: (c) => m.townUnroad(c),
+    },
+  }
+  const guardBoard: Board = {
+    cols: GCOLS,
+    row0: GROW0,
+    row1: GROW1,
+    x0: 2,
+    defs: guardDefs,
+    def: (k) => guardDef[k],
+    area: () => FIELD_X - 2,
+    lv: () => 9,
+    items: () => m.s.guard.d,
+    can: (k, x, y, r, i = -1) => m.guardCan(k, x, y, r, i),
+    build: (k, x, y, r) => m.guardBuild(k, x, y, r),
+    move: (i, x, y, r) => m.guardMove(i, x, y, r),
+    remove: (i) => m.guardRemove(i),
+    undo: () => m.guardBack(),
+    canUndo: () => m.guardCanUndo,
+    once: () => false,
+    thumb: (k) => guardPiece(k, guardDef[k].w, guardDef[k].h),
+    status: () => t('ui.guard.sum', { n: m.s.guard.wave, c: m.s.guard.cleared }),
+    selText: (i) => {
+      const d = m.s.guard.d.find((q) => q.i === i)
+      return d ? t(guardDef[d.k].key) : ''
+    },
+  }
+  const board = () => (m.s.region === GUARD ? guardBoard : townBoard)
+  const cell = (x: number, y: number) => y * board().cols + x
+  const cellXY = (c: number): [number, number] => [c % board().cols, Math.floor(c / board().cols)]
+  const size = (d: Def, r: number) => fit(d, r)
   const st = {
     on: false,
     mode: 'browse' as Mode,
@@ -52,10 +146,7 @@ export function buildMode(dep: Deps) {
   bar.addEventListener('pointerdown', (e) => e.stopPropagation())
   const thumbs = new Map<string, string>()
   const thumb = (k: string) => {
-    if (!thumbs.has(k)) {
-      const d = townDef[k]
-      thumbs.set(k, (k === 'road' ? roadTile(15) : townBuilding(k, 0, d.w, d.h, false, 2)).toDataURL())
-    }
+    if (!thumbs.has(k)) thumbs.set(k, board().thumb(k).toDataURL())
     return thumbs.get(k)!
   }
   const scene = () => dep.scene()
@@ -65,15 +156,15 @@ export function buildMode(dep: Deps) {
     const f = sc?.buildFocus || m.s.player
     return { x: Math.round(f.x), y: Math.round(f.y) }
   }
-  const area = () => AREA[Math.min(m.s.town.lv, AREA.length - 1)]
+  const area = () => board().area()
   function open() {
-    if (m.s.region !== TOWN) return
+    if (m.s.region !== TOWN && m.s.region !== GUARD) return
     st.on = true
     st.mode = 'browse'
     const sc = scene()
     if (sc) {
       sc.buildOn = true
-      sc.buildFocus = { x: Math.min(m.s.player.x, area() - 4), y: 9 }
+      sc.buildFocus = { x: Math.max(8, Math.min(m.s.player.x, area() - 4)), y: 9 }
     }
     dep.sound('pick')
     render()
@@ -93,12 +184,13 @@ export function buildMode(dep: Deps) {
   function pick(k: string, moving = -1) {
     const sc = scene()
     if (!sc) return
-    const d = townDef[k]
-    const b = m.s.town.b.find((q) => q.i === moving)
+    const B = board()
+    const d = B.def(k)
+    const b = B.items().find((q) => q.i === moving)
     const c = centre()
     const [w, h] = size(d, b?.r || 0)
-    const x = b ? b.x : Math.max(1, Math.min(area() - w + 1, c.x - Math.floor(w / 2))),
-      y = b ? b.y : Math.max(ROW0, Math.min(ROW1 - h, c.y - Math.floor(h / 2)))
+    const x = b ? b.x : Math.max(B.x0, Math.min(area() - w + 1, c.x - Math.floor(w / 2))),
+      y = b ? b.y : Math.max(B.row0, Math.min(B.row1 - h, c.y - Math.floor(h / 2)))
     sc.ghost = { k, x, y, r: b?.r || 0, ok: false, cells: k === 'road' ? [cell(x, y)] : [], moving }
     st.mode = 'place'
     st.sel = moving
@@ -112,13 +204,14 @@ export function buildMode(dep: Deps) {
     const g = scene()?.ghost
     if (!g) return ''
     let why = ''
-    if (g.k === 'road') {
-      const free = g.cells.filter((c) => !m.townCan('road', c % COLS, Math.floor(c / COLS), 0))
-      why = free.length ? '' : m.townCan('road', g.x, g.y, 0)
-      if (!why && m.s.cash < townDef.road.cost * free.length) why = 'cash'
+    const B = board()
+    if (g.k === 'road' && B.road) {
+      const free = g.cells.filter((c) => !B.road!.can(c))
+      why = free.length ? '' : B.road.can(cell(g.x, g.y))
+      if (!why && m.s.cash < B.road.cost * free.length) why = 'cash'
     } else {
-      why = m.townCan(g.k, g.x, g.y, g.r, g.moving)
-      if (!why && g.moving < 0 && m.s.cash < townDef[g.k].cost) why = 'cash'
+      why = B.can(g.k, g.x, g.y, g.r, g.moving)
+      if (!why && g.moving < 0 && m.s.cash < B.def(g.k).cost) why = 'cash'
     }
     g.ok = !why
     return why
@@ -134,9 +227,10 @@ export function buildMode(dep: Deps) {
       return
     }
     let ok = false
-    if (g.k === 'road') ok = m.townRoad(g.cells) > 0
-    else if (g.moving >= 0) ok = m.townMove(g.moving, g.x, g.y, g.r)
-    else ok = m.townBuild(g.k, g.x, g.y, g.r)
+    const B = board()
+    if (g.k === 'road' && B.road) ok = B.road.lay(g.cells) > 0
+    else if (g.moving >= 0) ok = B.move(g.moving, g.x, g.y, g.r)
+    else ok = B.build(g.k, g.x, g.y, g.r)
     if (!ok) return
     dep.sound('build')
     // Keep placing the same kind next to it: the ghost stays, a step further on (roads start afresh).
@@ -144,7 +238,7 @@ export function buildMode(dep: Deps) {
       sc.ghost = null
       st.mode = 'browse'
     } else {
-      const [w] = size(townDef[g.k], g.r)
+      const [w] = size(B.def(g.k), g.r)
       g.x = Math.min(area() - w + 1, g.x + w)
       check()
     }
@@ -165,17 +259,18 @@ export function buildMode(dep: Deps) {
   function turn() {
     const sc = scene()
     const g = sc?.ghost
+    const B = board()
     if (g) {
-      const d = townDef[g.k]
+      const d = B.def(g.k)
       g.r = d.turn ? (g.r + 1) % 4 : g.r === 2 ? 0 : 2
       check()
     } else if (st.sel >= 0) {
-      const b = m.s.town.b.find((q) => q.i === st.sel)
+      const b = B.items().find((q) => q.i === st.sel)
       if (!b) return
-      const d = townDef[b.k]
+      const d = B.def(b.k)
       const r = d.turn ? (b.r + 1) % 4 : b.r === 2 ? 0 : 2
-      if (!m.townMove(b.i, b.x, b.y, r)) {
-        dep.toast('ui.build.why.' + (m.townCan(b.k, b.x, b.y, r, b.i) || 'taken'))
+      if (!B.move(b.i, b.x, b.y, r)) {
+        dep.toast('ui.build.why.' + (B.can(b.k, b.x, b.y, r, b.i) || 'taken'))
         dep.sound('sad')
         return
       }
@@ -185,17 +280,18 @@ export function buildMode(dep: Deps) {
     render()
   }
   function remove() {
-    if (st.road >= 0) {
-      m.townUnroad(st.road)
+    const B = board()
+    if (st.road >= 0 && B.road) {
+      B.road.remove(st.road)
     } else if (st.sel >= 0) {
-      m.townRemove(st.sel)
+      B.remove(st.sel)
     }
     dep.sound('cash')
     dep.changed()
     cancel()
   }
   function undo() {
-    if (!m.townUndo()) {
+    if (!board().undo()) {
       dep.toast('ui.build.noundo')
       return
     }
@@ -214,41 +310,51 @@ export function buildMode(dep: Deps) {
     parent.append(b)
     return b
   }
-  let shown = ''
+  let shown = '',
+    lastHere = false,
+    lastRegion = -1
   // Redraw the bar when what it shows changes.
   function render() {
     const s = m.s
-    const inTown = s.region === TOWN
-    btn.hidden = !inTown || st.on
-    if (!inTown && st.on) close()
+    const here = s.region === TOWN || s.region === GUARD
+    if (here !== lastHere || s.region !== lastRegion) {
+      // (A different scene: its own cards.)
+      if (st.on && s.region !== lastRegion) close()
+      thumbs.clear()
+      shown = ''
+      lastHere = here
+      lastRegion = s.region
+    }
+    btn.hidden = !here || st.on
     bar.hidden = !st.on
     // (While building, the top hint steps aside so the whole buildable land shows.)
     document.getElementById('shell')?.classList.toggle('building', st.on)
     if (!st.on) return
     const g = scene()?.ghost
-    const key = [st.mode, st.sel, st.road, g?.k, g?.moving, s.town.lv, m.canUndo, Math.floor(s.cash / 50)].join('|')
+    const B = board()
+    const key = [s.region, st.mode, st.sel, st.road, g?.k, g?.moving, B.lv(), B.canUndo(), Math.floor(s.cash / 50)].join('|')
     if (key === shown) return
     shown = key
     acts.replaceChildren()
     if (st.mode === 'place' && g) {
       button(acts, 'bok', '✓ ' + t(g.moving >= 0 ? 'ui.build.here' : 'ui.build.ok'), confirm, 'primary big')
-      if (g.k !== 'road') button(acts, 'brot', '⟳ ' + t('ui.build.turn'), turn)
+      if (g.k !== 'road' && B.def(g.k).turn !== undefined && (B.def(g.k).turn || s.region === TOWN)) button(acts, 'brot', '⟳ ' + t('ui.build.turn'), turn)
       button(acts, 'bcancel', '✕ ' + t('ui.build.cancel'), cancel)
     } else if (st.mode === 'edit') {
-      const b = s.town.b.find((q) => q.i === st.sel)
+      const b = B.items().find((q) => q.i === st.sel)
       if (b) {
         button(acts, 'bmove', '✥ ' + t('ui.build.move'), () => pick(b.k, b.i), 'primary')
-        button(acts, 'brot', '⟳ ' + t('ui.build.turn'), turn)
+        if (B.def(b.k).turn || s.region === TOWN) button(acts, 'brot', '⟳ ' + t('ui.build.turn'), turn)
       }
-      const refund = Math.round((b ? townDef[b.k].cost : townDef.road.cost) * 0.8)
+      const refund = Math.round((b ? B.def(b.k).cost : B.road?.cost || 0) * 0.8)
       button(acts, 'bdel', '🗑 ' + t('ui.build.del', { n: fmt(refund) }), remove, 'warn')
       button(acts, 'bcancel', '✕ ' + t('ui.build.cancel'), cancel)
     }
     const u = button(acts, 'bundo', '↶ ' + t('ui.build.undo'), undo)
-    u.disabled = !m.canUndo
+    u.disabled = !B.canUndo()
     button(acts, 'bdone', t('ui.build.done'), close, 'done')
     cards.replaceChildren()
-    for (const d of townDefs) {
+    for (const d of B.defs) {
       const c = el('button', 'bk-' + d.k, 'bcard') as HTMLButtonElement
       const i = new Image()
       i.src = thumb(d.k)
@@ -257,10 +363,10 @@ export function buildMode(dep: Deps) {
       const name = el('b', '')
       name.textContent = t(d.key)
       const price = el('small', '')
-      const once = d.shop && s.town.b.some((q) => q.k === d.k)
-      price.textContent = d.lv > s.town.lv ? t('ui.build.lv', { n: d.lv }) : once ? t('ui.build.built') : fmt(d.cost) + (d.k === 'road' ? t('ui.build.each') : '')
+      const once = B.once(d.k)
+      price.textContent = d.lv > B.lv() ? t('ui.build.lv', { n: d.lv }) : once ? t('ui.build.built') : fmt(d.cost) + (d.k === 'road' ? t('ui.build.each') : '')
       c.append(i, name, price)
-      c.disabled = d.lv > s.town.lv || !!once
+      c.disabled = d.lv > B.lv() || !!once
       c.classList.toggle('on', g?.k === d.k && g.moving < 0)
       c.onclick = () => pick(d.k)
       cards.append(c)
@@ -269,18 +375,13 @@ export function buildMode(dep: Deps) {
   // The info line: what is selected, or the town's numbers.
   function status() {
     if (!st.on) return
-    const s = m.s,
-      g = scene()?.ghost
-    let text = t('ui.town.sum', { lv: s.town.lv, n: s.town.b.reduce((a, b) => a + b.n, 0), cap: s.town.b.reduce((a, b) => a + townDef[b.k].home, 0), joy: s.town.joy })
-    // What the next level needs (1.19.0: residents and happiness).
-    if (s.town.lv < LEVELS.length - 1) text += ' · ' + t('ui.town.next', { n: LEVELS[s.town.lv + 1], joy: JOYS[s.town.lv + 1] })
+    const g = scene()?.ghost,
+      B = board()
+    let text = B.status()
     if (g) {
       const why = check()
       text = why ? t('ui.build.why.' + why) : g.k === 'road' ? t('ui.build.road', { n: g.cells.length }) : t('ui.build.drag')
-    } else if (st.mode === 'edit') {
-      const b = s.town.b.find((q) => q.i === st.sel)
-      text = b ? t(townDef[b.k].key) + (m.townWorks(b) ? '' : ' · ' + t('ui.noroad')) : t('tb.road')
-    }
+    } else if (st.mode === 'edit') text = B.selText(st.sel)
     if (info.textContent !== text) info.textContent = text
   }
   // Pointer handling while build mode is on (called by main for the play surface).
@@ -292,13 +393,16 @@ export function buildMode(dep: Deps) {
   function onGhost(p: { x: number; y: number }) {
     const g = scene()?.ghost
     if (!g) return false
-    const [w, h] = size(townDef[g.k], g.r)
+    const [w, h] = size(board().def(g.k), g.r)
     // The footprint, the building above it and the handle all grab it (big targets for a finger).
     const top = g.y - (g.k === 'road' ? 1.6 : 5.2)
     if (g.k === 'road') return g.cells.some((c) => {
       const [x, y] = cellXY(c)
       return p.x >= x - 0.6 && p.x <= x + 1.6 && p.y >= y - 1.6 && p.y <= y + 1.6
     })
+    // (The handle too, wherever it is: in the valley's top rows it hangs below.)
+    const hd = scene()!.handleCell()
+    if (hd && Math.abs(p.x - hd.x) <= 1 && Math.abs(p.y - hd.y) <= 1.1) return true
     return p.x >= g.x - 0.5 && p.x <= g.x + w + 0.5 && p.y >= top && p.y <= g.y + h + 0.5
   }
   function down(e: PointerEvent) {
@@ -326,14 +430,14 @@ export function buildMode(dep: Deps) {
     const sc = scene()!
     if (d.kind === 'pan') {
       const k = dep.ratio() / sc.zoom / X
-      sc.buildFocus = { x: Math.max(4, Math.min(COLS - 4, d.fx - (e.clientX - d.sx) * k)), y: d.fy }
+      sc.buildFocus = { x: Math.max(4, Math.min(board().cols - 4, d.fx - (e.clientX - d.sx) * k)), y: d.fy }
       return
     }
     const g = sc.ghost!
     const p = world(e)
     if (g.k === 'road') {
       // Paint: every cell the finger passes over joins the stroke (filling gaps between samples).
-      const c = cell(Math.max(1, Math.min(COLS - 2, Math.floor(p.x - d.ox))), Math.max(ROW0, Math.min(ROW1 - 1, Math.floor(p.y - d.oy))))
+      const c = cell(Math.max(1, Math.min(COLS - 2, Math.floor(p.x - d.ox))), Math.max(ROW0, Math.min(ROW1 - 1, Math.floor(p.y - d.oy))))  // (only the town has roads)
       const [x0, y0] = cellXY(d.last),
         [x1, y1] = cellXY(c)
       const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
@@ -349,14 +453,15 @@ export function buildMode(dep: Deps) {
       d.last = c
       ;[g.x, g.y] = cellXY(c)
     } else {
-      const [w, h] = size(townDef[g.k], g.r)
-      g.x = Math.max(1, Math.min(COLS - 1 - w, Math.round(p.x - d.ox)))
-      g.y = Math.max(ROW0, Math.min(ROW1 - h, Math.round(p.y - d.oy)))
+      const B = board()
+      const [w, h] = size(B.def(g.k), g.r)
+      g.x = Math.max(B.x0, Math.min(B.cols - 1 - w, Math.round(p.x - d.ox)))
+      g.y = Math.max(B.row0, Math.min(B.row1 - h, Math.round(p.y - d.oy)))
     }
     // Near the edge of the view, the view follows the finger.
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const edge = e.clientX - r.left < 70 ? -1 : r.right - e.clientX < 70 ? 1 : 0
-    if (edge && sc.buildFocus) sc.buildFocus.x = Math.max(4, Math.min(COLS - 4, sc.buildFocus.x + edge * 0.15))
+    if (edge && sc.buildFocus) sc.buildFocus.x = Math.max(4, Math.min(board().cols - 4, sc.buildFocus.x + edge * 0.15))
     check()
   }
   function up(e: PointerEvent) {
@@ -374,22 +479,24 @@ export function buildMode(dep: Deps) {
     if (st.mode === 'place' && sc.ghost) {
       // A tap puts the ghost there (it still waits for ✓).
       const g = sc.ghost
-      const [w, h] = size(townDef[g.k], g.r)
-      g.x = Math.max(1, Math.min(COLS - 1 - w, Math.floor(p.x - w / 2 + 0.5)))
-      g.y = Math.max(ROW0, Math.min(ROW1 - h, Math.floor(p.y - h / 2 + 0.5)))
+      const B = board()
+      const [w, h] = size(B.def(g.k), g.r)
+      g.x = Math.max(B.x0, Math.min(B.cols - 1 - w, Math.floor(p.x - w / 2 + 0.5)))
+      g.y = Math.max(B.row0, Math.min(B.row1 - h, Math.floor(p.y - h / 2 + 0.5)))
       if (g.k === 'road') g.cells = [cell(g.x, g.y)]
       check()
       return
     }
     void was
     // Select what was tapped: a building (its footprint or the house above it), else a road cell.
-    const hit = [...m.s.town.b].reverse().find((b) => {
-      const [w, h] = size(townDef[b.k], b.r)
+    const B = board()
+    const hit = [...B.items()].reverse().find((b) => {
+      const [w, h] = size(B.def(b.k), b.r)
       return p.x >= b.x && p.x <= b.x + w && p.y >= b.y - 2.5 && p.y <= b.y + h
     })
     const c = cell(Math.floor(p.x), Math.floor(p.y))
     sc.selB = hit ? hit.i : -1
-    sc.selRoad = !hit && m.s.town.road.includes(c) ? c : -1
+    sc.selRoad = !hit && B.road?.has(c) ? c : -1
     st.sel = sc.selB
     st.road = sc.selRoad
     st.mode = hit || sc.selRoad >= 0 ? 'edit' : 'browse'

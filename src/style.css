@@ -849,3 +849,25 @@ html.large {
 #shell.building #minimap {
   visibility: hidden;
 }
+/* 守护田园 (1.20.0): the 下一波 button, warm orange; while a wave runs it shows the count. */
+#actions #nextwave {
+  background: linear-gradient(#ffe9b8, #ffc66b);
+  box-shadow:
+    inset 0 -4px #e39a3a,
+    var(--shadow);
+  font-weight: 800;
+}
+#actions #nextwave.on {
+  background: linear-gradient(#fffdf2, #ffefc2);
+  box-shadow:
+    inset 0 -3px #f3d092,
+    var(--shadow);
+}
+#actions #nextwave[hidden] {
+  display: none;
+}
+/* (While building, messages show above the build bar, not behind it.) */
+#shell.building #message {
+  bottom: 250px;
+  z-index: 5;
+}

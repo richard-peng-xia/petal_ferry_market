@@ -21,7 +21,8 @@ import {
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
-import { townBuilding, roadTile, roadStrip, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard } from './art'
+import { townBuilding, roadTile, roadStrip, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard, guardPiece, critter } from './art'
+import { GUARD, guardDef, gsize, gmiddle, pathCells, GCOLS, GROW0, GROW1, FIELD_X } from './guard'
 import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1, COLS, middle as townMiddle } from './town'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
@@ -193,25 +194,107 @@ export class Island extends Phaser.Scene {
       this.image('tb_' + g.k + '_' + g.r + '_0_' + (tw.next % 6), cx, by - H / 2 + 12, W, H, 960, () => townBuilding(g.k, g.r, w, h, false, tw.next)).setAlpha(0.78).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
     }
     // The big handle to drag the ghost with (above it).
-    const [w, h] = townSize(d, g.r)
-    const hx = (g.x + w / 2) * X,
-      hy = (g.y - (g.k === 'road' ? 0.4 : 0.2)) * Y - (g.k === 'road' ? 40 : 170)
-    this.image('drag', hx, hy + bob, 84, 84, 965, () => dragHandle())
+    const hd = this.handleCell()!
+    this.image('drag', hd.x * X, hd.y * Y + bob, 84, 84, 965, () => dragHandle())
+  }
+  // 守护田园 (1.20.0): the defenses, the watchdogs, the pests (hopping rabbits, crows flapping, those that
+  // run off), and in build mode the grid off the paths, each defense's reach and the ghost.
+  private drawGuard(range: number) {
+    const m = this.market,
+      s = m.s,
+      gd = s.guard
+    const g = this.ghost
+    const bob = s.motion ? 0 : Math.sin(this.seconds * 4) * 4
+    for (const b of gd.d) {
+      if (g && g.moving === b.i) continue
+      const d = guardDef[b.k]
+      const [w, h] = gsize(d, b.r)
+      const cx = (b.x + w / 2) * X,
+        by = (b.y + h) * Y
+      if (Math.abs(cx - this.cx) > range) continue
+      let k = 1
+      for (const a of this.fx) if (a.kind === 'built' && a.g === b.i && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 9) * 0.18 * (1 - (this.seconds - a.start) / 0.7)
+      const W = w * X + 60,
+        H = h * Y + 150
+      this.image('gp_' + b.k + '_' + b.lv, cx, by - (H / 2 - 10) * k, W * (2 - k), H * k, by, () => guardPiece(b.k, w, h, b.lv))
+      // A sprinkler at work sprays while pests are near.
+      if (b.k === 'sprinkler' && m.waveOn && !s.motion) for (let j = 0; j < 4; j++) this.icon('ripple', cx + Math.cos(this.seconds * 3 + j * 1.6) * 40, by - 20 + Math.sin(this.seconds * 3 + j * 1.6) * 20, 0.6, by - 1).setAlpha(0.5)
+      if (this.buildOn || this.selB === b.i) {
+        const c = gmiddle(b)
+        this.image('reach' + d.range, c.x * X, c.y * Y, d.range * 2 * X + 8, d.range * 2 * Y + 8, -3.3, () => reachRing(d.range)).setAlpha(this.selB === b.i ? 1 : 0.35)
+      }
+      if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+    }
+    // Watchdogs.
+    for (const [, dog] of m.dogs) {
+      const moving = dog.target >= 0
+      const frame = moving && !s.motion ? Math.round(this.seconds * 10) % 2 : 0
+      this.image('critdog' + frame, dog.x * X, dog.y * Y - 30, 80, 70, dog.y * Y, () => critter('dog', frame))
+    }
+    // Pests.
+    for (const p of m.pests) {
+      const x = p.x * X
+      if (Math.abs(x - this.cx) > range) continue
+      const fly = p.k === 'crow'
+      const frame = s.motion ? 0 : Math.round(p.hop * (fly ? 8 : 6)) % 2
+      const lift = fly ? 46 + Math.sin(p.hop * 3) * 6 : frame ? 6 : 0
+      const img = this.image('crit' + p.k + frame, x, p.y * Y - 36 - lift, 96, 84, p.y * Y + (fly ? 200 : 0), () => critter(p.k, frame))
+      // Heading back west (frightened, or off with a pumpkin): turned round, a little ! above.
+      img.setFlipX(p.st !== 'go')
+      if (p.st === 'flee') {
+        const q = this.text('!', x + 26, p.y * Y - 84 - lift, true, -1, p.y * Y + 201)
+        q.setDisplaySize(q.displayWidth * 0.65, q.displayHeight * 0.65)
+      }
+      else if (p.f > 0) {
+        const fr = p.f / (p.k === 'crow' ? 6 : 10)
+        this.image('foot1', x, p.y * Y + 6, 40 * Math.min(1, fr), 6, p.y * Y + 1, () => footCell(true)).setAlpha(0.9)
+      }
+    }
+    if (!this.buildOn) return
+    // The grid west of the field, the path cells marked as off limits.
+    const cols = FIELD_X - 2
+    this.image('ggrid' + cols, ((2 + FIELD_X - 1) / 2) * X, ((GROW0 + GROW1) / 2) * Y, (cols - 1) * X, (GROW1 - GROW0) * Y, -3.6, () => townGrid(cols - 1, GROW1 - GROW0)).setAlpha(0.6)
+    for (const c of pathCells) {
+      const x = c % GCOLS,
+        y = Math.floor(c / GCOLS)
+      if (Math.abs((x + 0.5) * X - this.cx) > range || x >= FIELD_X - 1) continue
+      this.image('foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.45, () => footCell(false)).setAlpha(0.25)
+    }
+    if (!g) return
+    const d = guardDef[g.k]
+    const [w, h] = gsize(d, g.r)
+    const cx = (g.x + w / 2) * X,
+      by = (g.y + h) * Y
+    for (let yy = g.y; yy < g.y + h; yy++) for (let xx = g.x; xx < g.x + w; xx++) this.image(g.ok ? 'foot1' : 'foot0', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(g.ok))
+    const c = gmiddle(g)
+    this.image('reach' + d.range, c.x * X, c.y * Y, d.range * 2 * X + 8, d.range * 2 * Y + 8, -3.3, () => reachRing(d.range))
+    const W = w * X + 60,
+      H = h * Y + 150
+    this.image('gp_' + g.k + '_1', cx, by - H / 2 + 10, W, H, 960, () => guardPiece(g.k, w, h, 1)).setAlpha(0.8).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
+    const hd = this.handleCell()!
+    this.image('drag', hd.x * X, hd.y * Y + bob, 84, 84, 965, () => dragHandle())
   }
   // Where the middle of the ghost's footprint is on screen (canvas pixels), for the tests.
   ghostMiddle() {
     const g = this.ghost
     if (!g) return null
-    const [w, h] = townSize(townDef[g.k], g.r)
+    const [w, h] = this.market.s.region === GUARD ? gsize(guardDef[g.k], g.r) : townSize(townDef[g.k], g.r)
     return this.screenOf({ x: g.x + w / 2, y: g.y + h / 2 })
   }
   // Where the ghost's drag handle is on screen (canvas pixels), for the build mode and the tests.
-  ghostHandle() {
+  // Where the ghost's drag handle is, in cells: above it (a road's just above its cell); a defense in the
+  // valley's top rows has it below instead, so it never goes off the top of the screen.
+  handleCell() {
     const g = this.ghost
     if (!g) return null
-    const [w, h] = townSize(townDef[g.k], g.r)
-    void h
-    return this.screenOf({ x: g.x + w / 2, y: g.y - (g.k === 'road' ? 0.4 : 0.2) - (g.k === 'road' ? 40 : 170) / Y })
+    const guard = this.market.s.region === GUARD
+    const [w, h] = guard ? gsize(guardDef[g.k], g.r) : townSize(townDef[g.k], g.r)
+    if (guard) return { x: g.x + w / 2, y: g.y < 7 ? g.y + h + 0.3 + 40 / Y : g.y - 0.2 - 130 / Y }
+    return { x: g.x + w / 2, y: g.y - (g.k === 'road' ? 0.4 : 0.2) - (g.k === 'road' ? 40 : 170) / Y }
+  }
+  ghostHandle() {
+    const c = this.handleCell()
+    return c ? this.screenOf(c) : null
   }
   atPoint(x: number, y: number) {
     const p = this.cameras.main.getWorldPoint(x, y)
@@ -1177,6 +1260,7 @@ export class Island extends Phaser.Scene {
     }
     this.belts(r)
     if (r === TOWN) this.drawTown(half + 220)
+    if (r === GUARD) this.drawGuard(half + 220)
     const focus = guide(m).id
     const range = half + 150
     this.wanted.clear()
@@ -1366,6 +1450,27 @@ export class Island extends Phaser.Scene {
         if (rr < 1.2) {
           this.icon('heart', X0, Y0 - 150 - rr * 50, 0.7, 952).setAlpha(Math.max(0, 1.2 - rr))
           this.text('+1', X0 + 34, Y0 - 160 - rr * 50, true, -1, 953)
+        }
+        continue
+      }
+      // 守护田园 (1.20.0): a pest frightened off (a puff, a squeak, its coins), a pumpkin stolen, a wave.
+      if (a.kind === 'scared') {
+        for (let j = 0; j < 5 * many; j++) this.icon('dust', X0 - 40 + j * 20, Y0 - 20 - rr * 50, 0.9 + rr, 950).setAlpha(Math.max(0, 0.9 - rr))
+        if (rr < 1.1) {
+          const q = this.text(t('ui.squeak'), X0 + 20, Y0 - 76 - rr * 30, true, -1, 952)
+          q.setDisplaySize(q.displayWidth * 0.8, q.displayHeight * 0.8)
+          for (let j = 0; j < 3; j++) this.icon('coin', X0 - 20 + j * 20, Y0 - 50 - Math.sin(rr * 3 + j) * 30, 0.5, 951).setAlpha(Math.max(0, 1.1 - rr))
+        }
+        continue
+      }
+      if (a.kind === 'stolen') {
+        if (rr < 1.2) this.icon('62', X0, Y0 - 60 - rr * 60, 0.7, 952).setAlpha(Math.max(0, 1.2 - rr))
+        continue
+      }
+      if (a.kind === 'waveclear') {
+        for (let j = 0; j < 16 * many; j++) {
+          const h = j * 0.39
+          this.icon(j % 3 ? 'spark' : 'coin', this.cx + Math.cos(h) * rr * 300, Y0 - Math.sin(h) * rr * 200, 0.8 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.3 - rr))
         }
         continue
       }

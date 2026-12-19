@@ -1,7 +1,7 @@
 // Sound effects and background music, all generated with the Web Audio API.
 // Drop files into /audio to replace any of them (see README): music-<track>.mp3
 // and sfx-<name>.mp3 are picked up on the first tap when they exist.
-export const trackNames = ['village', 'hill', 'inn', 'town', 'night', 'pier', 'wind', 'tea', 'hometown']
+export const trackNames = ['village', 'hill', 'inn', 'town', 'night', 'pier', 'wind', 'tea', 'hometown', 'guard']
 const sfxNames = ['pick', 'put', 'cash', 'unlock', 'gold', 'ready', 'hire', 'build', 'sail', 'pay', 'sad', 'rush', 'tip', 'region', 'ship']
 type Track = {
   bpm: number
@@ -33,6 +33,8 @@ function compose(name: string): Track {
     tea: { bpm: 72, beats: 4, root: 69, chords: [[0, 4, 7], [-3, 0, 4], [-5, -1, 2], [0, 4, 7]], scale: [0, 2, 4, 7, 9, 12, 14, 16], arp: true, drums: false, wave: 'sine', padCut: 900, seed: 97 },
     // The town the player builds (1.18.0): a bouncy major tune with a walking bass and a light kick.
     hometown: { bpm: 96, beats: 4, root: 62, chords: [[0, 4, 7], [5, 9, 12], [-3, 0, 4], [7, 11, 14]], scale: [0, 2, 4, 5, 7, 9, 11, 12], arp: true, drums: true, wave: 'triangle', padCut: 1400, seed: 109 },
+    // 守护田园 (1.20.0): a jaunty folk tune in a minor-ish mode, with drums for the waves.
+    guard: { bpm: 108, beats: 4, root: 60, chords: [[0, 3, 7], [5, 8, 12], [7, 10, 14], [3, 7, 10]], scale: [0, 2, 3, 5, 7, 9, 10, 12], arp: true, drums: true, wave: 'triangle', padCut: 1300, seed: 131 },
   }
   const d = defs[name] || defs.village
   const r = rng(d.seed)
@@ -338,6 +340,8 @@ export class Sound {
       tip: [1046, 1318, 1568],
       region: [523, 659, 784, 1046, 1318, 1568],
       ship: [587, 784],
+      squeak: [1760, 2349],
+      wave: [392, 523, 392, 523],
       steam: [784, 659, 523, 392],
       tier: [659],
       shop: [523, 659, 784, 1046, 1318, 1568, 2093],

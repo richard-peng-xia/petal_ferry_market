@@ -77,6 +77,7 @@ export const goods = [
   'p.plainnoodle', // 59
   'p.scalnoodle', // 60
   'p.eggnoodle', // 61
+  'p.pumpkin', // 62 (1.20.0: grown in the defended field)
 ]
 // Base sale price per item (0 = not sold directly).
 export const price: number[] = []
@@ -114,6 +115,7 @@ for (const [i, v] of Object.entries({
   59: 30,
   60: 40,
   61: 48,
+  62: 26,
 }))
   price[+i] = v
 for (let i = 0; i < goods.length; i++) price[i] ||= 0
@@ -262,6 +264,22 @@ export const regions: Region[] = [
     arrive: { x: 5.5, y: 12.4 },
     pier: 4,
     core: 90,
+  },
+  // 守护田园, the cozy defense (1.20.0): a valley with a pumpkin field, reached from the windmill village.
+  // Nobody shops here; pests come in waves (see guard.ts).
+  {
+    id: 9,
+    key: 'map.10',
+    w: 74,
+    entry: { x: 3, y: 14.2 },
+    exit: { x: 3, y: 14.2 },
+    music: 'guard',
+    cost: 48000,
+    goal: { stat: 'sold', n: 300 },
+    spawn: 9,
+    arrive: { x: 8.5, y: 14.3 },
+    pier: 4,
+    core: 74,
   },
 ]
 export const goalStat = (r: Region) => r.goal.stat
@@ -628,6 +646,8 @@ deco('w.d1', 6, 28, 5.35, 'flags', 3600)
 deco('w.d2', 6, 34, 5.35, 'pots', 4200)
 deco('w.d3', 6, 30, 10.2, 'bench', 4000)
 gate('w.gate', 6, 41, 14.9, 7)
+// 1.20.0: a second ferry, to 守护田园.
+gate('w.gate2', 6, 44.6, 14.9, 9)
 
 // Region 7: Tea Terraces. A cable car brings leaves down from the high terrace; a tea house serves cups.
 source('c.tea1', 7, 4, 5.35, 's.tealow', 32, 0.6, { cap: 40, sweep: true, flat: true })
@@ -749,7 +769,7 @@ build('w.b.nselfpay', 6, 57.4, 13.2, 'w.nselfpay', { group: 'w.noodle' })
 // Each sells goods shipped in from other scenes, three of its own kind, each sold in at most two places.
 // The town's passenger dock, by the square.
 add(base('z.dock', 8, 16.5, 14.9, 'dock', 'ui.dock', { flat: true }))
-shelf('z.bshelf', 8, 2, 4.6, [31, 7, 38], { group: 'z.bakery', key: 's.zbakery' })
+shelf('z.bshelf', 8, 2, 4.6, [31, 7, 38, 62], { group: 'z.bakery', key: 's.zbakery' })
 till('z.btill', 8, 4, 4.6, 'z.bshelf', { group: 'z.bakery' })
 hire('z.h.bkeep', 8, 6, 4.6, 'z.bkeep', { group: 'z.bakery' })
 shelf('z.fshelf', 8, 2, 4.6, [5, 55, 56], { group: 'z.florist', key: 's.zflorist' })
@@ -762,6 +782,10 @@ hire('z.h.hkeep', 8, 6, 4.6, 'z.hkeep', { group: 'z.homeware' })
 shelf('z.sshelf', 8, 2, 4.6, [27, 41, 37], { group: 'z.sweets', key: 's.zsweets' })
 till('z.still', 8, 4, 4.6, 'z.sshelf', { group: 'z.sweets' })
 hire('z.h.skeep', 8, 6, 4.6, 'z.skeep', { group: 'z.sweets' })
+// 守护田园 (1.20.0): the pumpkin field (its stock is what the pests steal and what ships out), and the
+// passenger dock.
+source('g.field', 9, 64, 10.2, 's.gfield', 62, 2, { cap: 150 })
+add(base('g.dock', 9, 14, 14.9, 'dock', 'ui.dock', { flat: true }))
 // The town's builder and street cleaner hire on the square.
 hire('z.h.build', 8, 2.3, 10.9, 'z.build')
 hire('z.h.sweep', 8, 6.7, 10.9, 'z.sweep')
@@ -801,12 +825,12 @@ export const importsOf = (p: Station) => {
   return v
 }
 // What an imported product sells for in each scene, relative to its base price.
-export const importPremium = [1, 1.3, 1.6, 1.4, 1.9, 1.5, 1.4, 1.5, 1.7]
+export const importPremium = [1, 1.3, 1.6, 1.4, 1.9, 1.5, 1.4, 1.5, 1.7, 1.5]
 // Gentle demand swell per scene (period about four minutes, phases spread out).
 export const demandWave = (r: number, now = Date.now()) => 1 + 0.3 * Math.sin(now / 1000 / 240 + r * 1.3)
 // Which scene makes an item (the first one that does).
 export const makerOf = (g: number) => regions.find((r) => madeIn(r.id).includes(g))?.id ?? -1
-export const prefixes = ['v', 'h', 'i', 't', 'n', 'f', 'w', 'c', 'z']
+export const prefixes = ['v', 'h', 'i', 't', 'n', 'f', 'w', 'c', 'z', 'g']
 for (const r of regions) {
   const local = madeIn(r.id)
   const wanted = uniqItems(
@@ -822,11 +846,11 @@ for (const r of regions) {
 }
 // Shipping staff and dock machines per scene (hire pads and build pads sit on the shore row).
 export const shipCosts = {
-  clerk: [150, 350, 600, 900, 1500, 2200, 2800, 3500, 0],
-  dock: [0, 300, 450, 800, 1400, 2100, 2600, 3300, 2400],
-  belt: [900, 1100, 0, 2700, 0, 6200, 7200, 8500, 0],
-  crane: [0, 1300, 2200, 2900, 5200, 6800, 7800, 9500, 6000],
-  need: [7, 8, 10, 14, 18, 22, 25, 28, 4],
+  clerk: [150, 350, 600, 900, 1500, 2200, 2800, 3500, 0, 1600],
+  dock: [0, 300, 450, 800, 1400, 2100, 2600, 3300, 2400, 1800],
+  belt: [900, 1100, 0, 2700, 0, 6200, 7200, 8500, 0, 3000],
+  crane: [0, 1300, 2200, 2900, 5200, 6800, 7800, 9500, 6000, 5000],
+  need: [7, 8, 10, 14, 18, 22, 25, 28, 4, 6],
 }
 export const shipPads: Station[] = []
 for (const r of regions) {

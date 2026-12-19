@@ -3,6 +3,7 @@
 // art to reskin without touching the simulation or the renderer.
 import { t, type Station, regions, X, Y, HEIGHT, jobs, type JobType } from './data'
 import { TOWN, SQUARE } from './town'
+import { GUARD, PATHS, FIELD_X } from './guard'
 const ink = '#633e34',
   white = '#fff9e5',
   green = '#266751',
@@ -714,6 +715,14 @@ function item(i: number) {
       b(-4, -4, 8, 6, 2, '#5f8fd0', ink, 1.2)
       line('#ffffffaa', 1.5, -4, 2, -4, 9)
       break
+    case 62:
+      // A golden pumpkin with a curly stem.
+      for (const a of [-7, 7]) e(a, 3, 7, 9, '#f0a830', ink, 1.4)
+      e(0, 3, 8, 10, '#ffbe3a', ink, 1.6)
+      line('#6a8a3a', 2.5, 0, -6, 2, -11)
+      line('#7aa84a', 1.5, 2, -10, 6, -12)
+      line('#ffe08a', 1.5, -3, -2, -3, 8)
+      break
     case 57:
       // Hand-pulled noodles: a coil of long pale strands.
       for (let k = 0; k < 4; k++) e(0, 4 - k * 1.5, 12 - k * 2.4, 6 - k, '', k % 2 ? '#e8d8a8' : '#f8ecc8', 2.2)
@@ -1205,6 +1214,20 @@ export const palettes: Palette[] = [
     trees: greens,
     blossom: pinks,
     sky: '#6cc6d8',
+  },
+  // 守护田园 (1.20.0): warm late-summer meadow by a quiet river.
+  {
+    water: '#72c2c8',
+    wave: '#4ab0b81f',
+    foam: '#e2fbf856',
+    edge: '#e0eab8',
+    soil: '#c89a5a',
+    grass: ['#9cc05a', '#b8d470', '#cce48a'],
+    tuft: ['#9cc05a55', '#f4f6b088'],
+    sand: ['#c8b870', '#ecd6a0', '#f8e8c0'],
+    trees: greens,
+    blossom: pinks,
+    sky: '#72c2c8',
   }
 ]
 // One canvas for the whole region. The renderer slices it into chunks.
@@ -1295,6 +1318,11 @@ export function terrain(r: number, open: string[] = []) {
     // pier, a notice board and a ring of trees; everything else comes from the build layer.
     if (r === TOWN) {
       townGround(random, W, pal)
+      return
+    }
+    // 守护田园 (1.20.0): three dirt paths through the meadow to the pumpkin field and its storehouse.
+    if (r === GUARD) {
+      guardGround(random, W, pal)
       return
     }
     // Packed sand paths (1.14.0: winding instead of straight lanes). They still pass under every
@@ -3485,5 +3513,114 @@ export function noteBoard(rows: number) {
     b(4, 4, 192, h, 10, '#c87c45', ink, 3)
     b(14, 14, 172, h - 20, 6, '#fff8e0', '#d8b888', 1.5)
     for (const a of [30, 170]) e(a, 18, 5, 5, '#e9603b', ink, 1.2)
+  })
+}
+// 守护田园's ground (1.20.0): the meadow, three dirt paths from the west edge to the field, the golden
+// pumpkin field with its storehouse, woods along the top, a fence at the bottom and the pier.
+function guardGround(random: () => number, W: number, pal: Palette) {
+  for (const pts of PATHS) {
+    const way = smooth(pts.map((p) => [p.x * X, p.y * Y]))
+    for (const [w, col] of [
+      [30, '#c89a5a'],
+      [26, '#dcb070'],
+      [21, '#e8c890'],
+    ] as [number, string][])
+      for (const [x, y] of way) e(x, y, w * 1.15, w * 0.8, col)
+    for (const [x, y] of way.filter((_, k) => k % 9 === 0)) e(x + random() * 16 - 8, y + random() * 10 - 5, 3, 2, '#b8884a')
+  }
+  // The field: rows of pumpkins on dark soil, and the red storehouse behind.
+  const fx = FIELD_X * X
+  b(fx, 4 * Y, W - fx - 40, 9.4 * Y, 24, '#8a5a3a', '#6a4a2a', 3)
+  for (let y = 4.6; y < 13; y += 1.1)
+    for (let x = FIELD_X + 0.8; x < W / X - 1.4; x += 1.3) {
+      line('#5f8a3a', 2, x * X - 10, y * Y + 8, x * X + 14, y * Y + 4)
+      at(x * X, y * Y, 1.3 + random() * 0.4, () => item(62))
+    }
+  // Storehouse.
+  at(68.5 * X, 4.4 * Y, 1, () => {
+    b(-70, -110, 140, 110, 4, '#c8483a', ink, 3)
+    poly('#8a3a2a', ink, 3, -84, -106, 0, -162, 84, -106)
+    b(-26, -70, 52, 70, [20, 20, 0, 0], '#a8382a', ink, 2.5)
+    line('#ffffffaa', 3, -26, -70, 26, 0)
+    line('#ffffffaa', 3, 26, -70, -26, 0)
+  })
+  // Woods (top left), a low fence (bottom left), wildflowers.
+  for (let j = 0; j < 9; j++) tree(60 + j * 70 + random() * 20, 110 + (j % 3) * 18, 0.8 + random() * 0.4, pal.trees)
+  const n = Math.floor((W - 120) / 51)
+  for (let j = 0; j < n; j++) tree(88 + j * 51, 70 + random() * 24, 0.7 + random() * 0.5, j % 5 === 2 ? pal.blossom : pal.trees)
+  for (let x = 40; x < FIELD_X * X - 60; x += 120) fence(x, 612, 4)
+  for (let i = 0; i < W / 16; i++) {
+    const x = 60 + random() * (FIELD_X * X - 120),
+      y = 170 + random() * 440
+    if (PATHS.some((pts) => pts.some((p) => Math.abs(p.x * X - x) < 50 && Math.abs(p.y * Y - y) < 40))) continue
+    petal(x, y, 3 + random() * 2, i % 3 ? white : i % 2 ? '#ffd166' : '#ffb3c6', 6)
+  }
+  // Pier at the bottom.
+  const pierX = 300
+  for (let j = 0; j < 14; j++) b(pierX + j * 12, 571, 12, 111, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+}
+// The defenses (1.20.0), anchored at the middle of the footprint's front edge.
+export function guardPiece(k: string, w: number, h: number, lv = 1) {
+  const W = w * X + 60,
+    H = h * Y + 150
+  return canvas(W, H, () => {
+    c.translate(W / 2, H - 10)
+    e(0, -6, (w * X) / 2 - 6, 10, '#5a4a3a30')
+    if (k === 'scarecrow') {
+      b(-3, -96, 6, 92, 2, '#a8783a', ink, 1.5)
+      b(-34, -78, 68, 6, 2, '#a8783a', ink, 1.5)
+      poly('#e86a5a', ink, 2, -22, -80, 22, -80, 18, -48, -18, -48)
+      for (const a of [-34, 34]) for (let j = 0; j < 3; j++) line('#e8c86a', 2, a, -76, a + (a < 0 ? -6 : 6), -70 + j * 4)
+      e(0, -94, 13, 13, '#f4d8a8', ink, 2)
+      e(-4, -96, 1.8, 1.8, ink)
+      e(4, -96, 1.8, 1.8, ink)
+      e(0, -104, 24, 6, '#e8c86a', ink, 1.6)
+      b(-12, -118, 24, 14, [8, 8, 2, 2], '#e8c86a', ink, 1.6)
+      if (lv > 1) e(0, -66, 6, 6, '#ffd166', ink, 1)
+    } else if (k === 'sprinkler') {
+      e(0, -8, 18, 7, '#8a8a8a', ink, 1.5)
+      b(-4, -40, 8, 34, 2, '#5a8ab0', ink, 1.5)
+      e(0, -42, 9, 5, '#7aaad0', ink, 1.5)
+      for (const a of [-1, 1]) line('#cfefff', 2.5, 0, -44, a * 20, -58)
+    } else if (k === 'dog') {
+      // A kennel with a red roof (the dog itself runs about, drawn by the renderer).
+      b(-40, -54, 80, 50, 4, '#d8a86a', ink, 2.5)
+      poly('#c8483a', ink, 2.5, -48, -50, 0, -86, 48, -50)
+      b(-16, -40, 32, 36, [14, 14, 0, 0], '#5a3a2a', ink, 2)
+      e(0, -2, 22, 6, '#e8e0d0', ink, 1.5)
+    }
+  })
+}
+// A pest or the watchdog, two frames each (legs or wings), facing right.
+export function critter(k: string, frame: number) {
+  return canvas(80, 70, () => {
+    c.translate(40, 60)
+    e(0, 0, 16, 5, '#00000022')
+    if (k === 'rabbit') {
+      const up = frame ? -4 : 0
+      e(0, -14 + up, 15, 11, '#e8e0d8', ink, 2)
+      e(12, -22 + up, 9, 8, '#f4f0ea', ink, 2)
+      for (const a of [8, 14]) e(a, -36 + up, 3.5, 10, '#f4f0ea', ink, 1.6)
+      e(16, -23 + up, 1.6, 1.6, ink)
+      e(-14, -14 + up, 5, 5, '#ffffff', ink, 1.2)
+    } else if (k === 'crow') {
+      const wing = frame ? -14 : 4
+      e(0, -26, 14, 9, '#3a3a4a', ink, 2)
+      e(13, -30, 7, 6, '#3a3a4a', ink, 2)
+      poly('#f0a830', ink, 1.2, 19, -31, 27, -29, 19, -27)
+      e(15, -32, 1.6, 1.6, '#ffffff')
+      poly('#4a4a5a', ink, 2, -6, -28, 6, -28, -4, -28 + wing - 10)
+      poly('#2a2a3a', ink, 1.5, -12, -24, -22, -20, -14, -28)
+    } else if (k === 'dog') {
+      const leg = frame ? 3 : -3
+      e(0, -16, 18, 10, '#c88a4a', ink, 2)
+      e(16, -24, 10, 9, '#d89a5a', ink, 2)
+      e(20, -16, 5, 4, '#e8c08a', ink, 1.2)
+      e(23, -18, 2, 2, ink)
+      e(18, -27, 1.6, 1.6, ink)
+      poly('#8a5a2a', ink, 1.5, 10, -30, 14, -40, 16, -30)
+      for (const a of [-10, 8]) line(ink, 3, a, -8, a + leg, 0)
+      line('#c88a4a', 3, -18, -18, -26, -26)
+    }
   })
 }

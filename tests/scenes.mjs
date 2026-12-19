@@ -12,8 +12,8 @@ m.unlockAll()
 s.cash = 1e7
 // 1. Sizes and docks.
 for (const reg of regions) {
-  // (The town, 1.18.0, is all open land: the player builds on it.)
-  if (reg.id !== G.T.TOWN) assert(reg.w >= reg.core + 20, reg.key + ' grew: ' + reg.w + ' vs core ' + reg.core)
+  // (The town, 1.18.0, and 守护田园, 1.20.0, are all open land: the player builds on it.)
+  if (reg.id !== G.T.TOWN && reg.id !== G.D.GUARD) assert(reg.w >= reg.core + 20, reg.key + ' grew: ' + reg.w + ' vs core ' + reg.core)
   const dock = stations.find((p) => p.r === reg.id && (p.kind === 'gate' || p.kind === 'dock'))
   // (The village's dock is just past its meadow, before the first parcel of land.)
   const near = reg.id === 0 ? 38.9 : reg.core + 1
@@ -68,8 +68,8 @@ for (const reg of regions) {
   assert.deepEqual(inside.map((p) => p.id), [], reg.key + ' stations in front of a landmark')
 }
 log('PASS every station, pad, dock, chest and resting place is reachable from the landing')
-// 3. The open land of every other scene has finds, a chest and a resting place that pay.
-for (const reg of regions.slice(1).filter((r) => r.id !== G.T.TOWN)) {
+// 3. The open land of every other scene (not the town or 守护田园) has finds, a chest and a resting place that pay.
+for (const reg of regions.slice(1).filter((r) => r.id !== G.T.TOWN && r.id !== G.D.GUARD)) {
   const z = zones.filter((z) => z.r === reg.id && z.x0 >= reg.core)
   assert(z.length, reg.key + ' has a find zone in its open land')
   const t = fresh(),
