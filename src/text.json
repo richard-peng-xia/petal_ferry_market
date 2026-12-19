@@ -925,7 +925,7 @@
   "msg.autoon": "以后每波会自己来，你不在也照常进行",
   "msg.autooff": "点「下一波」才会来下一波",
   "g.guard.mole": "鼹鼠从地底下走，只有猫咪和网兜陷阱抓得到",
-  "g.guard.up": "在「建造」里点一下守卫就能升级：蜂蜜、鱼干、围巾这些会坐船运到补给小屋",
+  "g.guard.up": "守卫可以升级啦：点「建造」，再点「⬆ 升级守卫」（或者直接点地图上放好的守卫）。蜂蜜、鱼干、围巾会坐船运到补给小屋",
   "ui.build.redo": "重做",
   "ui.build.noredo": "没有可以重做的",
   "ui.road.tool.draw": "画路",
@@ -950,5 +950,6 @@
   "ui.road.planfail": "{n}栋连不上",
   "ui.road.nofit": "找不到能连过去的空地",
   "ui.road.allok": "每栋房子都连上路了",
-  "ui.road.linked": "连上路啦！"
+  "ui.road.linked": "连上路啦！",
+  "ui.guard.upall": "升级守卫（{n}）"
 }

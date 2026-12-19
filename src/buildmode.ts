@@ -408,6 +408,26 @@ export function buildMode(dep: Deps) {
     dep.sound('put')
     render()
   }
+  // Select the next defense that can still go up a level (ones that can afford it now first) and bring
+  // it into view: the bar then shows its ⬆ button.
+  let upTurn = 0
+  function nextUpgrade() {
+    const B = board(),
+      sc = scene()
+    if (!B.upgrade || !sc) return
+    const all = B.items().filter((b) => B.upgrade!.why(b.i) !== 'max')
+    const ready = all.filter((b) => !B.upgrade!.why(b.i))
+    const list = ready.length ? ready : all
+    if (!list.length) return
+    const b = list[upTurn++ % list.length]
+    const [w, h] = size(B.def(b.k), b.r)
+    sc.buildFocus = { x: clamp(b.x + w / 2, 4, B.cols - 4), y: b.y + h / 2 }
+    sc.selB = st.sel = b.i
+    sc.selRoad = st.road = -1
+    st.mode = 'edit'
+    dep.sound('pick')
+    render()
+  }
   function remove() {
     const B = board()
     if (st.road >= 0 && B.road) {
@@ -684,7 +704,8 @@ export function buildMode(dep: Deps) {
     const up = st.mode === 'edit' && B.upgrade && st.sel >= 0 ? B.upgrade.why(st.sel) + B.upgrade.label(st.sel) : ''
     const price = g && g.moving < 0 ? B.def(g.k).cost : 0
     const linkSel = st.mode === 'edit' && s.region === TOWN && st.sel >= 0 && unlinked().some((b) => b.i === st.sel)
-    const key = [s.region, st.mode, st.tool, st.plan?.cells.length ?? -1, st.sel, st.road, g?.k, g?.moving, price, B.lv(), B.canUndo(), B.canRedo(), linkSel, st.mode === 'edit' ? B.selText(st.sel) + up : ''].join('|')
+    const upsKey = s.region === GUARD && st.mode === 'browse' && B.upgrade ? B.items().map((b) => B.upgrade!.why(b.i)).join(',') : ''
+    const key = [upsKey, s.region, st.mode, st.tool, st.plan?.cells.length ?? -1, st.sel, st.road, g?.k, g?.moving, price, B.lv(), B.canUndo(), B.canRedo(), linkSel, st.mode === 'edit' ? B.selText(st.sel) + up : ''].join('|')
     if (key === shown) return
     shown = key
     acts.replaceChildren()
@@ -740,6 +761,12 @@ export function buildMode(dep: Deps) {
       }
       button(acts, 'bdel', '🗑 ' + t('ui.build.del', { n: fmt(refund) }), remove, 'warn')
       button(acts, 'bcancel', '✕ ' + t('ui.build.cancel'), cancel)
+    }
+    // (守护田园, 1.22.1: an entry for upgrading in the bar itself. Each tap picks the next placed defense
+    // that can go up a level, so its upgrade button shows without knowing to tap it on the map.)
+    if (st.mode === 'browse' && B.upgrade && s.region === GUARD) {
+      const ups = B.items().filter((b) => B.upgrade!.why(b.i) !== 'max')
+      if (ups.length) button(acts, 'bups', '⬆ ' + t('ui.guard.upall', { n: ups.length }), nextUpgrade, ups.some((b) => !B.upgrade!.why(b.i)) ? 'primary' : '')
     }
     const u = button(acts, 'bundo', '↶ ' + t('ui.build.undo'), undo)
     u.disabled = !B.canUndo()

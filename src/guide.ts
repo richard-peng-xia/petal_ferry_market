@@ -175,7 +175,7 @@ export function guide(m: Market): Hint {
   if (r === GUARD && !s.guard.d.length && s.guard.wave === 1) return h('g.guard.start')
   // 1.21.0: moles are coming and nothing can reach them; goods for an upgrade are waiting in the shed.
   if (r === GUARD && !m.waveOn && s.guard.wave >= 4 && !s.guard.d.some((b) => guardDef[b.k].onPath || b.k === 'cat')) return h('g.guard.mole')
-  if (r === GUARD && !m.waveOn && s.guard.d.every((b) => b.lv === 1) && s.guard.d.some((b) => !m.guardUpWhy(b.i))) return h('g.guard.up', 'g.shed')
+  if (r === GUARD && !m.waveOn && s.guard.d.every((b) => b.lv === 1) && s.guard.d.some((b) => !m.guardUpWhy(b.i))) return h('g.guard.up')
   // The town (1.18.0): how to start, a house no road reaches, a first shop.
   if (r === TOWN) {
     const tw = s.town
