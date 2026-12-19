@@ -9,7 +9,7 @@ let gaps = 0
 for (let g = 0; g < goods.length; g++) {
   const made = stations.filter((p) => ((p.kind === 'make' || p.kind === 'source') && p.item === g) || (p.kind === 'laundry' && g === 19))
   const used = stations.filter((p) => p.kind === 'make' && p.recipe.includes(g))
-  const sold = stations.filter((p) => (p.kind === 'shelf' && p.items.includes(g)) || (p.kind === 'pass' && p.item === g))
+  const sold = stations.filter((p) => (p.kind === 'shelf' && !p.store && p.items.includes(g)) || (p.kind === 'pass' && p.item === g))
   const other = stations.filter((p) => (p.kind === 'bath' || p.kind === 'spring') && p.items[0] === g) .concat(stations.filter((p) => p.kind === 'room' && g === 19), stations.filter((p) => p.kind === 'source' && p.water && g === 18))
   const exportedFrom = regions.filter((r) => crateOf(r.id)?.items.includes(g)).map((r) => scene(r.id))
   const importedTo = [...new Set([...used, ...sold].filter((p) => !madeIn(p.r).includes(g)).map((p) => scene(p.r)))]

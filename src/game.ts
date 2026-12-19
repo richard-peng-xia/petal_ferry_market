@@ -1,4 +1,26 @@
 import { path, blocked, minX, minY, maxY } from './paths'
+import { GUARD, PATHS, pathLength, along, guardDef, freshGuard, gwhy, gmiddle, gsize, waveOf, pestDefs, crowGoal, reachOf, powerOf, slowOf, catchesOf, upCost, spentOn, MAXLV, type Guard, type Defense, type Pest, type PestKind, type NetState } from './guard'
+import {
+  TOWN,
+  townDef,
+  freshTown,
+  why as townWhy,
+  linkedRoads,
+  linked as townLinked,
+  doorOf,
+  residents as townResidents,
+  levelFor,
+  applyLayout,
+  roadPath,
+  COLS,
+  middle as townMiddle,
+  homeJoy,
+  cellXY,
+  shopIds,
+  size as townSize,
+  type Building,
+  type Town,
+} from './town'
 import {
   t,
   byId as P,
@@ -103,14 +125,25 @@ export type StaffCfg = { items?: number[]; routes?: [string, string][] }
 export type BeltCfg = { items?: number[] }
 export type Drop = Point & { r: number; age: number; cash: number }
 const zeros = (n: number) => Array<number>(n).fill(0)
+// 守护田园 (1.21.0): seconds between waves when they come on their own (自动来波).
+export const AUTO_GAP = 15
 export type Boat = { lv: number; t: number; cargo: Cargo[] }
 export type Cargo = { g: number; to: number } // item on the boat and the scene it is bound for (-1 any)
 export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<string, number> }
 // One thing a migration moved or refunded: item g × n taken from station `from`, put on station
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
+// A town build action that can be undone (1.18.0).
+export type TownAct =
+  | { t: 'add'; i: number; cost: number }
+  | { t: 'roads'; cells: number[]; cost: number }
+  | { t: 'move'; i: number; x: number; y: number; r: number }
+  | { t: 'del'; b: Building; refund: number }
+  | { t: 'unroad'; cells: number[]; refund: number }
+// A product's name (for notices inside methods where `t` is the town).
+const itemName = (g: number) => t(goods[g])
 export const fresh = () => ({
-  version: 13,
+  version: 16,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -171,6 +204,8 @@ export const fresh = () => ({
   daynight: true, // day and night tint
   weather: true, // light rain now and then (it also waters the herbs)
   minimap: true, // minimap in the corner
+  town: freshTown() as Town, // the town the player builds (1.18.0)
+  guard: freshGuard() as Guard, // 守护田园: defenses and waves (1.20.0)
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -228,6 +263,10 @@ export const autoRules: string[][][] = [
   [['f.cash', 'f.selfpay'], ['f.fish', 'f.belt1'], ['f.cook']],
   [['w.cash', 'w.selfpay'], ['w.farm', 'w.belt1'], ['w.baker']],
   [['c.cash', 'c.selfpay'], ['c.pick', 'c.belt1', 'c.cable'], ['c.roast'], ['c.server']],
+  // The town (1.18.0): someone brings the shipped goods from the landing pile to the shops.
+  [['z.dock', 'z.crane'], ['z.build'], ['z.sweep']],
+  // 守护田园 (1.20.0): someone ships the pumpkins.
+  [['g.clerk', 'g.shipbelt']],
 ]
 // Wind strength for the windmill village: a slow swell between 0.6× and 1.8×.
 export const windFactor = (s: State) => 0.6 + 1.2 * (0.5 + 0.5 * Math.sin(s.wind))
@@ -309,7 +348,10 @@ export class Market {
   rain() {
     return !this.s.weather ? 0 : this.forceRain ? 1 : rainLevel(this.now())
   }
-  constructor(public s: State) {}
+  constructor(public s: State) {
+    // (Older saves pass through here during their migration, before they have a town.)
+    applyLayout(s.town || freshTown())
+  }
   get max() {
     return capacity(this.s.up[0])
   }
@@ -427,6 +469,8 @@ export class Market {
   }
   automated(r: number) {
     const s = this.s
+    // (The town also needs a keeper in every shop it has built.)
+    if (r === TOWN && s.town && s.town.b.some((b) => townDef[b.k].shop && !jobs.some((j) => j.need === townDef[b.k].shop && s.hired[j.id]))) return false
     return autoRules[r].every((any) => any.some((id) => s.hired[id] || s.mach[id]))
   }
   // Purchases -------------------------------------------------------------
@@ -633,6 +677,8 @@ export class Market {
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
+    if (this.regionOpen(TOWN) && s.town) this.townStep(dt)
+    if (this.regionOpen(GUARD) && s.guard) this.guardStep(dt)
     if (this.dispatch <= 0) this.dispatch = 0.2
     for (let i = s.drops.length - 1; i >= 0; i--) {
       const c = s.drops[i]
@@ -1368,6 +1414,691 @@ export class Market {
   invalidate() {
     this.destCache.clear()
   }
+  // 守护田园 (1.20.0) -----------------------------------------------------------------------------------
+  // Defenses are placed like the town's buildings (same build mode, same undo); a wave starts with
+  // 下一波 and runs only while the player is in the scene (leaving ends it, nothing lost). 1.21.0: with
+  // 自动来波 on, waves come on their own every AUTO_GAP seconds and run even while the player is elsewhere.
+  private guardUndo: (
+    | { t: 'add'; i: number; cost: number }
+    | { t: 'move'; i: number; x: number; y: number; r: number }
+    | { t: 'del'; d: Defense; refund: number }
+    | { t: 'up'; i: number; cash: number; item: number; n: number }
+  )[] = []
+  nets = new Map<number, NetState>()
+  autoIn = AUTO_GAP // seconds until the next wave comes on its own (自动来波)
+  lastUp = -1 // the defense upgraded last (for its banner)
+  pests: Pest[] = []
+  private pestId = 0
+  private spawnList: { k: PestKind; path: number; at: number }[] = []
+  waveT = -1 // seconds into the running wave, -1 when none
+  waveScared = 0
+  waveLost = 0
+  waveTotal = 0
+  dogs = new Map<number, { x: number; y: number; target: number; k: string }>() // watchdogs and cats (1.21.0) out of their homes
+  guardCan(k: string, x: number, y: number, r: number, ignore = -1) {
+    return gwhy(this.s.guard, k, x, y, r, ignore)
+  }
+  guardBuild(k: string, x: number, y: number, r: number) {
+    const d = guardDef[k]
+    if (!d || this.guardCan(k, x, y, r) || this.s.cash < d.cost) return false
+    this.s.cash -= d.cost
+    const b: Defense = { i: this.s.guard.next++, k, x, y, r: d.turn ? r % 4 : 0, lv: 1 }
+    this.s.guard.d.push(b)
+    this.guardUndo.push({ t: 'add', i: b.i, cost: d.cost })
+    this.commit()
+    this.effect('built', { x: gmiddle(b).x, y: b.y + gsize(d, b.r)[1] }, b.i, GUARD)
+    return true
+  }
+  guardMove(i: number, x: number, y: number, r: number) {
+    const b = this.s.guard.d.find((q) => q.i === i)
+    if (!b) return false
+    const turn = guardDef[b.k].turn ? r % 4 : 0
+    if (this.guardCan(b.k, x, y, turn, i)) return false
+    this.guardUndo.push({ t: 'move', i, x: b.x, y: b.y, r: b.r })
+    ;[b.x, b.y, b.r] = [x, y, turn]
+    this.dogs.delete(i)
+    this.commit()
+    this.effect('built', { x: gmiddle(b).x, y: b.y + gsize(guardDef[b.k], b.r)[1] }, b.i, GUARD)
+    return true
+  }
+  // Sell a defense for 80 % of what it cost (with its upgrades, 1.21.0).
+  guardRemove(i: number) {
+    const k = this.s.guard.d.findIndex((q) => q.i === i)
+    if (k < 0) return false
+    const b = this.s.guard.d[k]
+    const refund = this.guardRefund(b)
+    this.s.guard.d.splice(k, 1)
+    this.dogs.delete(i)
+    this.s.cash += refund
+    this.guardUndo.push({ t: 'del', d: { ...b }, refund })
+    this.commit()
+    this.effect('razed', { x: gmiddle(b).x, y: b.y + 1 }, refund, GUARD)
+    return true
+  }
+  guardRefund(b: Defense) {
+    return Math.round(spentOn(guardDef[b.k], b.lv) * 0.8)
+  }
+  // The supply shed's stock of an upgrade good (1.21.0).
+  shedHas(item: number) {
+    const p = P['g.shed'],
+      k = p.items.indexOf(item)
+    return k < 0 ? 0 : this.sta('g.shed').i[k] || 0
+  }
+  private shedTake(item: number, n: number) {
+    const k = P['g.shed'].items.indexOf(item)
+    if (k >= 0) this.sta('g.shed').i[k] = Math.max(0, (this.sta('g.shed').i[k] || 0) - n)
+  }
+  // Why a defense cannot go up a level ('' when it can): at the top already, coins, or goods.
+  guardUpWhy(i: number): '' | 'max' | 'cash' | 'goods' {
+    const b = this.s.guard.d.find((q) => q.i === i)
+    if (!b || b.lv >= MAXLV) return 'max'
+    const c = upCost(guardDef[b.k], b.lv + 1)
+    if (this.s.cash < c.cash) return 'cash'
+    if (c.n && this.shedHas(c.item) < c.n) return 'goods'
+    return ''
+  }
+  guardUpgrade(i: number) {
+    const b = this.s.guard.d.find((q) => q.i === i)
+    if (!b || this.guardUpWhy(i)) return false
+    const c = upCost(guardDef[b.k], b.lv + 1)
+    this.s.cash -= c.cash
+    if (c.n) this.shedTake(c.item, c.n)
+    b.lv++
+    this.lastUp = i
+    this.guardUndo.push({ t: 'up', i, cash: c.cash, item: c.item, n: c.n })
+    this.nets.delete(i)
+    this.commit()
+    this.effect('upgraded', { x: gmiddle(b).x, y: b.y + gsize(guardDef[b.k], b.r)[1] }, b.lv, GUARD)
+    return true
+  }
+  // 自动来波 on or off. Turned on between waves, the next one comes after the usual pause.
+  setAutoWave(on: boolean) {
+    this.s.guard.auto = on
+    if (on && this.waveT < 0) this.autoIn = AUTO_GAP
+    this.commit()
+  }
+  get guardCanUndo() {
+    return this.guardUndo.length > 0
+  }
+  guardBack() {
+    const a = this.guardUndo.pop()
+    if (!a) return false
+    const g = this.s.guard
+    if (a.t === 'add') {
+      const k = g.d.findIndex((q) => q.i === a.i)
+      if (k >= 0) {
+        g.d.splice(k, 1)
+        this.s.cash += a.cost
+      }
+    } else if (a.t === 'move') {
+      const b = g.d.find((q) => q.i === a.i)
+      if (b && !this.guardCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+    } else if (a.t === 'up') {
+      // (An upgrade taken back gives back its coins and its goods.)
+      const b = g.d.find((q) => q.i === a.i)
+      if (b && b.lv > 1) {
+        b.lv--
+        this.s.cash += a.cash
+        const k = P['g.shed'].items.indexOf(a.item)
+        if (a.n && k >= 0) this.sta('g.shed').i[k] = (this.sta('g.shed').i[k] || 0) + a.n
+        this.nets.delete(a.i)
+      }
+    } else {
+      if (this.s.cash < a.refund || this.guardCan(a.d.k, a.d.x, a.d.y, a.d.r)) {
+        this.guardUndo.push(a)
+        return false
+      }
+      this.s.cash -= a.refund
+      g.d.push({ ...a.d })
+    }
+    this.commit()
+    this.effect('undo', this.s.player, -1, GUARD)
+    return true
+  }
+  // Start the next wave (when none is running and the player is in the scene).
+  startWave(auto = false) {
+    const g = this.s.guard
+    if (this.waveT >= 0 || (this.s.region !== GUARD && !auto)) return false
+    this.nets.clear()
+    this.autoIn = AUTO_GAP
+    this.spawnList = waveOf(g.wave)
+    // (Stragglers from the last wave still running off just carry on.)
+    this.pests = this.pests.filter((p) => p.st !== 'go')
+    this.waveT = 0
+    this.waveScared = this.waveLost = 0
+    this.waveTotal = this.spawnList.length
+    this.effect('wave', { x: 8, y: 9 }, g.wave, GUARD)
+    if (this.s.region === GUARD) this.notice('msg.wave', { n: g.wave })
+    return true
+  }
+  get waveOn() {
+    return this.waveT >= 0
+  }
+  // The wave: pests come in on their paths (crows fly straight), defenses in reach frighten them (the
+  // sprinkler and the wind chime also slow them), watchdogs and cats run at one; a frightened pest runs
+  // back off the map and drops coins; one that reaches the field takes a pumpkin. When all have come and
+  // gone, the wave ends. (1.21.0: field mice, moles under the path that only cats and net traps reach,
+  // levels, and waves that come on their own and run while the player is elsewhere.)
+  private guardStep(dt: number) {
+    const s = this.s,
+      g = s.guard,
+      here = s.region === GUARD
+    if (this.waveT < 0) {
+      // (After the wave, the last ones still running off finish their run and go.)
+      if (this.pests.length) {
+        if (!here) this.pests = []
+        for (const p of this.pests) {
+          p.hop += dt
+          this.runOff(p, dt)
+        }
+        this.pests = this.pests.filter((p) => p.st !== 'away')
+      }
+      // 自动来波: after a pause the next wave comes on its own, whether the player is here or not.
+      if (g.auto) {
+        this.autoIn -= dt
+        if (this.autoIn <= 0) this.startWave(true)
+      }
+      return
+    }
+    if (!here && !g.auto) {
+      // (Leaving the scene ends the wave quietly: nothing gained, nothing lost.)
+      this.waveT = -1
+      this.pests = []
+      this.spawnList = []
+      this.dogs.clear()
+      this.nets.clear()
+      return
+    }
+    this.waveT += dt
+    while (this.spawnList.length && this.spawnList[0].at <= this.waveT) {
+      const q = this.spawnList.shift()!
+      const p0 = PATHS[q.path][0]
+      this.pests.push({ id: ++this.pestId, k: q.k, path: q.path, d: 0, x: p0.x, y: p0.y + (Math.random() - 0.5) * 0.4, f: 0, slow: 0, st: 'go', vx: 0, vy: 0, hop: Math.random() * 6 })
+    }
+    const field = this.sta('g.field')
+    // A used-up net trap is set again after a few seconds.
+    for (const [i, n] of this.nets)
+      if (n.left <= 0 && (n.reset -= dt) <= 0) {
+        const b = g.d.find((q) => q.i === i)
+        n.left = b ? catchesOf(guardDef[b.k], b.lv) : 0
+        if (b) this.effect('netset', { x: gmiddle(b).x, y: b.y + 1 }, b.i, GUARD)
+      }
+    for (const p of this.pests) {
+      const pd = pestDefs[p.k]
+      p.hop += dt
+      if (p.st === 'go') {
+        // Defenses in reach.
+        p.slow = 0
+        for (const b of g.d) {
+          const d = guardDef[b.k]
+          if (d.chase || !d.hits.includes(p.k)) continue
+          const m = gmiddle(b)
+          const e = Math.hypot(m.x - p.x, m.y - p.y)
+          if (e > reachOf(d, b.lv)) continue
+          if (d.onPath) {
+            // A net trap catches the first few to cross it (then it needs resetting): caught, then let go
+            // with a fright, as if frightened off.
+            let n = this.nets.get(b.i)
+            if (!n) this.nets.set(b.i, (n = { left: catchesOf(d, b.lv), reset: 0 }))
+            if (n.left > 0) {
+              n.left--
+              if (!n.left) n.reset = 6
+              p.f = pd.fright
+              this.effect('netted', { x: p.x, y: p.y }, b.i, GUARD)
+            }
+            continue
+          }
+          p.f += powerOf(d, b.lv) * dt
+          p.slow = Math.max(p.slow, slowOf(d, b.lv))
+        }
+        const v = pd.speed * (1 - p.slow) * dt
+        if (pd.fly) {
+          const goal = crowGoal(p.path)
+          const dist = Math.hypot(goal.x - p.x, goal.y - p.y)
+          if (dist < 0.3) this.pestArrives(p, field)
+          else {
+            p.x += ((goal.x - p.x) / dist) * v
+            p.y += ((goal.y - p.y) / dist) * v
+          }
+        } else {
+          p.d += v
+          const pts = PATHS[p.path]
+          if (p.d >= pathLength(pts)) this.pestArrives(p, field)
+          else Object.assign(p, along(pts, p.d))
+        }
+        if (p.st === 'go' && p.f >= pd.fright) {
+          p.st = 'flee'
+          this.waveScared++
+          s.cash += pd.coin
+          this.effect('scared', { x: p.x, y: p.y }, pd.coin, GUARD)
+          p.vx = -3.2
+          p.vy = (Math.random() - 0.5) * 0.8
+        }
+      } else this.runOff(p, dt)
+    }
+    // Watchdogs and cats: each runs at the nearest pest it can catch within its reach (from home), and
+    // frightens it hard; then it trots home.
+    for (const b of g.d) {
+      const d = guardDef[b.k]
+      if (!d.chase) continue
+      const home = gmiddle(b),
+        reach = reachOf(d, b.lv)
+      let dog = this.dogs.get(b.i)
+      if (!dog) this.dogs.set(b.i, (dog = { x: home.x, y: home.y + 1, target: -1, k: b.k }))
+      let best: Pest | undefined,
+        bd = 1e9
+      for (const p of this.pests) {
+        if (p.st !== 'go' || !d.hits.includes(p.k)) continue
+        const e = Math.hypot(p.x - home.x, p.y - home.y)
+        if (e < reach && e < bd) [best, bd] = [p, e]
+      }
+      const to = best || { x: home.x, y: home.y + 1 }
+      dog.target = best ? best.id : -1
+      const e = Math.hypot(to.x - dog.x, to.y - dog.y)
+      if (e > 0.05) {
+        const step = Math.min(e, d.speed * [1, 1, 1.15, 1.3][b.lv] * dt)
+        dog.x += ((to.x - dog.x) / e) * step
+        dog.y += ((to.y - dog.y) / e) * step
+      }
+      if (best && e < 0.6) best.f += powerOf(d, b.lv) * dt
+    }
+    this.pests = this.pests.filter((p) => p.st !== 'away')
+    if (!this.spawnList.length && !this.pests.some((p) => p.st === 'go')) {
+      // The wave is over (stragglers running off finish on their own).
+      const clean = this.waveLost === 0
+      if (clean) {
+        const bonus = 40 * g.wave
+        s.cash += bonus
+        field.n = Math.min(P['g.field'].cap, field.n + 8 * g.wave)
+        g.cleared++
+        g.best = Math.max(g.best, g.wave)
+        this.effect('waveclear', { x: 30, y: 9 }, bonus, GUARD)
+      } else this.effect('waveend', { x: 30, y: 9 }, this.waveLost, GUARD)
+      if (here) this.notice(clean ? 'msg.waveclear' : 'msg.waveend', { n: g.wave, a: this.waveScared, b: this.waveLost })
+      g.wave++
+      this.waveT = -1
+      this.autoIn = AUTO_GAP
+      this.nets.clear()
+      this.commit()
+    }
+  }
+  // Running off (frightened) or away with a pumpkin: west, quickly, then gone.
+  private runOff(p: Pest, dt: number) {
+    p.x += p.vx * dt
+    p.y = Math.max(3.6, Math.min(14.6, p.y + p.vy * dt))
+    if (p.x < -1) p.st = 'away'
+  }
+  private pestArrives(p: Pest, field: Sta) {
+    p.st = 'flee'
+    this.waveLost++
+    // (Later waves are hungrier: two pumpkins each, one more every third wave.)
+    const took = Math.min(field.n, 2 + Math.floor(this.s.guard.wave / 3))
+    field.n -= took
+    this.effect('stolen', { x: p.x, y: p.y }, took, GUARD)
+    p.vx = -2.6
+    p.vy = 0
+  }
+  // The town (1.18.0) --------------------------------------------------------------------------------
+  // Build actions change `s.town`; each can be undone (the last 30, this session). Roads are cells; every
+  // other building an entry with a footprint. A shop's stations follow its building (applyLayout).
+  private undoStack: TownAct[] = []
+  private roadCache: Set<number> | null = null
+  private moveInT = 0
+  // Road cells (with the square) that lead to the square.
+  townRoads() {
+    return (this.roadCache ||= linkedRoads(this.s.town))
+  }
+  // Whether a building does its job: built, and (unless it is a decoration) joined to the square.
+  townWorks(b: Building) {
+    return b.p >= 1 && (townDef[b.k].deco || townLinked(b, this.townRoads()))
+  }
+  townHasRoad(b: Building) {
+    return townDef[b.k].deco || townLinked(b, this.townRoads())
+  }
+  townShopWorks(group: string) {
+    const b = this.s.town.b.find((q) => townDef[q.k]?.shop === group)
+    return !!b && this.townWorks(b)
+  }
+  // Residents living in homes a road leads to (the ones who come out to shop).
+  townPeople() {
+    return this.s.town.b.reduce((a, b) => a + (townDef[b.k]?.home && b.n && this.townWorks(b) ? b.n : 0), 0)
+  }
+  // The road in front of a home people of guest `id` live in (weighted by how many live there).
+  townHome(id: number) {
+    const homes = this.s.town.b.filter((b) => townDef[b.k]?.home && b.n && this.townWorks(b))
+    const total = homes.reduce((a, b) => a + b.n, 0)
+    if (!total) return
+    let k = (id * 7919) % total
+    for (const b of homes) {
+      if (k < b.n) return doorOf(b, this.townRoads())
+      k -= b.n
+    }
+  }
+  townCan(k: string, x: number, y: number, r: number, ignore = -1) {
+    const d = townDef[k]
+    if (d?.shop && this.s.town.b.some((b) => b.k === k && b.i !== ignore)) return 'once' as const
+    return townWhy(this.s.town, k, x, y, r, ignore)
+  }
+  private townChanged() {
+    this.roadCache = null
+    applyLayout(this.s.town)
+    this.legs.clear()
+    this.solidCache.clear()
+    this.visibleCache.clear()
+    this.gapCache.clear()
+    this.invalidate()
+    this.commit()
+  }
+  private pushAct(a: TownAct) {
+    this.undoStack.push(a)
+    if (this.undoStack.length > 30) this.undoStack.shift()
+  }
+  get canUndo() {
+    return this.undoStack.length > 0
+  }
+  // Centre of a building's footprint, for effects.
+  townSpot(b: { k: string; x: number; y: number; r: number }) {
+    const [w, h] = townSize(townDef[b.k], b.r)
+    return { x: b.x + w / 2, y: b.y + h }
+  }
+  townBuild(k: string, x: number, y: number, r: number) {
+    const d = townDef[k]
+    if (!d || k === 'road' || this.townCan(k, x, y, r) || this.s.cash < d.cost) return false
+    this.s.cash -= d.cost
+    // (Bigger buildings go up as a building site first, 1.19.0; the shop opens when it is finished.)
+    const b: Building = { i: this.s.town.next++, k, x, y, r: d.turn ? r % 4 : r === 2 ? 2 : 0, n: 0, p: d.time ? 0 : 1 }
+    this.s.town.b.push(b)
+    if (d.shop && b.p >= 1 && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    this.pushAct({ t: 'add', i: b.i, cost: d.cost })
+    this.townChanged()
+    this.effect('built', this.townSpot(b), b.i, TOWN)
+    return true
+  }
+  // Lay road on these cells (the ones that are free and affordable); one undo for all of them.
+  townRoad(cells: number[]) {
+    const d = townDef.road
+    const done: number[] = []
+    for (const c of [...new Set(cells)]) {
+      if (this.s.cash < d.cost) break
+      const x = c % COLS,
+        y = Math.floor(c / COLS)
+      if (this.townCan('road', x, y, 0)) continue
+      this.s.cash -= d.cost
+      this.s.town.road.push(c)
+      done.push(c)
+    }
+    if (!done.length) return 0
+    this.pushAct({ t: 'roads', cells: done, cost: d.cost * done.length })
+    this.townChanged()
+    this.effect('paved', { x: (done[done.length - 1] % COLS) + 0.5, y: Math.floor(done[done.length - 1] / COLS) + 1 }, done.length, TOWN)
+    return done.length
+  }
+  townMove(i: number, x: number, y: number, r: number) {
+    const b = this.s.town.b.find((q) => q.i === i)
+    if (!b) return false
+    const d = townDef[b.k]
+    const turn = d.turn ? r % 4 : r === 2 ? 2 : 0
+    if (this.townCan(b.k, x, y, turn, i)) return false
+    if (b.x === x && b.y === y && b.r === turn) return true
+    this.pushAct({ t: 'move', i, x: b.x, y: b.y, r: b.r })
+    ;[b.x, b.y, b.r] = [x, y, turn]
+    this.townChanged()
+    this.effect('built', this.townSpot(b), b.i, TOWN)
+    return true
+  }
+  // Remove a building (most of its price back: 80 %). Its residents move out; a shop closes, its stock
+  // stays in its stations for when it is built again.
+  townRemove(i: number) {
+    const k = this.s.town.b.findIndex((q) => q.i === i)
+    if (k < 0) return false
+    const b = this.s.town.b[k]
+    const d = townDef[b.k]
+    const refund = Math.round(d.cost * 0.8)
+    this.s.town.b.splice(k, 1)
+    if (d.shop) this.s.open = this.s.open.filter((g) => g !== d.shop)
+    this.s.cash += refund
+    this.pushAct({ t: 'del', b: { ...b }, refund })
+    this.townChanged()
+    this.effect('razed', this.townSpot(b), refund, TOWN)
+    return true
+  }
+  townUnroad(c: number) {
+    const k = this.s.town.road.indexOf(c)
+    if (k < 0) return false
+    const refund = Math.round(townDef.road.cost * 0.8)
+    this.s.town.road.splice(k, 1)
+    this.s.cash += refund
+    this.pushAct({ t: 'unroad', cells: [c], refund })
+    this.townChanged()
+    this.effect('razed', { x: (c % COLS) + 0.5, y: Math.floor(c / COLS) + 1 }, refund, TOWN)
+    return true
+  }
+  // Take back the last build action (placing refunds in full).
+  townUndo() {
+    const a = this.undoStack.pop()
+    if (!a) return false
+    const t = this.s.town
+    if (a.t === 'add') {
+      const k = t.b.findIndex((q) => q.i === a.i)
+      if (k >= 0) {
+        const d = townDef[t.b[k].k]
+        if (d.shop) this.s.open = this.s.open.filter((g) => g !== d.shop)
+        t.b.splice(k, 1)
+        this.s.cash += a.cost
+      }
+    } else if (a.t === 'roads') {
+      t.road = t.road.filter((c) => !a.cells.includes(c))
+      this.s.cash += a.cost
+    } else if (a.t === 'move') {
+      const b = t.b.find((q) => q.i === a.i)
+      if (b && !this.townCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+    } else if (a.t === 'del') {
+      const d = townDef[a.b.k]
+      if (this.s.cash < a.refund || this.townCan(a.b.k, a.b.x, a.b.y, a.b.r)) {
+        this.undoStack.push(a)
+        return false
+      }
+      this.s.cash -= a.refund
+      t.b.push({ ...a.b })
+      if (d.shop && a.b.p >= 1 && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    } else if (a.t === 'unroad') {
+      if (this.s.cash < a.refund) {
+        this.undoStack.push(a)
+        return false
+      }
+      for (const c of a.cells) if (!t.road.includes(c) && !this.townCan('road', c % COLS, Math.floor(c / COLS), 0)) t.road.push(c)
+      this.s.cash -= a.refund
+    }
+    this.townChanged()
+    this.effect('undo', this.s.player, -1, TOWN)
+    return true
+  }
+  // The town's life (1.19.0): building sites go up (faster with the builder, or with the player close
+  // by); litter the player walks over is swept; once a second, happiness, residents moving in, the level,
+  // litter, wishes and the town's income.
+  private townT = 0
+  private moveAcc = 0
+  private litterAcc = 0
+  private wishT = 8
+  private rentT = 10
+  private builderAt = -1
+  private builderWork = 1
+  homeJoys = new Map<number, number>()
+  private townStep(dt: number) {
+    const s = this.s,
+      t = s.town
+    for (const b of t.b) {
+      if (b.p >= 1) continue
+      const d = townDef[b.k]
+      let rate = 1 / Math.max(0.5, d.time)
+      if (this.builderAt === b.i) rate *= 1 + 3 * this.builderWork
+      if (s.region === TOWN && distance(s.player, townMiddle(b)) < 3.6) rate *= 3
+      b.p = Math.min(1, b.p + dt * rate)
+      if (b.p >= 1) this.townFinish(b)
+    }
+    this.builderAt = -1
+    if (s.region === TOWN && t.litter.length) {
+      const k = t.litter.findIndex((c) => {
+        const [x, y] = cellXY(c)
+        return Math.hypot(x + 0.5 - s.player.x, y + 0.6 - s.player.y) < 0.8
+      })
+      if (k >= 0) this.townSwept(k, 2)
+    }
+    t.boost = Math.max(0, t.boost - dt)
+    for (const w of t.wish) w.t += dt
+    this.townT -= dt
+    if (this.townT > 0) return
+    this.townT = 1
+    // Happiness, home by home, and the town's (weighted by who lives where).
+    const stocked = t.b.filter((b) => townDef[b.k].shop && this.townWorks(b) && this.townStock(b) > 0).map((b) => townMiddle(b))
+    let sum = 0,
+      n = 0
+    for (const b of t.b) {
+      if (!townDef[b.k].home) continue
+      const j = homeJoy(t, b, stocked)
+      this.homeJoys.set(b.i, j)
+      sum += j * Math.max(1, b.n)
+      n += Math.max(1, b.n)
+    }
+    t.joy = n ? Math.round(sum / n) : 50
+    // Residents move in, faster in a happy town.
+    this.moveAcc += 1 / (1.2 * (1.6 - t.joy / 100))
+    while (this.moveAcc >= 1) {
+      this.moveAcc--
+      const home = t.b.find((b) => townDef[b.k]?.home && b.n < townDef[b.k].home && this.townWorks(b))
+      if (!home) {
+        this.moveAcc = 0
+        break
+      }
+      home.n++
+      this.effect('movein', this.townSpot(home), home.n, TOWN)
+    }
+    const lv = Math.max(t.lv, levelFor(townResidents(t), t.joy))
+    if (lv > t.lv) {
+      t.lv = lv
+      if (s.region === TOWN) this.notice('msg.townlv', { n: lv })
+      this.effect('townlv', s.player, lv, TOWN)
+    }
+    const people = this.townPeople()
+    // A busy town leaves leaves and wrappers on its roads.
+    const roads = [...this.townRoads()].filter((c) => t.road.includes(c))
+    this.litterAcc += people / 240
+    if (this.litterAcc >= 1 && roads.length && t.litter.length < 24) {
+      this.litterAcc = 0
+      const c = roads[Math.floor(Math.random() * roads.length)]
+      if (!t.litter.includes(c)) t.litter.push(c)
+    }
+    // Wishes: up to three at a time, for goods the town's open shops sell.
+    this.wishT -= 1
+    const goods = [...new Set(t.b.filter((b) => townDef[b.k].shop && this.townWorks(b)).flatMap((b) => P[shopIds(townDef[b.k].shop)[0]].items))]
+    if (this.wishT <= 0 && people > 0 && t.wish.length < Math.min(3, goods.length)) {
+      this.wishT = 25
+      const free = goods.filter((g) => !t.wish.some((w) => w.g === g))
+      if (free.length) {
+        const g = free[Math.floor(Math.random() * free.length)]
+        t.wish.push({ g, n: Math.min(60, 10 + 5 * Math.floor(people / 10)), got: 0, t: 0 })
+        if (s.region === TOWN) this.notice('msg.wish', { item: itemName(g) })
+      }
+    }
+    // The town's income: its residents, the happier the more.
+    this.rentT -= 1
+    if (this.rentT <= 0) {
+      this.rentT = 10
+      const rent = Math.round(people * (0.3 + t.joy / 100))
+      if (rent > 0) {
+        s.cash += rent
+        this.effect('rent', { x: 4, y: 9.6 }, rent, TOWN)
+      }
+    }
+  }
+  // Stock on a shop building's counter.
+  townStock(b: Building) {
+    const id = shopIds(townDef[b.k].shop)[0]
+    return this.sta(id).i.reduce((a, v) => a + v, 0)
+  }
+  private townFinish(b: Building) {
+    const d = townDef[b.k]
+    if (d.shop && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    this.townChanged()
+    this.effect('built', this.townSpot(b), b.i, TOWN)
+    this.effect('finish', this.townSpot(b), b.i, TOWN)
+  }
+  private townSwept(k: number, tip: number) {
+    const t = this.s.town
+    const [x, y] = cellXY(t.litter[k])
+    t.litter.splice(k, 1)
+    if (tip) this.s.cash += tip
+    this.effect('swept', { x: x + 0.5, y: y + 0.6 }, tip, TOWN)
+  }
+  // Residents bought n of item g in a town shop: wishes for it come closer.
+  private townSold(g: number, n: number) {
+    const t = this.s.town
+    for (let k = t.wish.length - 1; k >= 0; k--) {
+      const w = t.wish[k]
+      if (w.g !== g) continue
+      w.got = Math.min(w.n, w.got + n)
+      if (w.got < w.n) continue
+      const reward = Math.round(price[g] * w.n * 2)
+      this.earn(reward, { x: 4, y: 9.6 }, TOWN, false)
+      t.wish.splice(k, 1)
+      t.done++
+      t.boost = 300
+      this.effect('wish', { x: 4, y: 9.6 }, reward, TOWN)
+      if (this.s.region === TOWN) this.notice('msg.wishdone', { item: itemName(g), n: reward })
+    }
+  }
+  // The town's builder and street cleaner (1.19.0): the builder walks to the nearest building site and
+  // works on it; the cleaner sweeps the nearest litter. Idle, they wait by their pads on the square.
+  private townHelper(j: Job, h: Hand, dt: number, walk: number, work: number) {
+    const t = this.s.town
+    if (j.id === 'z.build') {
+      let best: Building | undefined,
+        d = 1e9
+      for (const b of t.b) {
+        if (b.p >= 1) continue
+        const e = distance(h, townMiddle(b))
+        if (e < d) [best, d] = [b, e]
+      }
+      if (!best) {
+        h.ph = 0
+        this.move(h, j.home, walk, dt, 'h' + j.id, TOWN)
+        return
+      }
+      const [w, hh] = townSize(townDef[best.k], best.r)
+      h.ph = 1
+      if (this.move(h, { x: best.x + w / 2, y: best.y + hh + 0.45 }, walk, dt, 'h' + j.id, TOWN)) {
+        // (Standing at work: phase 0, as the renderer reads 4 as tending a station.)
+        h.ph = 0
+        this.builderAt = best.i
+        this.builderWork = work
+      }
+      return
+    }
+    // The street cleaner.
+    let best = -1,
+      d = 1e9
+    t.litter.forEach((c, k) => {
+      const [x, y] = cellXY(c)
+      const e = Math.hypot(x + 0.5 - h.x, y + 0.6 - h.y)
+      if (e < d) [best, d] = [k, e]
+    })
+    if (best < 0) {
+      h.ph = 0
+      this.move(h, j.home, walk, dt, 'h' + j.id, TOWN)
+      return
+    }
+    const [x, y] = cellXY(t.litter[best])
+    h.ph = 1
+    if (this.move(h, { x: x + 0.5, y: y + 0.6 }, walk, dt, 'h' + j.id, TOWN)) {
+      h.ph = 0
+      h.delay += dt * work
+      if (h.delay >= 0.6) {
+        h.delay = 0
+        this.townSwept(best, 0)
+      }
+    }
+  }
+
   // How many more of item g all destinations together could take from a crate right now.
   shipRoom(g: number, from: number) {
     return this.destinations(g, from).reduce((a, d) => a + d.room, 0)
@@ -1403,6 +2134,8 @@ export class Market {
   // what it has waiting against what the later stops have, and within a scene each product gets its
   // share. The first product of the first scene can no longer fill the boat on every call while a
   // workshop elsewhere waits for its last ingredient.
+  private loadOrder = regions.map((q) => q.id)
+  private trip = 0
   nextLoad(r: number): [number, number, number][] {
     const crate = crateOf(r)
     if (!crate) return []
@@ -1410,7 +2143,7 @@ export class Market {
     const free = boatCap(this.s.boat.lv) - this.s.boat.cargo.length
     const mine = this.shippable(r)
     let later = 0
-    for (const reg of regions) if (reg.id > r) later += this.shippable(reg.id)
+    for (const id of this.loadOrder.slice(this.loadOrder.indexOf(r) + 1)) later += this.shippable(id)
     let space = mine + later > 0 ? Math.min(free, Math.max(Math.min(mine, 4), Math.ceil((free * mine) / (mine + later)))) : free
     const out: [number, number, number][] = []
     const add = (g: number, n: number, to: number) => {
@@ -1494,7 +2227,13 @@ export class Market {
       }
     }
     this.destCache.clear()
-    for (const reg of regions) {
+    // (1.20.0: the scene loaded first takes turns from trip to trip, so with many scenes and a small boat
+    // the last one in the list is never left without room.)
+    this.trip++
+    const k0 = this.trip % regions.length
+    this.loadOrder = [...regions.slice(k0), ...regions.slice(0, k0)].map((q) => q.id)
+    for (const id of this.loadOrder) {
+      const reg = regions[id]
       if (!this.regionOpen(reg.id)) continue
       const crate = crateOf(reg.id)
       if (!crate || !crate.items.length) continue
@@ -1755,6 +2494,8 @@ export class Market {
   private flows(r: number) {
     const out: Station[] = []
     for (const p of this.visible(r)) {
+      // (In the town a shop serves only once a road leads to it.)
+      if (r === TOWN && !this.townShopWorks(p.group)) continue
       if (p.kind === 'till' || p.kind === 'desk') out.push(p)
       if (p.kind === 'pass') out.push(p)
     }
@@ -1765,7 +2506,8 @@ export class Market {
       flows = this.flows(r)
     if (!flows.length) return false
     const mine = s.guests.filter((g) => g.r === r)
-    const cap = Math.min(maxGuests, 10 + 2 * rep(s))
+    const people = r === TOWN ? this.townPeople() : 0
+    const cap = r === TOWN ? Math.min(maxGuests, 4 + Math.ceil(people / 2)) : Math.min(maxGuests, 10 + 2 * rep(s))
     if (!force && mine.length >= cap) return false
     const waiting = mine.filter((g) => g.st <= 3).length
     if (!force && waiting >= 16) return false
@@ -1774,7 +2516,7 @@ export class Market {
       roll = Math.random()
     const tip = id % 11 === 0 ? 1 : id % 17 === 0 ? 2 : 0
     // Customers of a shop in the open land (1.15.0) come in from the east edge of the scene.
-    const door = this.door(r, flow)
+    const door = this.door(r, flow, false, id)
     const g: Guest = {
       id,
       r,
@@ -1796,6 +2538,8 @@ export class Market {
       const shelf = P[flow.use]
       if (shelf && shelf.items.length) g.want = shelf.items[id % shelf.items.length]
     } else if (flow.kind === 'pass') g.want = flow.item
+    // (Happy residents buy more, 1.19.0.)
+    if (r === TOWN) g.n = Math.max(1, Math.round(g.n * (0.6 + s.town.joy / 100)))
     s.guests.push(g)
     return true
   }
@@ -1805,7 +2549,11 @@ export class Market {
     if (s.spawn[r] <= 0) {
       // An open shop (1.15.0) brings its own customers on top of the scene's.
       const open = shops.filter((sh) => sh.r === r && this.isOpen(sh.group)).length
-      const every = (clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)) / (1 + 0.7 * open)
+      // The town's shoppers are its residents: the more there are, the more often one comes out.
+      const every =
+        r === TOWN
+          ? clamp(26 / (this.townPeople() + 1), 0.4, 8) * (this.rushing ? 0.5 : 1)
+          : (clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)) / (1 + 0.7 * open)
       s.spawn[r] = every * (0.7 + Math.random() * 0.6)
       if (s.firstStock || r > 0 || s.orders) this.spawnGuest(r)
     }
@@ -1928,7 +2676,7 @@ export class Market {
           this.leave(g, false)
         }
       } else if (g.st === 6) {
-        if (this.move(g, this.door(r, flow, true), speed * g.sp, dt, 'g' + g.id, r)) {
+        if (this.move(g, this.door(r, flow, true, g.id), speed * g.sp, dt, 'g' + g.id, r)) {
           s.guests.splice(i, 1)
           this.legs.delete('g' + g.id)
         }
@@ -1937,8 +2685,10 @@ export class Market {
   }
   // Where a customer of this flow comes in and leaves: the scene's entry, or its east edge for a shop in
   // the open land.
-  door(r: number, flow?: Station, leaving = false) {
+  door(r: number, flow?: Station, leaving = false, id = 0) {
     const reg = regions[r]
+    // In the town (1.18.0) people come out of their homes and go back to the same one.
+    if (r === TOWN) return this.townHome(id) || reg.entry
     return flow && flow.x > reg.core ? { x: reg.w - 1.9, y: 12.4 } : leaving ? reg.exit : reg.entry
   }
   private leave(g: Guest, sad: boolean) {
@@ -1969,6 +2719,7 @@ export class Market {
       s.orders++
       s.sold[r] += g.n
       this.earn(n, flow, r, byPlayer)
+      if (r === TOWN) this.townSold(g.it, g.n)
       g.mood = 2
       g.st = 6
       g.w = 0
@@ -2042,7 +2793,9 @@ export class Market {
     if (r === this.s.region) {
       let leg = this.legs.get(key)
       if (!leg || leg.tx !== target.x || leg.ty !== target.y) {
-        leg = { tx: target.x, ty: target.y, points: path(o, target, this.solids(r), regions[r].w) }
+        // Town residents (1.18.0) keep to the roads when a road route joins the two places.
+        const road = r === TOWN && key[0] === 'g' ? roadPath(this.s.town, this.townRoads(), o, target) : undefined
+        leg = { tx: target.x, ty: target.y, points: road || path(o, target, this.solids(r), regions[r].w) }
         this.legs.set(key, leg)
       }
       goal = leg.points[0]
@@ -2425,6 +3178,7 @@ export class Market {
     const work = helperWork(lv[2]),
       cap = helperCarry(lv[1]),
       walk = helperWalk(lv[0])
+    if (j.kind === 'town') return this.townHelper(j, h, dt, walk, work)
     if (h.ph === 3) {
       // Attending: leave when a carry task is available or targets appeared.
       if (this.dispatch <= 0 && (j.routes.length || j.targets.length)) {

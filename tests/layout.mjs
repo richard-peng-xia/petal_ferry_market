@@ -1,4 +1,7 @@
 import { page, browser, assert, errors, tap, shot, wait, state } from './driver.mjs'
+import { readFileSync } from 'node:fs'
+// (The export code starts with the current save schema.)
+const SCHEMA = +readFileSync('src/save.ts', 'utf8').match(/export const SCHEMA = (\d+)/)[1]
 try {
   await tap('#sound')
   const label = await page.locator('#sound').getAttribute('aria-label')
@@ -57,7 +60,7 @@ try {
   })
   await wait(450)
   assert((await state()).cash === '0')
-  assert(/^PFM13\./.test(code))
+  assert(new RegExp('^PFM' + SCHEMA + '\\.').test(code), code.slice(0, 8))
   assert.deepEqual(errors, [])
   console.log('PASS mute persistence, enlarged HUD bounds, resizing and resume')
 } finally {

@@ -21,6 +21,9 @@ import {
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
+import { townBuilding, roadTile, roadStrip, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard, guardPiece, critter } from './art'
+import { GUARD, guardDef, gsize, gmiddle, pathCells, GCOLS, GROW0, GROW1, FIELD_X, reachOf, pestDefs } from './guard'
+import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1, COLS, middle as townMiddle } from './town'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
@@ -81,6 +84,238 @@ export class Island extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(palettes[this.market.s.region].sky)
     // Day and night, and rain, tint the world below the labels and icons (1.13.0).
     this.shade = this.add.rectangle(0, 0, 10, 10, 0x000000, 0).setDepth(790).setOrigin(0.5, 0.5)
+  }
+  // The town (1.18.0): roads (each tile joined to its neighbours), buildings (bouncing when placed, lit at
+  // night), and in build mode the grid of the area the town may use, the ghost being placed, the
+  // selection and the buildings no road reaches yet.
+  private drawTown(range: number) {
+    const m = this.market,
+      s = m.s,
+      tw = s.town
+    const roads = new Set(tw.road)
+    const isRoad = (x: number, y: number) => roads.has(cell(x, y)) || isSquare(cell(x, y))
+    const g = this.ghost
+    const stroke = new Set(g && g.k === 'road' ? g.cells : [])
+    // Roads, baked into strips of 22 cells that are redrawn only when the roads change.
+    const key = tw.road.length + ':' + tw.road.reduce((a, c) => (a * 31 + c) % 1e9, 7)
+    if (key !== this.roadKey) {
+      for (const k of this.roadStrips) this.textures.remove(k)
+      this.roadStrips = []
+      this.roadKey = key
+      this.roadGen++
+    }
+    const STRIP = 22
+    for (let x0 = 0; x0 < COLS; x0 += STRIP) {
+      const x1 = Math.min(COLS, x0 + STRIP)
+      if (Math.abs(((x0 + x1) / 2) * X - this.cx) > range + (STRIP / 2) * X) continue
+      const k = 'roads' + this.roadGen + '_' + x0
+      if (!this.textures.exists(k)) {
+        const cells = tw.road.map((c) => cellXY(c)).filter(([x]) => x >= x0 && x < x1)
+        this.textures.addCanvas(k, roadStrip(x0, x1, ROW1 + 1, isRoad, cells))
+        this.roadStrips.push(k)
+      }
+      this.image(k, x0 * X + ((x1 - x0) * X + 8) / 2, ((ROW1 + 1) * Y + 8) / 2, (x1 - x0) * X + 8, (ROW1 + 1) * Y + 8, -4)
+    }
+    if (this.selRoad >= 0) {
+      const [x, y] = cellXY(this.selRoad)
+      this.image('foot1', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+    }
+    const lit = this.shadeAlpha > 0.22
+    const bob = s.motion ? 0 : Math.sin(this.seconds * 4) * 4
+    for (const b of tw.b) {
+      if (g && g.moving === b.i) continue
+      const d = townDef[b.k]
+      const [w, h] = townSize(d, b.r)
+      const cx = (b.x + w / 2) * X,
+        by = (b.y + h) * Y
+      if (Math.abs(cx - this.cx) > range + w * X) continue
+      // A bounce when it has just been built or moved.
+      let k = 1
+      for (const a of this.fx) if (a.kind === 'built' && a.g === b.i && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 9) * 0.18 * (1 - (this.seconds - a.start) / 0.7)
+      const W = w * X + 90,
+        H = h * Y + 250
+      if (b.p < 1) {
+        // A building site (1.19.0): the scaffolding, the building showing through as it goes up, how far
+        // along it is, and sparks while the builder works on it.
+        this.image('tb_' + b.k + '_' + b.r + '_0_' + (b.i % 6), cx, by - (H / 2 - 12), W, H, by - 0.5, () => townBuilding(b.k, b.r, w, h, false, b.i)).setAlpha(0.15 + 0.6 * b.p)
+        this.image('site' + w + 'x' + h, cx, by - (H / 2 - 12), W, H, by, () => townSite(w, h))
+        this.text(t('ui.town.site', { n: Math.floor(b.p * 100) }), cx, by - h * Y - 110, true, b.p, by + 2)
+        const hb = s.hands['z.build']
+        if (hb && Math.hypot(hb.x - cx / X, hb.y - (b.y + h + 0.45)) < 0.5 && !s.motion)
+          for (let j = 0; j < 3; j++) this.icon('spark', cx - 30 + ((this.seconds * 90 + j * 37) % 60), by - 40 - ((this.seconds * 140 + j * 50) % 50), 0.5, by + 3)
+      } else this.image('tb_' + b.k + '_' + b.r + '_' + (lit ? 1 : 0) + '_' + (b.i % 6), cx, by - (H / 2 - 12) * k, W * (2 - k), H * k, by, () => townBuilding(b.k, b.r, w, h, lit, b.i))
+      if (b.k === 'fountain' && b.p >= 1 && !s.motion) for (let j = 0; j < 3; j++) this.icon('spark', cx - 20 + j * 20, by - 80 - ((this.seconds * 60 + j * 21) % 30), 0.35, by + 1)
+      if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+      if (b.p >= 1 && !m.townHasRoad(b)) this.text(t('ui.noroad'), cx, by - h * Y - 150 + bob, true, -1, by + 2)
+      else if (this.buildOn && d.home && b.p >= 1) this.text(t('ui.town.home', { n: b.n, max: d.home, joy: m.homeJoys.get(b.i) ?? tw.joy }), cx, by - h * Y - 120, false, -1, by + 2)
+    }
+    // Litter on the roads (1.19.0).
+    for (const c of tw.litter) {
+      const [x, y] = cellXY(c)
+      if (Math.abs((x + 0.5) * X - this.cx) > range) continue
+      this.image('litter' + (c % 5), (x + 0.5) * X, (y + 0.55) * Y, 60, 40, -3.2, () => litterArt(c % 5))
+    }
+    // The residents' wishes, on a board above the notice board (1.19.0).
+    if (tw.wish.length && Math.abs(4 * X - this.cx) < range) {
+      const rows = tw.wish.length
+      this.image('wishboard' + rows, 3.75 * X, 5.55 * Y + (46 + rows * 37 + 12) / 2 - 18, 200, 46 + rows * 37 + 12, 829, () => noteBoard(rows))
+      this.text(t('ui.town.wish'), 4 * X, 5.7 * Y, true, -1, 830)
+      tw.wish.forEach((w, k) => {
+        this.icon(String(w.g), 2.9 * X, (6.5 + k * 0.85) * Y, 0.62, 831)
+        this.text(w.got + '/' + w.n, 4.4 * X, (6.5 + k * 0.85) * Y, false, w.got / w.n, 831)
+      })
+    }
+    if (!this.buildOn) return
+    // The grid over the area the town may use at its level.
+    const right = AREA[Math.min(tw.lv, AREA.length - 1)] + 1
+    this.image('tgrid' + right, ((1 + right) / 2) * X, ((ROW0 + ROW1) / 2) * Y, (right - 1) * X, (ROW1 - ROW0) * Y, -3.6, () => townGrid(right - 1, ROW1 - ROW0)).setAlpha(0.7)
+    if (!g) return
+    const d = townDef[g.k]
+    if (g.k === 'road') {
+      for (const c of stroke) {
+        const [x, y] = cellXY(c)
+        const free = !roads.has(c) && !isSquare(c)
+        this.image('road15', (x + 0.5) * X, (y + 0.5) * Y, X + 8, Y + 8, -3.5, () => roadTile(15)).setAlpha(0.75)
+        this.image(free && g.ok ? 'foot1' : 'foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.4, () => footCell(free && g.ok))
+      }
+    } else {
+      const [w, h] = townSize(d, g.r)
+      const cx = (g.x + w / 2) * X,
+        by = (g.y + h) * Y
+      for (let yy = g.y; yy < g.y + h; yy++)
+        for (let xx = g.x; xx < g.x + w; xx++) this.image(g.ok ? 'foot1' : 'foot0', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(g.ok))
+      // How far a decoration's happiness reaches.
+      if (d.deco) {
+        const c = townMiddle(g)
+        this.image('reach' + d.reach, c.x * X, c.y * Y, d.reach * 2 * X + 8, d.reach * 2 * Y + 8, -3.3, () => reachRing(d.reach))
+      }
+      const W = w * X + 90,
+        H = h * Y + 250
+      this.image('tb_' + g.k + '_' + g.r + '_0_' + (tw.next % 6), cx, by - H / 2 + 12, W, H, 960, () => townBuilding(g.k, g.r, w, h, false, tw.next)).setAlpha(0.78).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
+    }
+    // The big handle to drag the ghost with (above it).
+    const hd = this.handleCell()!
+    this.image('drag', hd.x * X, hd.y * Y + bob, 84, 84, 965, () => dragHandle())
+  }
+  // 守护田园 (1.20.0): the defenses, the watchdogs, the pests (hopping rabbits, crows flapping, those that
+  // run off), and in build mode the grid off the paths, each defense's reach and the ghost.
+  private drawGuard(range: number) {
+    const m = this.market,
+      s = m.s,
+      gd = s.guard
+    const g = this.ghost
+    const bob = s.motion ? 0 : Math.sin(this.seconds * 4) * 4
+    for (const b of gd.d) {
+      if (g && g.moving === b.i) continue
+      const d = guardDef[b.k]
+      const [w, h] = gsize(d, b.r)
+      const cx = (b.x + w / 2) * X,
+        by = (b.y + h) * Y
+      if (Math.abs(cx - this.cx) > range) continue
+      let k = 1
+      for (const a of this.fx) if (a.kind === 'built' && a.g === b.i && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 9) * 0.18 * (1 - (this.seconds - a.start) / 0.7)
+      const W = w * X + 60,
+        H = h * Y + 150
+      for (const a of this.fx) if (a.kind === 'upgraded' && a.pos.x === gmiddle(b).x && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 12) * 0.22 * (1 - (this.seconds - a.start) / 0.7)
+      // (A net trap that has caught its fill lies sprung, faded, until it is set again.)
+      const net = d.onPath ? m.nets.get(b.i) : undefined
+      const img = this.image('gp_' + b.k + '_' + b.lv, cx, by - (H / 2 - 10) * k, W * (2 - k), H * k, d.onPath ? by - 40 : by, () => guardPiece(b.k, w, h, b.lv))
+      if (net && net.left <= 0) img.setAlpha(0.45)
+      // A sprinkler at work sprays, a hive's bees buzz out, a wind chime sways while a wave is on.
+      if (m.waveOn && !s.motion) {
+        if (b.k === 'sprinkler') for (let j = 0; j < 4; j++) this.icon('ripple', cx + Math.cos(this.seconds * 3 + j * 1.6) * 40, by - 20 + Math.sin(this.seconds * 3 + j * 1.6) * 20, 0.6, by - 1).setAlpha(0.5)
+        if (b.k === 'hive') {
+          const reach = reachOf(d, b.lv) * 0.7
+          for (let j = 0; j < 3 + b.lv * 2; j++) {
+            const a = this.seconds * (1.5 + j * 0.13) + j * 2.1
+            this.icon('spark', cx + Math.cos(a) * reach * X * 0.8, by - 40 + Math.sin(a * 1.3) * reach * Y * 0.6, 0.28, by + 2)
+          }
+        }
+        if (b.k === 'chime') img.setRotation(Math.sin(this.seconds * 3 + b.i) * 0.04)
+      }
+      if (this.buildOn || this.selB === b.i) {
+        const c = gmiddle(b),
+          reach = reachOf(d, b.lv)
+        this.image('reach' + reach.toFixed(2), c.x * X, c.y * Y, reach * 2 * X + 8, reach * 2 * Y + 8, -3.3, () => reachRing(reach)).setAlpha(this.selB === b.i ? 1 : 0.35)
+      }
+      if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+    }
+    // Watchdogs and cats.
+    for (const [, dog] of m.dogs) {
+      const moving = dog.target >= 0
+      const frame = moving && !s.motion ? Math.round(this.seconds * 10) % 2 : 0
+      const sz = dog.k === 'cat' ? 0.85 : 1
+      this.image('crit' + dog.k + frame, dog.x * X, dog.y * Y - 30 * sz, 80 * sz, 70 * sz, dog.y * Y, () => critter(dog.k, frame))
+    }
+    // Pests.
+    for (const p of m.pests) {
+      const x = p.x * X
+      if (Math.abs(x - this.cx) > range) continue
+      const fly = p.k === 'crow',
+        small = p.k === 'mouse' ? 0.7 : 1
+      // (A mole is a mound moving along the path, its nose popping out now and then.)
+      const frame = s.motion ? 0 : p.k === 'mole' ? Number(p.hop % 2.4 < 0.6 || p.st !== 'go') : Math.round(p.hop * (fly ? 8 : p.k === 'mouse' ? 10 : 6)) % 2
+      const lift = fly ? 46 + Math.sin(p.hop * 3) * 6 : frame && p.k !== 'mole' ? 6 * small : 0
+      const img = this.image('crit' + p.k + frame, x, p.y * Y - 36 * small - lift, 96 * small, 84 * small, p.y * Y + (fly ? 200 : 0), () => critter(p.k, frame))
+      // Heading back west (frightened, or off with a pumpkin): turned round, a little ! above.
+      img.setFlipX(p.st !== 'go')
+      if (p.st === 'flee') {
+        const q = this.text('!', x + 26, p.y * Y - 84 - lift, true, -1, p.y * Y + 201)
+        q.setDisplaySize(q.displayWidth * 0.65, q.displayHeight * 0.65)
+      }
+      else if (p.f > 0) {
+        const fr = p.f / pestDefs[p.k].fright
+        this.image('foot1', x, p.y * Y + 6, 40 * Math.min(1, fr), 6, p.y * Y + 1, () => footCell(true)).setAlpha(0.9)
+      }
+    }
+    if (!this.buildOn) return
+    // The grid west of the field, the path cells marked as off limits.
+    const cols = FIELD_X - 2
+    this.image('ggrid' + cols, ((2 + FIELD_X - 1) / 2) * X, ((GROW0 + GROW1) / 2) * Y, (cols - 1) * X, (GROW1 - GROW0) * Y, -3.6, () => townGrid(cols - 1, GROW1 - GROW0)).setAlpha(0.6)
+    // (With a net trap out, the other way round: the path cells are where it may go.)
+    const onPath = !!g && guardDef[g.k].onPath
+    for (const c of pathCells) {
+      const x = c % GCOLS,
+        y = Math.floor(c / GCOLS)
+      if (Math.abs((x + 0.5) * X - this.cx) > range || x >= FIELD_X - 1 || x < 2) continue
+      this.image(onPath ? 'foot1' : 'foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.45, () => footCell(onPath)).setAlpha(onPath ? 0.3 : 0.25)
+    }
+    if (!g) return
+    const d = guardDef[g.k]
+    const [w, h] = gsize(d, g.r)
+    const cx = (g.x + w / 2) * X,
+      by = (g.y + h) * Y
+    for (let yy = g.y; yy < g.y + h; yy++) for (let xx = g.x; xx < g.x + w; xx++) this.image(g.ok ? 'foot1' : 'foot0', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(g.ok))
+    const c = gmiddle(g),
+      reach = reachOf(d, 1)
+    this.image('reach' + reach.toFixed(2), c.x * X, c.y * Y, reach * 2 * X + 8, reach * 2 * Y + 8, -3.3, () => reachRing(reach))
+    const W = w * X + 60,
+      H = h * Y + 150
+    this.image('gp_' + g.k + '_1', cx, by - H / 2 + 10, W, H, 960, () => guardPiece(g.k, w, h, 1)).setAlpha(0.8).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
+    const hd = this.handleCell()!
+    this.image('drag', hd.x * X, hd.y * Y + bob, 84, 84, 965, () => dragHandle())
+  }
+  // Where the middle of the ghost's footprint is on screen (canvas pixels), for the tests.
+  ghostMiddle() {
+    const g = this.ghost
+    if (!g) return null
+    const [w, h] = this.market.s.region === GUARD ? gsize(guardDef[g.k], g.r) : townSize(townDef[g.k], g.r)
+    return this.screenOf({ x: g.x + w / 2, y: g.y + h / 2 })
+  }
+  // Where the ghost's drag handle is on screen (canvas pixels), for the build mode and the tests.
+  // Where the ghost's drag handle is, in cells: above it (a road's just above its cell); a defense in the
+  // valley's top rows has it below instead, so it never goes off the top of the screen.
+  handleCell() {
+    const g = this.ghost
+    if (!g) return null
+    const guard = this.market.s.region === GUARD
+    const [w, h] = guard ? gsize(guardDef[g.k], g.r) : townSize(townDef[g.k], g.r)
+    if (guard) return { x: g.x + w / 2, y: g.y < 7 ? g.y + h + 0.3 + 40 / Y : g.y - 0.2 - 130 / Y }
+    return { x: g.x + w / 2, y: g.y - (g.k === 'road' ? 0.4 : 0.2) - (g.k === 'road' ? 40 : 170) / Y }
+  }
+  ghostHandle() {
+    const c = this.handleCell()
+    return c ? this.screenOf(c) : null
   }
   atPoint(x: number, y: number) {
     const p = this.cameras.main.getWorldPoint(x, y)
@@ -170,6 +405,16 @@ export class Island extends Phaser.Scene {
   private terrainGen = 0 // repaints of the same scene use new texture names, so nothing points at a removed one
   private shade?: Phaser.GameObjects.Rectangle
   shadeAlpha = 0 // how strong the day/night and rain tint is right now (for tests)
+  // Town build mode (1.18.0): the camera follows `buildFocus` instead of the player; `ghost` is the
+  // building being placed or moved (with a road stroke's cells), `selB`/`selRoad` what is selected.
+  buildOn = false
+  private roadKey = ''
+  private roadGen = 0
+  private roadStrips: string[] = []
+  buildFocus: { x: number; y: number } | null = null
+  ghost: { k: string; x: number; y: number; r: number; ok: boolean; cells: number[]; moving: number } | null = null
+  selB = -1
+  selRoad = -1
   private gbirds: { x: number; y: number; fly: number; home: { x: number; y: number }; back: number }[] = []
   private gbirdRegion = -1
   focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
@@ -212,7 +457,8 @@ export class Island extends Phaser.Scene {
       if (age < 0.7 && !s.motion) bounce = 1 + Math.sin(age * 9) * 0.22 * (1 - age / 0.7)
       else this.born.delete(p.id)
     }
-    this.image('pad' + p.id + ':' + state, x, y - 76 * bounce, 218 * bounce, 190 * bounce, p.sweep ? y - 150 : y - 18, () => station(p, state))
+    // (A town shop's counter and till are painted into its building, 1.18.0.)
+    if (!(p.r === TOWN && (p.kind === 'shelf' || p.kind === 'till'))) this.image('pad' + p.id + ':' + state, x, y - 76 * bounce, 218 * bounce, 190 * bounce, p.sweep ? y - 150 : y - 18, () => station(p, state))
     let l = t(p.key),
       bar = -1,
       dy = 122,
@@ -953,13 +1199,14 @@ export class Island extends Phaser.Scene {
     const worldW = reg.w * X
     const leftEdge = Math.min(half - 40, half + 8)
     // Camera: a dead zone around the centre so small steps do not move the view, then an eased follow.
-    const follow = this.focus && this.seconds < this.focus.until ? this.focus : u
+    const follow = this.buildOn && this.buildFocus ? this.buildFocus : this.focus && this.seconds < this.focus.until ? this.focus : u
     if (this.focus && this.seconds >= this.focus.until) this.focus = null
     const dest = this.overview ? worldW / 2 : clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
     const vertical = H / zoom / 2
     const high = Math.min(389, vertical - 37)
     const low = Math.max(high, HEIGHT * Y - vertical)
-    const destY = this.overview ? (HEIGHT * Y) / 2 : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
+    // (In build mode the view sits low enough that every buildable row shows above the build bar.)
+    const destY = this.overview ? (HEIGHT * Y) / 2 : this.buildOn ? Math.max(high, Math.min(vertical + 150, 500)) : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
     if (this.first || s.motion) {
       this.cx = dest
       this.cy = destY
@@ -1033,6 +1280,8 @@ export class Island extends Phaser.Scene {
       this.lastVisible = vis
     }
     this.belts(r)
+    if (r === TOWN) this.drawTown(half + 220)
+    if (r === GUARD) this.drawGuard(half + 220)
     const focus = guide(m).id
     const range = half + 150
     this.wanted.clear()
@@ -1214,6 +1463,69 @@ export class Island extends Phaser.Scene {
       }
       if (a.kind === 'steam' && stationAt(a.pos) === 'h.kiln') {
         for (let j = 0; j < 7 * many; j++) this.icon('flame', X0 - 40 + j * 13, Y0 - 50 - rr * 50, 1 + rr * 0.6, 950).setAlpha(Math.max(0, 0.9 - rr))
+        continue
+      }
+      // The town (1.18.0): someone moves in (a heart and +1), a building comes down or a road is laid
+      // (a puff of dust, the refund rising).
+      if (a.kind === 'movein') {
+        if (rr < 1.2) {
+          this.icon('heart', X0, Y0 - 150 - rr * 50, 0.7, 952).setAlpha(Math.max(0, 1.2 - rr))
+          this.text('+1', X0 + 34, Y0 - 160 - rr * 50, true, -1, 953)
+        }
+        continue
+      }
+      // 守护田园 (1.20.0): a pest frightened off (a puff, a squeak, its coins), a pumpkin stolen, a wave.
+      if (a.kind === 'scared') {
+        for (let j = 0; j < 5 * many; j++) this.icon('dust', X0 - 40 + j * 20, Y0 - 20 - rr * 50, 0.9 + rr, 950).setAlpha(Math.max(0, 0.9 - rr))
+        if (rr < 1.1) {
+          const q = this.text(t('ui.squeak'), X0 + 20, Y0 - 76 - rr * 30, true, -1, 952)
+          q.setDisplaySize(q.displayWidth * 0.8, q.displayHeight * 0.8)
+          for (let j = 0; j < 3; j++) this.icon('coin', X0 - 20 + j * 20, Y0 - 50 - Math.sin(rr * 3 + j) * 30, 0.5, 951).setAlpha(Math.max(0, 1.1 - rr))
+        }
+        continue
+      }
+      // 1.21.0: a pest caught in a net trap; a defense going up a level.
+      if (a.kind === 'netted') {
+        if (rr < 1) this.image('gp_net_1', X0, Y0 - 30 - rr * 10, 70, 70, 952, () => guardPiece('net', 1, 1, 1)).setAlpha(1 - rr * 0.6).setRotation(rr * 0.4)
+        continue
+      }
+      if (a.kind === 'upgraded') {
+        for (let j = 0; j < 10 * many; j++) {
+          const h = j * 0.63
+          this.icon(j % 2 ? 'spark' : 'star', X0 + Math.cos(h) * rr * 90, Y0 - 80 - Math.sin(h) * rr * 70 - rr * 30, 0.55 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        continue
+      }
+      if (a.kind === 'stolen') {
+        if (rr < 1.2) this.icon('62', X0, Y0 - 60 - rr * 60, 0.7, 952).setAlpha(Math.max(0, 1.2 - rr))
+        continue
+      }
+      if (a.kind === 'waveclear') {
+        for (let j = 0; j < 16 * many; j++) {
+          const h = j * 0.39
+          this.icon(j % 3 ? 'spark' : 'coin', this.cx + Math.cos(h) * rr * 300, Y0 - Math.sin(h) * rr * 200, 0.8 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.3 - rr))
+        }
+        continue
+      }
+      if (a.kind === 'finish' || a.kind === 'wish') {
+        for (let j = 0; j < 10 * many; j++) {
+          const h = j * 0.63
+          this.icon(j % 3 ? 'spark' : a.kind === 'wish' ? 'coin' : 'heart', X0 + Math.cos(h) * rr * 100, Y0 - 90 - Math.sin(h) * rr * 70, 0.6 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        if (rr < 1.2) this.text(a.kind === 'wish' ? '+' + a.g : t('ui.town.done'), X0, Y0 - 150 - rr * 30, true, -1, 953)
+        continue
+      }
+      if (a.kind === 'swept' || a.kind === 'rent') {
+        if (a.kind === 'swept') for (let j = 0; j < 3 * many; j++) this.icon('dust', X0 - 24 + j * 24, Y0 - 10 - rr * 30, 0.7 + rr, 950).setAlpha(Math.max(0, 0.7 - rr))
+        if (a.g > 0 && rr < 1.1) {
+          this.icon('coin', X0, Y0 - 60 - rr * 40, 0.5, 951).setAlpha(Math.max(0, 1.1 - rr))
+          this.text('+' + a.g, X0 + 30, Y0 - 66 - rr * 40, true, -1, 952)
+        }
+        continue
+      }
+      if (a.kind === 'razed' || a.kind === 'paved') {
+        for (let j = 0; j < 6 * many; j++) this.icon('dust', X0 - 60 + j * 24, Y0 - 20 - rr * 40, 1 + rr, 950).setAlpha(Math.max(0, 0.8 - rr))
+        if (a.kind === 'razed' && rr < 1.1) this.text('+' + a.g, X0, Y0 - 120 - rr * 30, true, -1, 952)
         continue
       }
       // A rare glaze out of the kiln: a shining vase rises, sparkles and coins burst around it.

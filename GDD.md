@@ -44,12 +44,14 @@ A cozy Arcade Idle for iPad Safari. You are a market keeper on a river: walk pas
 |-------|--------|-----------|----------------|----------|---------------------------|
 | 芦苇渡 | 150 | — | 900 | — | 7 |
 | 药草坡 | 350 | 300 | 1,100 | 1,300 | 8 |
-| 湖畔客栈 | — | 450 | — | 2,200 | 10 |
+| 湖畔客栈 | 600 (1.19.0: jam toast for the town) | 450 | — | 2,200 | 10 |
 | 河畔镇 | 900 | 800 | 2,700 | 2,900 | 14 |
 | 花灯夜市 | — | 1,400 | — | 5,200 | 18 |
 | 渔港码头 | 2,200 | 2,100 | 6,200 | 6,800 | 22 |
 | 风车面包村 | 2,800 | 2,600 | 7,200 | 7,800 | 25 |
 | 茶山梯田 | 3,500 | 3,300 | 8,500 | 9,500 | 28 |
+| 小镇 | — | 2,400 (送货员) | — | 6,000 | 4 |
+| 守护田园 | 1,600 | 1,800 (1.21.0: upgrade goods for the supply shed) | 3,000 | 5,000 | 6 |
 
 Scenes with no exports (the inn, the night market) have no clerk; the village imports nothing, so it has no dock worker.
 
@@ -198,11 +200,16 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 煎饺 fried dumplings | raw dumplings (饺子铺) | 1.2 s | 24 each, 4 per pan |
 | 汤圆 sweet rice balls | dough + malt sugar (饺子铺) | 1.4 s | 18 each, 5 per pot |
 | 陶杯 clay cup | cup blank, 8-place kiln (陶艺坊) | 4.5 s per firing | 14 each, 16 per full kiln |
+| (town) 早点铺 bread / jam / milk / golden pumpkins | shipped in | — | 48 / 22 / 18 / 26, ×1.7 in the town |
+| (town) 花店 bouquets / flower pots / vases | shipped in | — | 12 / 18 / 40, ×1.7 in the town |
+| (town) 家居小铺 clay cups / yarn / scarves | shipped in | — | 14 / 40 / 120, ×1.7 in the town |
+| (town) 甜品铺 sugar paintings / milk tea / jam toast | shipped in | — | 38 / 110 / 100, ×1.7 in the town |
 | 花盆 flower pot | 2 clay (陶艺坊) | 1.0 s | 18 each, 3 per press |
 | 插花瓶 flower vase | cup + bouquet (陶艺坊) | 1.2 s | 40 each, 4 per bouquet |
 | 阳春面 plain noodle soup | noodle portion (拉面馆) | 0.8 s | 30 a bowl, 2 per portion |
 | 葱油拌面 scallion oil noodles | portion + scallion (拉面馆) | 1.0 s | 40 a bowl, 2 per portion |
 | 鸡蛋面 egg noodles | portion + duck egg (拉面馆) | 1.0 s | 48 a bowl, 4 per egg |
+| 金南瓜 golden pumpkin | grows in 守护田园's field: 2 every 2 s, up to 150; +8 × n for a clean wave n | — | 26 (only sold at the town's 早点铺, ×1.7) |
 
 ### 7b. Where every product goes (audit regenerated for 1.9.0)
 
@@ -479,6 +486,155 @@ Routing (142 routes in all, none without a job); the noodle house's rows:
 | 风车面包村 | 小葱 | 葱地 | 葱油锅 | 拉面师傅 | — |
 | 风车面包村 | 鸭蛋 | 到货区 | 鸡蛋面锅 | 码头搬运工 | 码头吊臂、码头小推车 |
 
+### 7i. Two new kinds of scene: designs (1.18.0)
+
+Both new scenes play differently from the shop-and-carry scenes, stay cozy (no timers that punish, nothing violent, losing only ever costs a little of what was produced), and tie into the rest of the island through the boat.
+
+#### A. 小镇建造 The Town (built in 1.18.0–1.19.0)
+
+**Layout.** Scene 9 (`TOWN = 8`), 90 tiles of open meadow reached by ferry from the tea terraces. The player arrives at a cobbled town square by the pier (bottom left) with a notice board; the main street runs along the shore to the passenger dock. Everything else is an empty soft grid of one-tile cells (rows 4–12), opened eastwards as the town grows: 34 cells at level 1, then 50, 66 and the whole meadow. Trees ring the top and the far end; wildflowers line the shore.
+
+**Core loop.** Build mode → lay roads from the square → put homes beside them → residents move in (one every moment, only into homes a road reaches) → residents walk the roads to the town's shops and buy → coins → more homes and shops → the town levels up (by residents in 1.18.0; by residents and happiness from 1.19.0), opening more land and bigger buildings. In 1.19.0: decorations and parks raise happiness nearby, happy residents spend more and attract more; residents ask for goods from the other scenes; town staff let it run alone.
+
+**Build mode (iPad, one finger).** 建造 (above 伙伴, only in the town) opens a bar of building cards (picture, name, price; locked kinds show the level they need). Tapping a card puts a ghost of the building in the middle of the view. Dragging the ghost (anywhere on it or by the big round handle above it) moves it; it snaps to the grid; its footprint cells are green where it fits and red where it does not (on the square, on something else, past the opened land, a kind not unlocked, not enough coins). A tap on the map moves the ghost there. Nothing is built until the big ✓ button: dragging anywhere else pans the view, so scrolling the map can never place anything. After ✓ the ghost stays out one footprint further on, so a row of houses is ✓ ✓ ✓. A road ghost paints: dragging it lays a stroke of cells (always joined side to side), ✓ lays them all as one action. Tapping a building selects it (its cells light up): 移动 picks it up as a ghost (✓ puts it down), 旋转 turns it a quarter (homes) or mirrors it (shops), 拆除 takes it down for 80 % of its price. 撤销 takes back the last action (placing is refunded in full; up to 30 actions this session). 完成 leaves build mode.
+
+**Buildings (1.18.0).** Road (1 cell, 50), cottage (2×2, houses 3, 1,000), townhouse (3×2, houses 8, level 2, 4,000), apartment block (3×3, houses 20, level 3, 12,000), 早点铺 breakfast shop (4×2, 7,500) and 花店 florist (4×2, 9,000). A building works once a road beside it (or the square) leads to the square; until then 缺路 floats over it and nobody moves in. Each shop can be built once.
+
+**Shops.** A shop is a counter and a till (stations, painted into the shop's front) and its shopkeeper's hire pad; they move with the building, so the existing systems all apply: the landing pile and the town's dock worker stock them, queues form on the road in front, the shopkeeper (or the player) serves, 需要雇佣 lines show what is missing. Each sells three goods shipped in from the other scenes, each of them sold in at most two places: 早点铺 bread (windmill village), strawberry jam and milk (village); 花店 daisy bouquets (village), flower pots and flower vases (pottery studio). Shipped goods fetch the town's premium (×1.7).
+
+**Residents.** Homes fill one resident every 1.2 s. Shoppers come out of homes (weighted by who lives there), walk the roads (a breadth-first route over road cells, then the last step to the counter), queue, buy, and walk home. The more residents, the more often one comes out (every 26 ÷ (residents + 1) seconds, at most 4 + residents ÷ 2 out at once).
+
+**Connection to the island.** The town makes nothing: everything it sells comes by boat, so it pulls on the whole supply chain (more clerks, more boat trips). From 1.19.0 its residents ask for specific goods.
+
+**Unlock.** The tea terraces' new ferry (渡口 on its shore): 300 items sold in the tea terraces and 150,000 coins. Shown on the world map and as the next goal once the tea terraces are done.
+
+**What makes it fun.** A blank meadow that becomes the player's own place; immediate feedback (bounce, dust, hearts and +1 as people move in, the town square filling with walkers); short placing actions with a forgiving undo; lights in the windows at night.
+
+**Save.** Schema 14: `town = { b: [{ i, k, x, y, r, n }], road: [cell], next, lv }`. Validation checks kinds, cells inside the grid, no two things on one cell, residents within each home's room. Saves before 1.18.0 get an empty town; the per-scene counters grow by one. The undo history is not saved.
+
+**The town grows (1.19.0).**
+
+*Building sites.* Homes, shops and the bigger decorations go up as a building site first: scaffolding over the footprint, the building showing through as it rises, 盖房中 n %. Alone a site takes its time (cottage 4 s, townhouse 7 s, apartment block 12 s, shop 8 s, fountain 3 s, park 5 s, bandstand 6 s); the player standing by makes it three times as fast, and the builder (建筑工 阿砖, hired on the square) walks to the nearest site and makes it about five times as fast, with sparks. When it is finished it bounces and pops with sparkles and 盖好啦. A shop opens, and people move into a home, only when it is finished. Roads, flower beds, benches and lamps are done at once.
+
+*Decorations.* 花坛 flower bed (1×1, 150, +8 within 2.6), 长椅 bench (1×1, 200, +6 within 2.6), 路灯 street lamp (1×1, 300, +5 within 3.2, aglow at night), 喷泉 fountain (2×2, 2,000, +16 within 4.6, level 2), 小公园 little park (3×3, 4,000, +26 within 6, level 2), 音乐台 bandstand (3×2, 7,500, +34 within 7, level 3). A decoration needs no road. While its ghost is out, a golden ring shows how far its happiness reaches.
+
+*Happiness.* Each home: 45, plus its decorations (each counts fully at the home and half at the edge of its reach; at most +45), plus 6 for each stocked town shop within 14 tiles (at most +18), minus 5 for each piece of litter within 3 tiles (at most −20), plus 10 while a granted wish glows (5 minutes), minus 3 for each wish open over 3 minutes; 0–100. The town's happiness is the residents' average. Happy residents buy more (a shopper's basket × (0.6 + happiness ÷ 100): about 5 items at 30, 9 at 90), move in faster (every 1.2 × (1.6 − happiness ÷ 100) s) and pay more town income (every 10 s, residents × (0.3 + happiness ÷ 100) coins, a coin popping up by the notice board). In build mode each home shows n/max人 ♥happiness, and the bar shows the town's level, residents, happiness and what the next level needs.
+
+*Levels.* Level 2: 14 residents. Level 3: 40 residents and happiness 55. Level 4: 100 residents and happiness 65. Each opens more land (34 → 50 → 66 → 89 cells) and new kinds: townhouse, fountain, park, homeware shop at 2; apartment block, bandstand, sweet shop at 3. A level, once reached, is kept.
+
+*Litter.* A busy town leaves fallen leaves and wrappers on its roads (about one every 240 ÷ residents seconds, at most 24). The street cleaner (清洁工 扫扫, hired on the square) sweeps the nearest one; the player sweeps what they walk over (+2).
+
+*Wishes.* Up to three at a time, one every 25 s while there is room: "居民想要面包啦" for something the town's open shops sell, 10 + 5 per 10 residents of it (at most 60). It shows on a board above the notice board (item, got/needed, a bar). Residents buying it in the town's shops grant it: twice its value in coins, a banner and a fanfare, and the glow. Nothing is ever lost when a wish waits.
+
+*Two more shops.* 家居小铺 homeware (level 2, 12,500): clay cups (pottery studio), yarn (village farm shop), scarves (river town). 甜品铺 sweet shop (level 3, 16,000): sugar paintings (night market), milk tea (tea terraces), jam toast (inn café). Each of these products is now sold in two places. The inn's clerk (600) ships jam toast.
+
+*Staff.* Shopkeepers (one per shop), the deliverer (送货员: the town's dock worker), the builder and the street cleaner. With all of them hired the town counts as running on its own (自动化): on the 240-minute bot save a town of 8 homes and 2 shops left alone for 15 minutes keeps selling (190 sales), grants wishes and keeps its streets clean.
+
+*Night.* Windows glow; street lamps light up with a halo; the bandstand's bulbs come on.
+
+*Performance.* Roads are baked into strips of 22 cells (redrawn only when the roads change) instead of one image per cell; on the headless browser a town of 65 buildings and 190 residents runs at about 51 frames a second (60 in a small town).
+
+*Save.* Schema 15: `town.joy`, `town.wish` (item, needed, got, open for), `town.litter` (road cells), `town.done`, `town.boost`; each building has `p` (how far built). A 1.18.0 town migrates with everything it built finished.
+
+Routing (161 routes in all, none without a job); the town's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 小镇 | 面包 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 草莓酱 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 牛奶 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 雏菊花束 | 到货区 | 花店柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 花盆 | 到货区 | 花店柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 插花瓶 | 到货区 | 花店柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 陶杯 | 到货区 | 家居小铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 毛线 | 到货区 | 家居小铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 围巾 | 到货区 | 家居小铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 糖画 | 到货区 | 甜品铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 奶茶 | 到货区 | 甜品铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 果酱吐司 | 到货区 | 甜品铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+
+#### B. 守护田园 Cozy Defense (built in 1.20.0–1.21.0)
+
+**Layout.** Scene 10, a wide valley reached by a second ferry from the windmill village. On the east side a big golden pumpkin field with a red storehouse; three winding dirt paths come in from the woods (top left), the hills (left) and under the fence (bottom left) and meet at the field. Soft grid cells beside the paths take defenses; the paths themselves stay free.
+
+**Core loop.** Between waves the player places and upgrades defenses beside the paths (same build mode as the town: drag, snap, green/red, move, sell for 80 %, undo). 下一波 starts a wave; pests walk (or fly) the paths toward the field; defenses frighten them; a frightened pest runs back off the map with a puff and a squeak and drops coins. A pest that reaches the field takes a pumpkin and leaves with it. A wave ends when every pest has run off or left; a fully defended wave gives a bonus (coins and a cartful of pumpkins) with a fanfare. The field grows pumpkins all the time; the storehouse keeps them; they ship out by boat.
+
+**Pests (gentle).** Crows fly straight over the paths (fast, flimsy), rabbits hop the paths (medium), moles dig under (only cats and net traps can catch them), field mice come in swarms (small, many). Each has "fright" instead of health.
+
+**Defenses.** Scarecrow (frightens crows and rabbits around it), sprinkler (soaks and slows everything in a circle), watchdog (runs at the nearest pest), cat (pounces on mice and moles), bee hive (a buzzing cloud over the path), net trap (catches the first few pests to cross, then resets), wind chime (everything nearby walks slower). Each has three levels.
+
+**Connection to the island.** Upgrades cost coins and goods shipped in: bee hives want honey jars, cats want dried fish treats, the watchdog wants grilled fish, the scarecrow wants a scarf. The pumpkins (a new product, 金南瓜) are sold at the town's breakfast shop and used at one workshop (decided in 1.20.0), so the defense feeds the town.
+
+**Gentle difficulty.** Losing a wave costs only pumpkins, never buildings, levels or coins; the next wave is never forced (a clear wave counter and a 下一波 button), with an option for waves to come on their own every so often. Waves grow by count and mix, not by unfair speed.
+
+**Unlock.** The windmill village's second ferry: 300 items sold there and 120,000 coins.
+
+**What makes it fun.** Big waves streaming in, a satisfying chain of puffs and squeaks as they turn tail, coins bursting out, a cheerful fanfare for a clean wave; planning where a cat or a hive goes; seeing the field stay full.
+
+**A light link with the town (considered).** Rabbits might now and then nibble the town's flower beds; kept out unless it stays fun and never stressful.
+
+**The defense core as built (1.20.0).**
+
+*The valley.* Scene 10 (`GUARD = 9`), 74 tiles wide, reached by the windmill village's second ferry (渡口 on its shore, east of the first): 300 items sold in the windmill village and 120,000 coins; it shows on the world map under the windmill village and as the next goal there. The player lands at the pier on the west, beside the crate. Three dirt paths come in from the west edge (top, middle, bottom) and wind 58 tiles east to the golden pumpkin field (金南瓜田, columns 58–72) and its red storehouse. Defenses go on the soft grid (rows 4–13, columns 2–56), never on a path (a cell whose middle is within 0.85 of a path), on another defense or in the field: about 266 free cells, 83 places for a 2×2 kennel.
+
+*Build mode.* The town's build mode, unchanged for the finger: 建造 → cards (稻草人, 洒水器, 看门狗) → a ghost in the middle of the view → drag it (or its handle; in the top rows the handle hangs below it, so it never goes off screen) → green where it fits, red on a path, on another defense or in the field → ✓ builds, and the ghost stays out a cell further on → tap a defense to 移动 or 拆除 (80 % back) → 撤销 → 完成. While building, every defense shows its reach as a golden ring and the path cells are marked as off limits.
+
+*Pests (1.20.0).* 兔子 rabbit: hops along its path at 1.45 tiles a second; fright 10; 6 coins. 乌鸦 crow (from wave 2): flies straight from its path's start to the field, over everything, at 2.2 tiles a second; fright 6; 5 coins. A pest has fright instead of health: when it is full, the pest turns round with a puff, a 吱！ and its coins, and runs back off the west edge. Nothing is ever hurt.
+
+*Defenses (1.20.0).* 稻草人 scarecrow (1×1, 750): frightens everything within 2.8 tiles, 5 a second. 洒水器 sprinkler (1×1, 1,130): 1.6 a second within 2.4, and everything there walks 45 % slower, so the others have longer. 看门狗 watchdog (2×2 kennel, 3,000): the dog runs at the nearest pest within 4.8 tiles of the kennel (4.6 tiles a second), frightens it hard (14 a second), then trots home. Levels 2–3 and the other defenses come in 1.21.0.
+
+*Waves.* Wave n brings 6 + 3n pests (9, 12, 15, …), a crow every third one from wave 2, spread over the three paths about half a second apart with a short pause after every six. 下一波（第n波）starts it; while it runs the button shows 第n波 · gone/total. Waves come only when the player taps (the option to let them come on their own is 1.21.0). A pest that reaches the field takes 2 pumpkins (one more every third wave), floats one off, and runs away with it. When every pest has run off or left, the wave is over: a clean wave pays 40 × n coins, adds 8 × n pumpkins, counts as 全清 and bursts coins with 全部赶跑啦！ and a fanfare; otherwise a gentle note says how many got through. Either way the next wave is ready, and nothing but some pumpkins is ever lost. Leaving the valley in the middle of a wave simply ends it (no reward, nothing lost, the counter stays). The last ones still running off when a wave ends finish their run.
+
+*Measured (tests/guard.mjs, 240-minute bot save).* Wave 1 undefended: all 9 rabbits reach the field and take 18 pumpkins. The same wave with 9 scarecrows, 3 sprinklers and a watchdog (13,000 coins of defenses): all 9 frightened off, nothing lost, about 100 coins from the pests plus the 40 bonus. Wave 2 (with crows): 12 frightened off, nothing lost. In the browser 14 defenses placed by touch clear wave 1 at 60 frames a second.
+
+*Pumpkins and the island.* The field grows 2 golden pumpkins every 2 s (up to 150). The valley's shipping clerk (发货员 瓜瓜, 4,000; or the crate belt) carries them to the crate; the boat takes them to the town, where the deliverer stocks the breakfast shop (早点铺: bread, jam, milk and now golden pumpkins, for pumpkin porridge; ×1.7). That is the pumpkin's one shop (the rule allows two; the second use is for 1.21.0). With the clerk or the belt the valley counts as running on its own. The boat now loads its stops in turn, starting at a different scene each trip, so a full boat never leaves the last scene's goods behind for good (on the bot save 26–32 pumpkins reached the town in 8 minutes).
+
+*Feel.* Rabbits hop (two frames), crows flap, a frightened one turns round with a small !, puffs, 吱！ and coins at each fright, a pumpkin floating off when one gets through, the 第n波来啦！ banner and a two-tone horn, the clean-wave fanfare. The valley has its own music ('guard': a bright 108-bpm pastoral march).
+
+*Save.* Schema 16: `guard = { d: [{ i, k, x, y, r, lv }], next, wave, best, cleared, auto }`. Validation checks kinds, cells inside the grid, not on a path or in the field, no two on one cell, levels 1–3. Saves before 1.20.0 get the valley empty (wave 1 next); the per-scene counters grow by one. A wave in progress is not saved (a reload is like leaving: the wave ends, nothing lost).
+
+Routing (163 routes in all, none without a job); the pumpkin's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 守护田园 | 金南瓜 | 金南瓜田 | 发货箱 | 发货员 | 传送带 |
+| 小镇 | 金南瓜 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+
+**The defense in depth (1.21.0).**
+
+*Two more pests.* 田鼠 field mice (from wave 3) come in little swarms of three, quick (1.9 tiles a second) and easily frightened (fright 3, 2 coins each). 鼹鼠 moles (from wave 4) dig along under the path, slowly (1.0), fright 12, 10 coins: they show as a moving mound of earth, a pink nose popping out now and then. Nothing above ground reaches a mole: scarecrows, sprinklers, hives and the watchdog cannot frighten it; only a cat or a net trap can (and a wind chime slows it). Wave n is still 6 + 3n slots, but from wave 3 every fifth slot is a swarm of three mice and from wave 4 every seventh is a mole: wave 3 brings 21 (8 rabbits, 4 crows, 9 mice), wave 6 34, wave 10 50, wave 15 71.
+
+*Four more defenses.* 猫咪 cat (a basket, 1×1, 2,250): the cat pounces on the nearest mouse, mole or rabbit within 4.2 tiles at 5.2 tiles a second, 16 fright a second, then strolls home. 蜂箱 bee hive (1×1, 1,750): a buzzing cloud, 4 a second within 3.0, on rabbits, crows and mice. 网兜陷阱 net trap (1×1, 1,000): the one defense that goes **on** a path (red beside one, green on it; in build mode the path cells light up green while its ghost is out): it catches the first three ground pests to cross it, moles included (each is let go with a fright and its coins), then lies sprung, faded, and is set again 6 s later. 风铃 wind chime (1×1, 1,250): everything within 3.4 tiles walks 35 % slower, moles and crows too, without being frightened, so the others have longer.
+
+*Levels.* Every defense goes up to level 3: tap it in build mode and 升级. Level 2 costs its price again; level 3 twice its price. Most also want goods from the other scenes: scarecrow 2 (then 4) scarves, watchdog 3 (6) grilled fish, cat 3 (6) dried fish treats, bee hive 3 (6) honey jars, net trap 2 (4) yarn, wind chime 2 (4) clay cups; the sprinkler only coins. Each level: reach ×1.15 then ×1.3, fright ×1.6 then ×2.3, slowing +8 then +16 points, a net catches 3 → 5 → 8, chasers run 15 % / 30 % faster. Level stars show under the defense; the scarecrow wears a blue scarf, the chime's tubes become clay cups. 撤销 takes an upgrade back with its coins and goods; selling gives back 80 % of all the coins spent on it.
+
+*The supply shed.* 补给小屋 on the valley's shore (east of the passenger dock) holds up to 20 of each upgrade good. It sells nothing; it is simply a destination: the boat ships those goods to the valley like any other import (auto mode sends what the shed has room for), they land on the landing pile, and the valley's dock worker (码头搬运工 田田, 4,500) or the dock crane (12,500) carries them in, or the player does. Selecting a defense shows "小屋里有瓶装蜂蜜 4/3" for its next level, and an upgrade refused for lack of goods says so. On the bot save, with the dock worker hired, honey reached the shed in under 3 minutes.
+
+*自动来波.* A switch under 下一波. On: the next wave comes by itself 15 s after the last one ends (the button counts down: 第9波 12秒后来; tapping it starts the wave at once), and waves keep coming and resolving while the player is in another scene, with coins, bonuses and the odd stolen pumpkin as usual (no banners or sounds away from the valley). Off (the default): waves wait for the button, and leaving ends a wave quietly. Waves do not run while the game is closed. On the bot save, with a strong layout, four minutes in the village with it on cleared six waves.
+
+*Hints.* Before wave 4 with no cat or net trap: 鼹鼠从地底下走，只有猫咪和网兜陷阱抓得到. When an upgrade is affordable and nothing is upgraded yet: 在「建造」里点一下守卫就能升级…. The build bar shows what the next wave brings (第9波：兔子×14 田鼠×21 乌鸦×8 鼹鼠×4).
+
+*Feel.* Bees buzz around a hive, a chime sways, a sprinkler sprays while a wave is on; a pest caught in a net flies off with the net; an upgrade bounces the defense with stars and sparkles, a banner (蜂箱升到2级啦！) and the tier chime.
+
+*Performance.* A wave 15 (71 pests, with 24 defenses) takes about 0.5 ms a simulation step for the whole island; the browser holds 60 frames a second through a wave 9 of 47.
+
+*Save.* Still schema 16: the new kinds, the levels and the auto switch were already in its shape (`lv`, `auto`); validation now requires a net trap to stand on a path and everything else beside one. The shed's stock is an ordinary station slot list.
+
+*Considered and left out.* Pests visiting the town's gardens: it would make the town, the calm scene, something to guard; kept out so it stays stress-free. The pumpkin stays sold in one place (the breakfast shop).
+
+Routing (169 routes in all, none without a job); the supply shed's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 守护田园 | 围巾 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 瓶装蜂蜜 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 烤鱼 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 鱼干 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 毛线 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 陶杯 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+
+**Performance (both scenes).** Every building, road tile and pest uses the scene's pooled images (no new objects per frame), only what is near the camera is drawn, building pictures are cached per kind/turn/night, and scenes the player is not in run a light simulation (residents walk in straight lines off screen).
+
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
 Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, honeycomb 2 per 6 s, mint 2 per 4 s, mum 2 per 6 s, osm 2 per 8 s (herbs grow at 0.3× when dry; water lasts 75 s), well 2 per 0.6 s, lotus 3 per 4 s (cap 16), flour 1 per 4 s, paper 1 per 2.4 s, coloured paper 2 per 3.5 s, candle 1 per 5 s, sugar 2 per 4 s.
@@ -494,7 +650,8 @@ Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, hone
 | 花灯夜市 | 糖画摊 4,000 · 花灯树 3,000 · 彩旗 2,400 · 长椅 2,000 · **饺子铺 9,000 · 煎饺·汤圆 5,000** | |
 | 渔港码头 | 晒鱼场 5,000 · 彩旗 3,500 · 灯柱 4,000 · 长椅 3,000 | |
 | 风车面包村 | 果酱面包坊 7,000 · 彩旗 3,600 · 花盆 4,200 · 长椅 4,000 · **拉面馆 14,000 · 葱油·鸡蛋面 8,000** | |
-| 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 | |
+| 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 · **渡口 → 小镇 60,000** | |
+| 小镇 | built freely: road 20 a cell · cottage 400 · townhouse 1,600 · apartment 4,800 · 早点铺 3,000 · 花店 3,600 · 家居小铺 5,000 · 甜品铺 6,400 · 花坛 60 · 长椅 80 · 路灯 120 · 喷泉 800 · 小公园 1,600 · 音乐台 3,000 (base values; ×2.5 in game) | |
 
 Decorations raise reputation (more customers) and are deliberately the most expensive items in each scene.
 
@@ -565,10 +722,10 @@ The dips at minutes 30 and 70 are the arrival in a new scene: the player stops w
 - Schema v13 state (1.12.0 adds `pet`, see 7d; 1.13.0 adds `mount`, `ride`, `chests`, `picnic`, `found`, `daynight`, `weather`, `minimap`, see 7e): cash, region, player, stack, open pads, per-station state (with plant masks `m`), hires, machines, guests (with `want`), upgrades [stack, walk, tool], `fx` effects level, `pace` (移动速度), `shake` (镜头晃动), `labels` (伙伴名牌), `toolShow` (显示收割工具, 1.10.0), `cfg` / `staffCfg` / `beltCfg` (1.11.0 logistics choices), stats, settings, `exported` (last manual backup), `wind` phase, `boat` {level, countdown, cargo as `{g, to}`}, `ship` (per-crate `ShipRule`s: limit, mode, split), `tidy` (what the last migration moved or refunded, shown once), `cols` (1.9.0: the slot order, as item ids, of every counted station at save time, stamped by `stampCols` on every write and export). IndexedDB `petal-ferry-v1`; `PFM13.` backup codes (gzip + CRC; two-digit schema numbers since 1.10.0).
 - Save moments: every 5 s of play, after purchases, on pagehide / visibilitychange / freeze / blur, before an update reload. Persistent storage is requested.
 - Rolling snapshots `auto0..auto4` (every 2 min, plus 20 s after a purchase); `previous` (the save before the last write); `backup` (pre-import). Load order: current → previous → newest valid snapshot → backup, with a toast naming an automatic recovery.
-- Migration chain: v1 → v2 (`up1`: zones to plots, staff to jobs, refunds) → v3 (`up2`: boat from any ferry machines, vectors padded to the scene count, state for removed stations dropped) → v4 (`up3`: empty shipping settings, unknown station/job/machine ids dropped) → v5 (`up4`: cash, pad progress, income rate and coin drops × ECON, upgrades padded with the tool level, effects level, field masks from counts, boat countdown clamped) → v6 (`up5`: pace 1 / shake on / labels on, guests get an empty `want`, boat cargo numbers become `{g, to: −1}` so cargo already at sea unloads at the next scene that wants it, shipping limits become `{limit, mode: 'auto', split: {}}`) → v7 (`up6`, 1.6.0: every station's slot array is brought to today's item list by `reconcile()` (1.11.0: a save without a recorded order is read in the v8 snapshot order, `src/cols-v8.json`, the oldest layout on record, and the counts move to the slot of the same item; stock of a product the station no longer lists goes home or is refunded and is listed in `tidy`), then goods stranded where nothing can use them are returned to their output pile or refunded at the base price and listed in `tidy`: crate items no open scene uses, landing-pile items no open counter in that scene takes, boat cargo bound for such a scene) → v8 (`up7`, 1.7.0: the harvest tool gains a tier, so a tool level ≥ 1 becomes level + 1 and keeps its reach) → v9 (`up8`, 1.9.0: shelf lists grew and some landing-pile orders changed; the same `reconcile()` against the v8 snapshot, `tools/cols.mjs` takes such snapshots). From v9 on every save records `cols`, and `repair()` remaps by item whenever they differ from the current lists, so adding or reordering products never needs a positional migration again. → v10 (`up9`, 1.10.0: `toolShow` = 1) → v11 (`up10`, 1.11.0: counters stopped listing many products; `reconcile()` with the save's `cols` (or the v10 snapshot `src/cols-v10.json`) sends stock of a dropped product back to its output pile or refunds it at the base price, as it does crate stock and cargo with no remaining destination; `cfg`, `staffCfg`, `beltCfg` start empty) → v12 (`up11`, 1.12.0: `pet` = {}) → v13 (`up12`, 1.13.0: mount, discoveries and options; land parcels for estate plots already opened). Walk-speed upgrade levels are kept as levels, so a save with 3 speed upgrades keeps 3; the new base simply makes each level worth 2.6 × 0.08 tiles/s. Unknown fields are kept at every step; `valid()` accepts extra fields.
+- Migration chain: v1 → v2 (`up1`: zones to plots, staff to jobs, refunds) → v3 (`up2`: boat from any ferry machines, vectors padded to the scene count, state for removed stations dropped) → v4 (`up3`: empty shipping settings, unknown station/job/machine ids dropped) → v5 (`up4`: cash, pad progress, income rate and coin drops × ECON, upgrades padded with the tool level, effects level, field masks from counts, boat countdown clamped) → v6 (`up5`: pace 1 / shake on / labels on, guests get an empty `want`, boat cargo numbers become `{g, to: −1}` so cargo already at sea unloads at the next scene that wants it, shipping limits become `{limit, mode: 'auto', split: {}}`) → v7 (`up6`, 1.6.0: every station's slot array is brought to today's item list by `reconcile()` (1.11.0: a save without a recorded order is read in the v8 snapshot order, `src/cols-v8.json`, the oldest layout on record, and the counts move to the slot of the same item; stock of a product the station no longer lists goes home or is refunded and is listed in `tidy`), then goods stranded where nothing can use them are returned to their output pile or refunded at the base price and listed in `tidy`: crate items no open scene uses, landing-pile items no open counter in that scene takes, boat cargo bound for such a scene) → v8 (`up7`, 1.7.0: the harvest tool gains a tier, so a tool level ≥ 1 becomes level + 1 and keeps its reach) → v9 (`up8`, 1.9.0: shelf lists grew and some landing-pile orders changed; the same `reconcile()` against the v8 snapshot, `tools/cols.mjs` takes such snapshots). From v9 on every save records `cols`, and `repair()` remaps by item whenever they differ from the current lists, so adding or reordering products never needs a positional migration again. → v10 (`up9`, 1.10.0: `toolShow` = 1) → v11 (`up10`, 1.11.0: counters stopped listing many products; `reconcile()` with the save's `cols` (or the v10 snapshot `src/cols-v10.json`) sends stock of a dropped product back to its output pile or refunds it at the base price, as it does crate stock and cargo with no remaining destination; `cfg`, `staffCfg`, `beltCfg` start empty) → v12 (`up11`, 1.12.0: `pet` = {}) → v13 (`up12`, 1.13.0: mount, discoveries and options; land parcels for estate plots already opened) → v14 (`up13`, 1.18.0: an empty town, per-scene counters padded) → v15 (`up14`, 1.19.0: every town building finished, happiness, wishes and litter fields) → v16 (`up15`, 1.20.0: an empty 守护田园, wave 1 next, per-scene counters padded). Walk-speed upgrade levels are kept as levels, so a save with 3 speed upgrades keeps 3; the new base simply makes each level worth 2.6 × 0.08 tiles/s. Unknown fields are kept at every step; `valid()` accepts extra fields.
 - **Why v7 exists.** 1.5.0 added products to shelves, crates and landing piles, but a save made earlier kept the shorter slot arrays (`st[id].i`). Slots beyond the old length read as `undefined`: `room()` became NaN, so `destinations()` planned `null` loads and the boat never collected the crate; unloading did `undefined++` and arrivals vanished; `need()` was NaN so dock workers, cranes and helpers never carried. `repair()` now runs on every load (not only in the migration), so a future build that lists more products cannot reintroduce the bug, and the runtime accessor `sta()` pads on access as a last line of defence. `tests/fixtures/v5-stale.txt` (made by `tests/mkstale.mjs`) is a 1.4.0-shaped save with short arrays and stranded goods that every test run migrates.
 - Updates: no service worker. `version.json` is polled; a newer build shows 新版本可用 after saving and reloads only on tap. Settings shows version and build time.
-- Fixtures in `tests/fixtures/*.txt` are decoded, migrated, compared and imported through the UI on every `npm test`; the comparison prints what the v7 migration tidied up for each fixture. The player's real iPad save belongs in `tests/fixtures/my-ipad.txt` (not yet received as of 1.6.0).
+- Fixtures in `tests/fixtures/*.txt` are decoded, migrated, compared and imported through the UI on every `npm test`; the comparison prints what the v7 migration tidied up for each fixture. The player's real iPad save belongs in `tests/fixtures/my-ipad.txt` (still not received as of 1.20.0: every round's tests pick it up automatically once it is there).
 
 ## 12b. Menus
 

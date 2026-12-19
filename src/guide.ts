@@ -1,5 +1,7 @@
 import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, shops, type Station } from './data'
 import { Market, padCost, slots, statOf, LAND_WAIT } from './game'
+import { TOWN, townDef } from './town'
+import { GUARD, guardDef } from './guard'
 // The hint always reflects the current situation, so it recovers after any detour.
 export type Hint = { text: string; id: string }
 const h = (k: string, id = '', v: Record<string, string | number> = {}): Hint => ({ text: t(k, v), id })
@@ -168,6 +170,22 @@ export function guide(m: Market): Hint {
     if (r === 5 && !s.sold[5] && !bag.length && !m.sta('f.grill').n) return h('f01', m.sta('f.net').n ? 'f.net' : 'f.grill')
     if (r === 6 && !s.sold[6] && !bag.length && !m.sta('w.oven').n) return h('w01', 'w.wheat')
     if (r === 7 && !s.sold[7] && !bag.length && !m.sta('c.roast').n) return h('c01', 'c.tea1')
+  }
+  // 守护田园 (1.20.0): before the first wave, how it works.
+  if (r === GUARD && !s.guard.d.length && s.guard.wave === 1) return h('g.guard.start')
+  // 1.21.0: moles are coming and nothing can reach them; goods for an upgrade are waiting in the shed.
+  if (r === GUARD && !m.waveOn && s.guard.wave >= 4 && !s.guard.d.some((b) => guardDef[b.k].onPath || b.k === 'cat')) return h('g.guard.mole')
+  if (r === GUARD && !m.waveOn && s.guard.d.every((b) => b.lv === 1) && s.guard.d.some((b) => !m.guardUpWhy(b.i))) return h('g.guard.up', 'g.shed')
+  // The town (1.18.0): how to start, a house no road reaches, a first shop.
+  if (r === TOWN) {
+    const tw = s.town
+    if (!tw.road.length && !tw.b.length) return h('g.town.start')
+    if (tw.b.some((b) => !m.townWorks(b))) return h('g.town.road')
+    if (!tw.b.some((b) => townDef[b.k].shop) && tw.b.length) return h('g.town.shop')
+    // 1.19.0: a messy street, sites waiting, an unhappy town.
+    if (tw.litter.length >= 6 && !s.hired['z.sweep']) return h('g.town.sweep', 'z.h.sweep')
+    if (tw.b.filter((b) => b.p < 1).length >= 2 && !s.hired['z.build']) return h('g.town.build', 'z.h.build')
+    if (tw.joy < 45 && tw.b.some((b) => b.n > 0)) return h('g.town.joy')
   }
   // The next purchase.
   const pad = nextPad(m)

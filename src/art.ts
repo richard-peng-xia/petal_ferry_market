@@ -2,6 +2,8 @@
 // This is the single asset layer: replace a painter with drawImage() of real
 // art to reskin without touching the simulation or the renderer.
 import { t, type Station, regions, X, Y, HEIGHT, jobs, type JobType } from './data'
+import { TOWN, SQUARE } from './town'
+import { GUARD, PATHS, FIELD_X } from './guard'
 const ink = '#633e34',
   white = '#fff9e5',
   green = '#266751',
@@ -713,6 +715,14 @@ function item(i: number) {
       b(-4, -4, 8, 6, 2, '#5f8fd0', ink, 1.2)
       line('#ffffffaa', 1.5, -4, 2, -4, 9)
       break
+    case 62:
+      // A golden pumpkin with a curly stem.
+      for (const a of [-7, 7]) e(a, 3, 7, 9, '#f0a830', ink, 1.4)
+      e(0, 3, 8, 10, '#ffbe3a', ink, 1.6)
+      line('#6a8a3a', 2.5, 0, -6, 2, -11)
+      line('#7aa84a', 1.5, 2, -10, 6, -12)
+      line('#ffe08a', 1.5, -3, -2, -3, 8)
+      break
     case 57:
       // Hand-pulled noodles: a coil of long pale strands.
       for (let k = 0; k < 4; k++) e(0, 4 - k * 1.5, 12 - k * 2.4, 6 - k, '', k % 2 ? '#e8d8a8' : '#f8ecc8', 2.2)
@@ -1191,6 +1201,34 @@ export const palettes: Palette[] = [
     blossom: ['#8a7a9a', '#aa98b8', '#c8bad4', '#e4dcea'],
     sky: '#7fb8c9',
   },
+  // The town (1.18.0): fresh spring green with a clear blue bay.
+  {
+    water: '#6cc6d8',
+    wave: '#4ab0c81f',
+    foam: '#e2fbff56',
+    edge: '#d4f0c0',
+    soil: '#cda46a',
+    grass: ['#86c062', '#a8d878', '#c0e890'],
+    tuft: ['#88c05a55', '#f0fab088'],
+    sand: ['#c0c070', '#ecd6a0', '#f8e8c0'],
+    trees: greens,
+    blossom: pinks,
+    sky: '#6cc6d8',
+  },
+  // 守护田园 (1.20.0): warm late-summer meadow by a quiet river.
+  {
+    water: '#72c2c8',
+    wave: '#4ab0b81f',
+    foam: '#e2fbf856',
+    edge: '#e0eab8',
+    soil: '#c89a5a',
+    grass: ['#9cc05a', '#b8d470', '#cce48a'],
+    tuft: ['#9cc05a55', '#f4f6b088'],
+    sand: ['#c8b870', '#ecd6a0', '#f8e8c0'],
+    trees: greens,
+    blossom: pinks,
+    sky: '#72c2c8',
+  }
 ]
 // One canvas for the whole region. The renderer slices it into chunks.
 export function terrain(r: number, open: string[] = []) {
@@ -1275,6 +1313,17 @@ export function terrain(r: number, open: string[] = []) {
         if (i % 20 === 0 && r !== 4) petal(x + 6, y - 2, 4, i % 40 ? white : '#ffae6d')
         if (i % 20 === 0 && r === 4) e(x + 6, y - 2, 2.5, 2.5, '#ffe9a0')
       }
+    }
+    // The town (1.18.0) is an open meadow for the player to build on: only the cobbled square by the
+    // pier, a notice board and a ring of trees; everything else comes from the build layer.
+    if (r === TOWN) {
+      townGround(random, W, pal)
+      return
+    }
+    // 守护田园 (1.20.0): three dirt paths through the meadow to the pumpkin field and its storehouse.
+    if (r === GUARD) {
+      guardGround(random, W, pal)
+      return
     }
     // Packed sand paths (1.14.0: winding instead of straight lanes). They still pass under every
     // station row, so nothing in the working core moves; the open land east of the core gets its own
@@ -2531,6 +2580,18 @@ export function station(p: Station, state = 0) {
         b(-58, -92, 116, 8, 2, '#a8784a', ink, 1.5)
         for (let k = 0; k < 4; k++) at(-45 + k * 30, -100, 0.95, () => item([54, 55, 56, 54][k]))
         for (let k = 0; k < 3; k++) at(-30 + k * 30, -74, 1, () => item([55, 54, 55][k]))
+      } else if (k === 'shelf' && id === 'g.shed') {
+        // 守护田园's supply shed (1.21.0): a little plank shed with a green roof, crates by the door.
+        b(-62, -120, 124, 96, 4, '#c89058', ink, 3)
+        for (let j = 1; j < 6; j++) line('#a8703a', 1.5, -62 + j * 21, -116, -62 + j * 21, -26)
+        poly('#4a9160', ink, 3, -74, -114, 0, -156, 74, -114)
+        b(-18, -86, 36, 62, [12, 12, 0, 0], '#7a4a2a', ink, 2.5)
+        for (const a of [-50, 30]) {
+          b(a, -44, 22, 20, 2, '#d8a85a', ink, 1.6)
+          line('#a8783a', 1.4, a, -34, a + 22, -34)
+        }
+        at(44, -60, 0.7, () => item(22))
+        at(-40, -60, 0.7, () => item(44))
       } else if (k === 'shelf' && id === 'n.dshelf') {
         // The dumpling house counter: a red awning with lanterns and a stack of steamer baskets.
         counter('#f4d4a8', '#c8584a')
@@ -3178,3 +3239,468 @@ export function banner(text: string) {
   )
 }
 export { lantern as lanternSprite }
+
+// ---------------------------------------------------------------------------
+// The town (1.18.0): buildings the player places, road tiles that join their neighbours, the build
+// grid, and the ground of the town square. Every building is drawn on a canvas anchored at the middle
+// of its footprint's front edge; `r` is its turn (0 front, 1 door on the left, 2 mirrored, 3 door on
+// the right) and `lit` its night look (windows aglow).
+const townWalls = ['#fff1c0', '#ffd9d0', '#d8ecff', '#e8f4d0', '#fbe0b8', '#f4e0f0']
+const townRoofs = ['#cd5436', '#4f86a8', '#6a9a4a', '#a65a8a', '#d9a23a', '#5f6f8b']
+function windowPane(x: number, y: number, w: number, h: number, lit: boolean) {
+  b(x, y, w, h, 3, lit ? '#ffd56a' : '#6a9fb0', '#5a3d2e', 2)
+  line(lit ? '#fff4c0' : '#dff6ff', 1.6, x + w / 2, y + 2, x + w / 2, y + h - 2)
+  if (lit) e(x + w / 2, y + h / 2, w * 0.9, h * 0.8, '#ffd56a22')
+}
+// A gable end seen from the front: the house turned sideways, its door on one side.
+function gableHouse(w: number, tall: number, wall: string, roof: string, door: number, lit: boolean, floors = 1) {
+  const half = w / 2
+  b(-half, -tall, w, tall, 3, wall, '#7a4a35', 3)
+  poly(roof, '#5f3327', 3, -half - 10, -tall + 4, 0, -tall - half * 0.75, half + 10, -tall + 4)
+  for (let j = 0; j < 3; j++) line('#00000018', 2, -half + 10 + j * 6, -tall + 2 - j * 8, half - 10 - j * 6, -tall + 2 - j * 8)
+  windowPane(-9, -tall - half * 0.35, 18, 16, lit)
+  for (let f = 0; f < floors; f++) windowPane(door < 0 ? 6 : -30, -36 - f * 44, 22, 22, lit)
+  // The door, on the side it faces.
+  b(door * (half - 22) - 11, -38, 22, 38, [8, 8, 0, 0], '#8a5a3a', ink, 2)
+  e(door * (half - 22) + (door < 0 ? 6 : -6), -18, 2.4, 2.4, '#ffdc67')
+}
+export function townBuilding(k: string, r: number, w: number, h: number, lit = false, seed = 0) {
+  const W = w * X + 90,
+    H = h * Y + 250
+  return canvas(W, H, () => {
+    c.translate(W / 2, H - 12)
+    const wall = townWalls[seed % townWalls.length],
+      roof = townRoofs[(seed * 7 + 3) % townRoofs.length]
+    // The plot: a soft patch of trodden ground under the whole footprint.
+    b(-(w * X) / 2 + 4, -h * Y + 6, w * X - 8, h * Y - 8, 12, '#8a6a3a1c')
+    if (r === 2 || r === 3) c.scale(-1, 1)
+    const side = r % 2 === 1
+    const front = -10 // the front wall stands a little back from the footprint's edge
+    c.translate(0, front)
+    if (k === 'cottage') {
+      if (side) gableHouse(78, 62, wall, roof, -1, lit)
+      else {
+        at(0, 0, 0.76, () => cottage(0, 0, 1, roof, wall))
+        if (lit) for (const a of [10, 30]) e(a * 0.76 + 4, -24, 10, 9, '#ffd56a88')
+      }
+    } else if (k === 'townhouse') {
+      if (side) gableHouse(92, 104, wall, roof, -1, lit, 2)
+      else {
+        at(0, 0, 1.38, () => townhouse(0, 0, 1, wall, roof))
+        if (lit)
+          for (let j = 0; j < 2; j++) for (const a of [-40, -8, 24]) b((a + 1) * 1.38, (-107 + j * 46) * 1.38, 16 * 1.38, 24 * 1.38, 3, '#ffd56acc')
+      }
+    } else if (k === 'apartment') {
+      // Three storeys with balconies and flower boxes, a water tank on the flat roof.
+      const bw = side ? 108 : 160,
+        half = bw / 2,
+        tall = 172
+      b(-half, -tall, bw, tall, 4, wall, '#6a4a3a', 3)
+      b(-half - 6, -tall - 10, bw + 12, 14, 3, roof, '#4a2a22', 2.5)
+      b(half - 40, -tall - 40, 26, 30, 4, '#a8b8c0', ink, 2)
+      for (let f = 0; f < 3; f++) {
+        const y = -40 - f * 48
+        for (let a = -half + 14; a < half - 24; a += 34) {
+          windowPane(a, y - 26, 20, 24, lit && (a + f * 13 + seed) % 3 !== 0)
+          if (f > 0) {
+            b(a - 4, y - 2, 28, 6, 2, '#d8d0c0', '#6a4a3a', 1.5)
+            daisy(a + 4, y - 6, 4, f % 2 ? '#ff9fb0' : white)
+          }
+        }
+      }
+      b(-14, -40, 28, 40, [8, 8, 0, 0], '#6d3f2c', ink, 2)
+      b(-20, -46, 40, 8, 2, roof, ink, 1.5)
+    } else if (k === 'bakery' || k === 'florist' || k === 'homeware' || k === 'sweets') {
+      // A shop house: the shopfront with an awning and a sign, a display counter and a till in front.
+      const bw = w * X - 18,
+        half = bw / 2
+      const awn = k === 'bakery' ? '#e9883b' : k === 'florist' ? '#4f9a6a' : k === 'homeware' ? '#5f8fb0' : '#e86a9a',
+        body = k === 'bakery' ? '#fbe0b8' : k === 'florist' ? '#e8f4d0' : k === 'homeware' ? '#e4ecf4' : '#fde4ee'
+      b(-half, -150, bw, 150, 4, body, '#7a4a35', 3)
+      poly(k === 'bakery' ? '#b8584a' : '#4f6f8b', '#4a2a22', 3, -half - 12, -146, -half + 20, -190, half - 20, -190, half + 12, -146)
+      windowPane(-half + 22, -128, 30, 26, lit)
+      windowPane(half - 52, -128, 30, 26, lit)
+      // Sign board with the shop's mark.
+      b(-46, -186, 92, 28, 6, '#fff4d8', ink, 2.5)
+      if (k === 'bakery') {
+        e(-14, -172, 14, 8, '#d89a4a', ink, 1.6)
+        for (const a of [-20, -14, -8]) line('#a86a2a', 1.5, a, -178, a + 3, -167)
+        e(16, -172, 9, 7, '#e86a5a', ink, 1.4)
+      } else if (k === 'homeware') {
+        // A cup and a ball of yarn.
+        b(-26, -182, 18, 18, [2, 2, 6, 6], '#8fc8b8', ink, 1.4)
+        e(16, -172, 10, 10, '#e86a7a', ink, 1.4)
+        for (const a of [-4, 0, 4]) line('#c84a5a', 1.2, 16 + a - 6, -180, 16 + a + 6, -164)
+      } else if (k === 'sweets') {
+        // A lollipop and a cup of milk tea.
+        line('#a86a3a', 2, -16, -160, -16, -172)
+        e(-16, -177, 9, 9, '#ff9fb0', ink, 1.4)
+        e(-16, -177, 4, 4, '#fff4f8')
+        b(8, -184, 16, 22, [2, 2, 6, 6], '#e8c890', ink, 1.4)
+        line('#6a4a2a', 2, 18, -190, 14, -178)
+      } else {
+        for (const [a, col] of [[-18, '#ff8fb0'], [0, '#ffd166'], [18, '#ffffff']] as [number, string][]) daisy(a, -172, 7, col)
+      }
+      // Striped awning.
+      for (let j = 0; j < 10; j++) {
+        const x = -half - 6 + (j * (bw + 12)) / 10
+        b(x, -96, (bw + 12) / 10, 22, [0, 0, 6, 6], j % 2 ? white : awn, ink, 1.4)
+      }
+      // Display counter (left) and till desk (right); goods on the counter.
+      b(-half + 6, -54, bw * 0.55, 44, 5, '#c98a4a', ink, 2.5)
+      b(-half + 2, -60, bw * 0.55 + 8, 12, 4, '#f4d9a8', ink, 2)
+      b(half - bw * 0.32 - 4, -52, bw * 0.32, 42, 5, '#a86a3a', ink, 2.5)
+      b(half - bw * 0.22, -74, 30, 20, 4, '#6a9a8a', ink, 2)
+      e(half - bw * 0.22 + 15, -76, 5, 3, '#ffd56a')
+      if (k === 'florist') for (const a of [-half - 14, half + 6]) at(a + 4, 0, 1.2, () => [daisy(0, -18, 6, '#ff8fb0'), b(-8, -12, 16, 12, 3, '#d0703a', ink, 1.5)])
+      if (lit) e(0, -40, half, 30, '#ffd56a22')
+    } else if (k === 'flowerbed') {
+      b(-26, -18, 52, 18, 4, '#b8763a', ink, 2)
+      b(-24, -24, 48, 10, 4, '#7a5a3a')
+      for (let j = 0; j < 5; j++) daisy(-20 + j * 10, -30 - (j % 2) * 6, 6, ['#ff8fb0', '#ffd166', white, '#c6a0ff', '#ff9f6a'][(j + seed) % 5])
+    } else if (k === 'bench') {
+      if (side) {
+        b(-8, -30, 16, 30, 3, '#c87c45', ink, 2)
+        b(-10, -44, 6, 20, 2, '#a8643a', ink, 1.5)
+      } else {
+        b(-26, -22, 52, 8, 3, '#c87c45', ink, 2)
+        b(-26, -38, 52, 8, 3, '#d89050', ink, 2)
+        for (const a of [-22, 18]) b(a, -16, 5, 16, 1, '#7a4a2a', ink, 1.2)
+      }
+    } else if (k === 'lamp') {
+      b(-3, -86, 6, 86, 2, '#4a4a5a', ink, 1.5)
+      b(-12, -100, 24, 18, 5, lit ? '#ffe08a' : '#f4f0d8', ink, 2)
+      poly('#4a4a5a', ink, 1.5, -14, -100, 0, -110, 14, -100)
+      if (lit) e(0, -90, 44, 40, '#ffd56a33')
+    } else if (k === 'fountain') {
+      e(0, -18, 50, 22, '#c8c0b0', ink, 2.5)
+      e(0, -22, 42, 16, '#7fc8e0')
+      b(-6, -64, 12, 44, 3, '#d8d0c0', ink, 2)
+      e(0, -64, 16, 6, '#c8c0b0', ink, 2)
+      for (const a of [-1, 1]) line('#cfefff', 3, 0, -68, a * 18, -40)
+      line('#cfefff', 3, 0, -68, 0, -86)
+      for (const a of [-24, -8, 10, 26]) e(a, -24, 4, 2, '#ffffffaa')
+    } else if (k === 'park') {
+      const bw = w * X - 14,
+        bh = h * Y - 12
+      b(-bw / 2, -bh, bw, bh, 18, '#8ccc6a', '#5f9a4a', 2.5)
+      e(0, -bh / 2, bw * 0.32, bh * 0.22, '#e6d6b4')
+      for (let j = 0; j < 10; j++) daisy(-bw / 2 + 12 + ((j * 37) % (bw - 24)), -10 - ((j * 23) % (bh - 20)), 5, j % 2 ? '#ffb3c6' : white)
+      tree(side ? -14 : -bw / 4, -bh * 0.55, 0.62, greens, false)
+      tree(side ? 18 : bw / 4, -bh * 0.35, 0.5, pinks, true)
+      b(-18, -16, 36, 6, 2, '#c87c45', ink, 1.5)
+    } else if (k === 'bandstand') {
+      const bw = (side ? h : w) * X - 30
+      e(0, -8, bw / 2 + 6, 16, '#c8b090', ink, 2)
+      for (const a of [-1, -0.35, 0.35, 1]) b(a * (bw / 2 - 8) - 4, -96, 8, 88, 2, white, ink, 1.5)
+      poly('#c8584a', ink, 3, -bw / 2 - 12, -94, 0, -140, bw / 2 + 12, -94)
+      b(-bw / 2 - 8, -98, bw + 16, 10, 3, '#e8d8b8', ink, 2)
+      if (lit) for (const a of [-bw / 3, 0, bw / 3]) e(a, -88, 6, 6, '#ffd56a')
+    } else {
+      b(-30, -40, 60, 40, 4, wall, ink, 2)
+    }
+  })
+}
+// A building site (1.19.0): scaffolding of poles and planks over the footprint, a little sign.
+export function townSite(w: number, h: number) {
+  const W = w * X + 90,
+    H = h * Y + 250
+  return canvas(W, H, () => {
+    c.translate(W / 2, H - 12)
+    const bw = w * X - 20,
+      half = bw / 2
+    b(-half, -h * Y + 8, bw, h * Y - 10, 8, '#b8946a44')
+    const tall = 60 + h * 22
+    for (const a of [-half, -half / 3, half / 3, half]) b(a - 4, -tall - 10, 8, tall, 2, '#c89a5a', ink, 1.5)
+    for (const y of [-tall * 0.35, -tall * 0.75]) b(-half - 6, y - 4, bw + 12, 9, 2, '#e0b878', ink, 1.5)
+    line('#a87a4a', 3, -half, -10, half, -tall)
+    b(half - 30, -28, 34, 26, 4, '#fff4d8', ink, 2)
+    poly('#ffb43a', ink, 1.5, half - 13, -24, half - 22, -8, half - 4, -8)
+    e(-half / 2, -8, 14, 6, '#d8c090', ink, 1.5)
+  })
+}
+// Litter on a road (1.19.0): a few fallen leaves and a paper wrapper.
+export function litter(seed: number) {
+  return canvas(60, 40, () => {
+    c.translate(30, 22)
+    const r = rng(seed * 7 + 1)
+    for (let j = 0; j < 3; j++) leaf(-16 + r() * 32, -6 + r() * 12, r() * 3, 0.9, j % 2 ? '#c88a3a' : '#d8a84a')
+    b(-4 + r() * 8, -4, 12, 8, 2, '#f4f4f0', '#a8a8a0', 1)
+  })
+}
+// A ring showing how far a decoration's happiness reaches (in tiles).
+export function reachRing(reach: number) {
+  return canvas(reach * 2 * X + 8, reach * 2 * Y + 8, () => {
+    c.translate(reach * X + 4, reach * Y + 4)
+    e(0, 0, reach * X, reach * Y, '#ffe08a22', '#ffb43a', 3)
+  })
+}
+// A road cell: packed cobbles that run out towards each neighbour (bits: 1 up, 2 right, 4 down, 8 left).
+export function roadTile(mask: number) {
+  return canvas(X + 8, Y + 8, () => {
+    c.translate(4 + X / 2, 4 + Y / 2)
+    const col = '#e6d6b4',
+      edge = '#c4ae86'
+    const arm = (dx: number, dy: number) => b(dx > 0 ? 0 : dx < 0 ? -X / 2 - 3 : -X / 2 + 8, dy > 0 ? 0 : dy < 0 ? -Y / 2 - 3 : -Y / 2 + 7, dx ? X / 2 + 3 : X - 16, dy ? Y / 2 + 3 : Y - 14, 0, col)
+    b(-X / 2 + 6, -Y / 2 + 5, X - 12, Y - 10, 12, col, edge, 2)
+    if (mask & 1) arm(0, -1)
+    if (mask & 2) arm(1, 0)
+    if (mask & 4) arm(0, 1)
+    if (mask & 8) arm(-1, 0)
+    const r = rng(mask * 13 + 5)
+    for (let j = 0; j < 7; j++) e(-X / 2 + 10 + r() * (X - 20), -Y / 2 + 8 + r() * (Y - 16), 4 + r() * 3, 2.5 + r() * 1.5, j % 2 ? '#d8c6a0' : '#f2e6c8', '#c4ae8666', 0.8)
+  })
+}
+// The build grid over the area the town may use, and a footprint cell for placing (ok or not).
+export function townGrid(cols: number, rows: number) {
+  return canvas(cols * X, rows * Y, () => {
+    for (let x = 0; x <= cols; x++) line('#ffffff55', 1.2, x * X, 0, x * X, rows * Y)
+    for (let y = 0; y <= rows; y++) line('#ffffff55', 1.2, 0, y * Y, cols * X, y * Y)
+  })
+}
+export function footCell(ok: boolean) {
+  return canvas(X, Y, () => {
+    b(2, 2, X - 4, Y - 4, 6, ok ? '#5fd27a66' : '#ff6b5a77', ok ? '#2f9a4a' : '#c8382a', 2.5)
+  })
+}
+// The town square and the meadow around the town (1.18.0).
+function townGround(random: () => number, W: number, pal: Palette) {
+  // Cobbled square by the pier (the cells of SQUARE), with a little fountain-less well and a board.
+  for (const [x, y] of SQUARE) {
+    b(x * X + 1, y * Y + 1, X - 2, Y - 2, 6, '#ddd0b4', '#c4b28e', 1.5)
+    for (let j = 0; j < 3; j++) e(x * X + 12 + random() * 36, y * Y + 10 + random() * 22, 6, 3.5, j % 2 ? '#cfc0a0' : '#ece2c8')
+  }
+  // Notice board with the town's name.
+  b(3.2 * X, 9.0 * Y, 8, 46, 2, wood, ink)
+  b(4.6 * X, 9.0 * Y, 8, 46, 2, wood, ink)
+  b(3.0 * X, 8.0 * Y, 1.9 * X, 34, 6, '#fff4d8', ink, 2.5)
+  label(t('map.9'), 3.95 * X, 8.0 * Y + 17, 16)
+  // Pier at the bottom.
+  const pierX = 300
+  for (let j = 0; j < 14; j++) b(pierX + j * 12, 571, 12, 111, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+  for (const a of [pierX + 2, pierX + 158])
+    for (const y of [582, 666]) {
+      b(a - 6, y - 11, 12, 23, 2, wood, ink)
+      e(a, y - 11, 7, 4, honey, ink)
+    }
+  // Trees along the top and down both ends; wildflowers along the shore.
+  const n = Math.floor((W - 120) / 51)
+  for (let j = 0; j < n; j++) tree(88 + j * 51, 80 + random() * 30, 0.75 + random() * 0.6, j % 6 === 2 ? pal.blossom : pal.trees, j % 6 === 2)
+  for (let j = 0; j < 7; j++) tree(W - 60, 160 + j * 60, 0.83, pal.trees)
+  for (let i = 0; i < W / 22; i++) {
+    const x = 60 + random() * (W - 120),
+      y = 612 + random() * 26
+    petal(x, y, 4 + random() * 2, i % 3 ? white : i % 2 ? '#ffb3c6' : '#ffe9a0', 6)
+  }
+}
+// The big drag handle above a building being placed (four arrows on a white disc).
+export function dragHandle() {
+  return canvas(96, 96, () => {
+    c.translate(48, 48)
+    e(0, 0, 40, 40, '#ffffffee', '#2f9a4a', 4)
+    for (let k = 0; k < 4; k++)
+      at(0, 0, 1, () => {
+        poly('#2f9a4a', '', 0, 12, -7, 26, 0, 12, 7)
+        line('#2f9a4a', 5, 4, 0, 14, 0)
+      }, (k * Math.PI) / 2)
+  })
+}
+// A strip of the town's roads baked into one picture (1.19.0): cells x0..x1 of every row, each tile joined
+// to its neighbours (`isRoad`). Roads change only when the player builds, so the renderer draws a few of
+// these instead of one image per cell.
+const roadTiles = new Map<number, HTMLCanvasElement>()
+export function roadStrip(x0: number, x1: number, rows: number, isRoad: (x: number, y: number) => boolean, cells: [number, number][]) {
+  return canvas((x1 - x0) * X + 8, rows * Y + 8, () => {
+    for (const [x, y] of cells) {
+      const mask = (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0)
+      if (!roadTiles.has(mask)) roadTiles.set(mask, roadTile(mask))
+      c.drawImage(roadTiles.get(mask)!, (x - x0) * X, y * Y)
+    }
+  })
+}
+// The board the residents' wishes are pinned to (1.19.0): a wooden frame with a sheet of paper.
+export function noteBoard(rows: number) {
+  const h = 46 + rows * 37
+  return canvas(200, h + 12, () => {
+    b(4, 4, 192, h, 10, '#c87c45', ink, 3)
+    b(14, 14, 172, h - 20, 6, '#fff8e0', '#d8b888', 1.5)
+    for (const a of [30, 170]) e(a, 18, 5, 5, '#e9603b', ink, 1.2)
+  })
+}
+// 守护田园's ground (1.20.0): the meadow, three dirt paths from the west edge to the field, the golden
+// pumpkin field with its storehouse, woods along the top, a fence at the bottom and the pier.
+function guardGround(random: () => number, W: number, pal: Palette) {
+  for (const pts of PATHS) {
+    const way = smooth(pts.map((p) => [p.x * X, p.y * Y]))
+    for (const [w, col] of [
+      [30, '#c89a5a'],
+      [26, '#dcb070'],
+      [21, '#e8c890'],
+    ] as [number, string][])
+      for (const [x, y] of way) e(x, y, w * 1.15, w * 0.8, col)
+    for (const [x, y] of way.filter((_, k) => k % 9 === 0)) e(x + random() * 16 - 8, y + random() * 10 - 5, 3, 2, '#b8884a')
+  }
+  // The field: rows of pumpkins on dark soil, and the red storehouse behind.
+  const fx = FIELD_X * X
+  b(fx, 4 * Y, W - fx - 40, 9.4 * Y, 24, '#8a5a3a', '#6a4a2a', 3)
+  for (let y = 4.6; y < 13; y += 1.1)
+    for (let x = FIELD_X + 0.8; x < W / X - 1.4; x += 1.3) {
+      line('#5f8a3a', 2, x * X - 10, y * Y + 8, x * X + 14, y * Y + 4)
+      at(x * X, y * Y, 1.3 + random() * 0.4, () => item(62))
+    }
+  // Storehouse.
+  at(68.5 * X, 4.4 * Y, 1, () => {
+    b(-70, -110, 140, 110, 4, '#c8483a', ink, 3)
+    poly('#8a3a2a', ink, 3, -84, -106, 0, -162, 84, -106)
+    b(-26, -70, 52, 70, [20, 20, 0, 0], '#a8382a', ink, 2.5)
+    line('#ffffffaa', 3, -26, -70, 26, 0)
+    line('#ffffffaa', 3, 26, -70, -26, 0)
+  })
+  // Woods (top left), a low fence (bottom left), wildflowers.
+  for (let j = 0; j < 9; j++) tree(60 + j * 70 + random() * 20, 110 + (j % 3) * 18, 0.8 + random() * 0.4, pal.trees)
+  const n = Math.floor((W - 120) / 51)
+  for (let j = 0; j < n; j++) tree(88 + j * 51, 70 + random() * 24, 0.7 + random() * 0.5, j % 5 === 2 ? pal.blossom : pal.trees)
+  for (let x = 40; x < FIELD_X * X - 60; x += 120) fence(x, 612, 4)
+  for (let i = 0; i < W / 16; i++) {
+    const x = 60 + random() * (FIELD_X * X - 120),
+      y = 170 + random() * 440
+    if (PATHS.some((pts) => pts.some((p) => Math.abs(p.x * X - x) < 50 && Math.abs(p.y * Y - y) < 40))) continue
+    petal(x, y, 3 + random() * 2, i % 3 ? white : i % 2 ? '#ffd166' : '#ffb3c6', 6)
+  }
+  // Pier at the bottom.
+  const pierX = 300
+  for (let j = 0; j < 14; j++) b(pierX + j * 12, 571, 12, 111, 2, j % 2 ? '#cd8849' : '#db9950', '#ae6d3e', 1)
+}
+// The defenses (1.20.0), anchored at the middle of the footprint's front edge.
+export function guardPiece(k: string, w: number, h: number, lv = 1) {
+  const W = w * X + 60,
+    H = h * Y + 150
+  return canvas(W, H, () => {
+    c.translate(W / 2, H - 10)
+    e(0, -6, (w * X) / 2 - 6, 10, '#5a4a3a30')
+    if (k === 'scarecrow') {
+      b(-3, -96, 6, 92, 2, '#a8783a', ink, 1.5)
+      b(-34, -78, 68, 6, 2, '#a8783a', ink, 1.5)
+      poly('#e86a5a', ink, 2, -22, -80, 22, -80, 18, -48, -18, -48)
+      for (const a of [-34, 34]) for (let j = 0; j < 3; j++) line('#e8c86a', 2, a, -76, a + (a < 0 ? -6 : 6), -70 + j * 4)
+      e(0, -94, 13, 13, '#f4d8a8', ink, 2)
+      e(-4, -96, 1.8, 1.8, ink)
+      e(4, -96, 1.8, 1.8, ink)
+      e(0, -104, 24, 6, '#e8c86a', ink, 1.6)
+      b(-12, -118, 24, 14, [8, 8, 2, 2], '#e8c86a', ink, 1.6)
+      // (A scarf, from level 2: it looks more alive.)
+      if (lv > 1) {
+        b(-16, -54, 32, 7, 3, '#5aa0d8', ink, 1.4)
+        b(6, -52, 7, 16, 2, '#5aa0d8', ink, 1.2)
+      }
+    } else if (k === 'sprinkler') {
+      e(0, -8, 18, 7, '#8a8a8a', ink, 1.5)
+      b(-4, -40, 8, 34, 2, '#5a8ab0', ink, 1.5)
+      e(0, -42, 9, 5, '#7aaad0', ink, 1.5)
+      for (const a of [-1, 1]) line('#cfefff', 2.5, 0, -44, a * 20, -58)
+    } else if (k === 'dog') {
+      // A kennel with a red roof (the dog itself runs about, drawn by the renderer).
+      b(-40, -54, 80, 50, 4, '#d8a86a', ink, 2.5)
+      poly('#c8483a', ink, 2.5, -48, -50, 0, -86, 48, -50)
+      b(-16, -40, 32, 36, [14, 14, 0, 0], '#5a3a2a', ink, 2)
+      e(0, -2, 22, 6, '#e8e0d0', ink, 1.5)
+      if (lv > 1) e(22, -10, 9, 5, '#f0a060', ink, 1.2)
+    } else if (k === 'cat') {
+      // A round basket with a cushion (the cat itself pounces about, drawn by the renderer).
+      e(0, -14, 26, 14, '#c89a5a', ink, 2.2)
+      for (let j = -2; j <= 2; j++) line('#a8783a', 1.5, j * 9, -24, j * 9 + 3, -4)
+      e(0, -22, 20, 6, '#e87a8a', ink, 1.6)
+      if (lv > 1) e(16, -26, 6, 4, '#d8d8e0', ink, 1.2)
+    } else if (k === 'hive') {
+      // A white bee box on legs; bees about it.
+      for (const a of [-14, 14]) line(ink, 2.5, a, -16, a, -2)
+      b(-20, -56, 40, 40, 4, '#f4ecd8', ink, 2.2)
+      for (const y of [-44, -32]) line('#c8b890', 1.5, -18, y, 18, y)
+      b(-24, -62, 48, 8, 3, '#d8a050', ink, 2)
+      b(-6, -24, 12, 5, 2, '#5a3a2a')
+      for (const [x, y] of [[-26, -70], [22, -76], [30, -58]]) {
+        e(x, y, 4, 3, '#ffd166', ink, 1)
+        line(ink, 1.2, x - 1, y - 3, x - 1, y + 3)
+      }
+    } else if (k === 'net') {
+      // A net trap on the path: two pegs and a loose net between them, a little bell.
+      for (const a of [-22, 22]) b(a - 3, -30, 6, 28, 2, '#a8783a', ink, 1.4)
+      for (let j = 0; j < 5; j++) line('#7a6a5a', 1.2, -20 + j * 10, -28, -14 + j * 8, -6)
+      for (let j = 0; j < 3; j++) line('#7a6a5a', 1.2, -20, -26 + j * 9, 20, -26 + j * 9)
+      e(0, -32, 4, 4, '#ffd166', ink, 1.2)
+    } else if (k === 'chime') {
+      // A post with a little roof and hanging chimes (clay cups from level 2).
+      b(-3, -100, 6, 98, 2, '#a8783a', ink, 1.5)
+      poly('#5aa0a0', ink, 2, -24, -96, 0, -112, 24, -96)
+      for (const a of [-14, -4, 6, 16]) {
+        line(ink, 1, a, -96, a, -80 - (a % 3) * 3)
+        if (lv > 1) b(a - 4, -82 - (a % 3) * 3, 8, 9, [1, 1, 4, 4], '#d88a6a', ink, 1)
+        else b(a - 2, -82 - (a % 3) * 3, 4, 14, 1, '#c8d8e0', ink, 1)
+      }
+    }
+    // Level stars under the defense (level 2 and 3).
+    for (let j = 1; j < lv; j++) {
+      const x = (j - lv / 2) * 16
+      poly('#ffd166', ink, 1.2, x, -13, x + 3, -7, x + 9, -6, x + 4, -2, x + 6, 4, x, 1, x - 6, 4, x - 4, -2, x - 9, -6, x - 3, -7)
+    }
+  })
+}
+// A pest or the watchdog, two frames each (legs or wings), facing right.
+export function critter(k: string, frame: number) {
+  return canvas(80, 70, () => {
+    c.translate(40, 60)
+    e(0, 0, 16, 5, '#00000022')
+    if (k === 'rabbit') {
+      const up = frame ? -4 : 0
+      e(0, -14 + up, 15, 11, '#e8e0d8', ink, 2)
+      e(12, -22 + up, 9, 8, '#f4f0ea', ink, 2)
+      for (const a of [8, 14]) e(a, -36 + up, 3.5, 10, '#f4f0ea', ink, 1.6)
+      e(16, -23 + up, 1.6, 1.6, ink)
+      e(-14, -14 + up, 5, 5, '#ffffff', ink, 1.2)
+    } else if (k === 'crow') {
+      const wing = frame ? -14 : 4
+      e(0, -26, 14, 9, '#3a3a4a', ink, 2)
+      e(13, -30, 7, 6, '#3a3a4a', ink, 2)
+      poly('#f0a830', ink, 1.2, 19, -31, 27, -29, 19, -27)
+      e(15, -32, 1.6, 1.6, '#ffffff')
+      poly('#4a4a5a', ink, 2, -6, -28, 6, -28, -4, -28 + wing - 10)
+      poly('#2a2a3a', ink, 1.5, -12, -24, -22, -20, -14, -28)
+    } else if (k === 'dog') {
+      const leg = frame ? 3 : -3
+      e(0, -16, 18, 10, '#c88a4a', ink, 2)
+      e(16, -24, 10, 9, '#d89a5a', ink, 2)
+      e(20, -16, 5, 4, '#e8c08a', ink, 1.2)
+      e(23, -18, 2, 2, ink)
+      e(18, -27, 1.6, 1.6, ink)
+      poly('#8a5a2a', ink, 1.5, 10, -30, 14, -40, 16, -30)
+      for (const a of [-10, 8]) line(ink, 3, a, -8, a + leg, 0)
+      line('#c88a4a', 3, -18, -18, -26, -26)
+    } else if (k === 'cat') {
+      const leg = frame ? 3 : -3
+      e(0, -14, 15, 8, '#f0a050', ink, 2)
+      e(14, -22, 9, 8, '#f4b060', ink, 2)
+      poly('#f0a050', ink, 1.4, 8, -27, 10, -36, 14, -28)
+      poly('#f0a050', ink, 1.4, 15, -28, 20, -35, 21, -26)
+      e(17, -23, 1.5, 1.5, ink)
+      for (const a of [-9, 7]) line(ink, 2.5, a, -7, a + leg, 0)
+      line('#f0a050', 3, -14, -16, -22, -30 + frame * 4)
+      for (const a of [-6, 0]) line('#c87a30', 1.5, a, -21, a + 2, -9)
+    } else if (k === 'mouse') {
+      const up = frame ? -2 : 0
+      e(0, -8 + up, 10, 6, '#a8a0a0', ink, 1.6)
+      e(9, -10 + up, 5, 4.5, '#b8b0b0', ink, 1.6)
+      e(7, -15 + up, 3.5, 3.5, '#e8b8c0', ink, 1.2)
+      e(12, -11 + up, 1.2, 1.2, ink)
+      line('#c89890', 1.5, -10, -7 + up, -20, -12 + up)
+    } else if (k === 'mole') {
+      // Mostly a moving mound of earth; now and then a little nose and paws pop out.
+      e(0, -6, 20, 9, '#8a6a4a', ink, 2)
+      for (const [x, y] of [[-10, -9], [4, -12], [12, -6]]) e(x, y, 3, 2, '#6a4a2a')
+      if (frame) {
+        e(8, -16, 8, 7, '#5a4a5a', ink, 1.6)
+        e(14, -16, 3, 2.5, '#e8a0b0', ink, 1)
+        for (const a of [2, 12]) e(a, -9, 3, 2, '#e8b0b8', ink, 1)
+      }
+    }
+  })
+}

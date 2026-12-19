@@ -86,7 +86,7 @@ const away = (s) => (s.player = { x: 20, y: 12 })
   const s = fresh(),
     m = new Market(s)
   for (const g of [38, 39, 40, 41, 43, 44]) {
-    const sold = stations.filter((p) => p.kind === 'shelf' && p.items.includes(g))
+    const sold = stations.filter((p) => p.kind === 'shelf' && !p.store && p.items.includes(g))
     assert(sold.length >= 1 && sold.length <= 2, G.t(goods[g]) + ' is sold in one or two places: ' + sold.map((p) => p.id))
   }
   assert(byId['t.knit'].recipe.includes(43) && byId['c.milktea'].recipe.includes(38) && byId['v.icecream'].recipe.includes(21), 'scarves need yarn, milk tea needs milk, ice cream needs honeycomb')

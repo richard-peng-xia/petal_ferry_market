@@ -32,6 +32,7 @@ import {
   pens,
   spots,
   X,
+  Y,
 } from './data'
 import { Archive, encode, decode } from './save'
 import stamp from './version.json'
@@ -39,6 +40,9 @@ import { Island } from './scene'
 import { Sound } from './audio'
 import { glyph, makeSprite, person } from './art'
 import { guide } from './guide'
+import { buildMode } from './buildmode'
+import { TOWN, townDef, residents as townResidents } from './town'
+import { GUARD, guardDef } from './guard'
 import './style.css'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -77,7 +81,10 @@ let message = 0,
   busy = false,
   launched = false
 function toast(key: string, v: Record<string, string | number> = {}) {
-  $('message').textContent = t(key, v)
+  say(t(key, v))
+}
+function say(text: string) {
+  $('message').textContent = text
   clearTimeout(message)
   message = window.setTimeout(() => ($('message').textContent = ''), 2700)
 }
@@ -788,7 +795,9 @@ function map() {
     let detail = t('map.desc' + (r.id + 1))
     if (here) detail = t('map.here') + ' · ' + detail
     else if (!open) {
-      const prev = regions[r.id - 1]
+      // (The scene whose ferry leads here: 守护田园's is in the windmill village.)
+      const via = stations.find((p) => p.kind === 'gate' && p.to === r.id)
+      const prev = regions[via ? via.r : r.id - 1]
       const prevOpen = m.regionOpen(prev.id)
       const got = prevOpen ? statOf(s, prev.id) : 0
       detail = (got >= r.goal.n && prevOpen ? t('map.ready', { n: r.cost }) : t('map.goal', { name: t('goal.' + r.goal.stat), n: got, max: r.goal.n }) + ' ' + t('map.fee', { n: r.cost })) + ' · ' + t(prev.key)
@@ -903,7 +912,7 @@ function itemCard(g: number) {
   if (made.length) text(t('ui.item.made', { places: [...new Set(made)].join('、') }))
   const used = stations.filter((q) => q.kind === 'make' && q.recipe.includes(g) && m.regionOpen(q.r) && m.isOpen(q.group)).map((q) => t(regions[q.r].key) + '·' + t(q.key) + '→' + t(goods[q.item]))
   if (used.length) text(t('ui.item.used', { places: [...new Set(used)].join('、') }))
-  const sold = stations.filter((q) => (q.kind === 'shelf' || q.kind === 'pass') && (q.kind === 'pass' ? q.item === g : q.items.includes(g)) && m.regionOpen(q.r) && m.isOpen(q.group))
+  const sold = stations.filter((q) => ((q.kind === 'shelf' && !q.store) || q.kind === 'pass') && (q.kind === 'pass' ? q.item === g : q.items.includes(g)) && m.regionOpen(q.r) && m.isOpen(q.group))
   if (sold.length) text(t('ui.item.sold', { places: sold.map((q) => t(regions[q.r].key) + '·' + t(q.key)).join('、') }))
   // How it travels: conveyors or cable cars that carry it, helpers whose routes include it, the boat, you.
   const ways: string[] = []
@@ -936,7 +945,8 @@ function logisticsPanel() {
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 540 320')
   svg.setAttribute('class', 'logi')
-  const pos = (r: number) => ({ x: 75 + (r % 4) * 130, y: r < 4 ? 70 : 230 })
+  // Four scenes to a row (1.18.0: a third row for the town and what comes after it).
+  const pos = (r: number) => ({ x: 75 + (r % 4) * 130, y: 55 + Math.floor(r / 4) * 105 })
   const rates = m.flowRates()
   const planned = regions.filter((r) => m.regionOpen(r.id)).flatMap((r) => m.nextLoad(r.id).map(([g, n, to]) => ({ from: r.id, to, g, perMin: 0, n })))
   const pairs = new Map<string, { from: number; to: number; perMin: number; items: Set<number>; planned: boolean }>()
@@ -1572,6 +1582,19 @@ function fullMap() {
   box.append(me)
   wide('nav.map', map, 'travelmap', '')
 }
+// Town build mode (1.18.0): the 建造 button above 伙伴 in the town, the build bar, one-finger placing.
+const build = buildMode({
+  m,
+  scene: () => scene,
+  ratio: () => ratio,
+  toast,
+  toast2: say,
+  sound: (k) => audio.play(k),
+  changed: () => {
+    updateHUD()
+    void save()
+  },
+})
 // The ride button above 伙伴: get on or off the bicycle or pony.
 const rideBtn = document.createElement('button')
 rideBtn.id = 'ride'
@@ -1580,6 +1603,49 @@ $('actions').prepend(rideBtn)
 rideBtn.onclick = () => {
   m.setRide(!m.s.ride)
   updateRide(true)
+}
+// 守护田园 (1.20.0): the big 下一波 button. While a wave is on it shows how it is going.
+const waveBtn = document.createElement('button')
+waveBtn.id = 'nextwave'
+waveBtn.hidden = true
+$('actions').prepend(waveBtn)
+waveBtn.onclick = () => {
+  if (m.waveOn) return
+  if (build.on) build.close()
+  m.startWave()
+  updateHUD()
+}
+// (1.21.0) 自动来波: a small switch under it; while it is on, the button counts down to the next wave.
+const autoBtn = document.createElement('button')
+autoBtn.id = 'autowave'
+autoBtn.hidden = true
+waveBtn.after(autoBtn)
+autoBtn.onclick = () => {
+  const on = !m.s.guard.auto
+  m.setAutoWave(on)
+  toast(on ? 'msg.autoon' : 'msg.autooff')
+  audio.play(on ? 'tip' : 'put')
+  updateHUD()
+}
+let waveKey = ''
+function updateWave() {
+  const s = m.s,
+    here = s.region === GUARD && !scene?.voyage && launched
+  waveBtn.hidden = autoBtn.hidden = !here
+  if (!here) return
+  const on = m.waveOn
+  const key = on
+    ? t('ui.wave.run', { n: s.guard.wave, a: m.waveScared + m.waveLost, b: m.waveTotal })
+    : s.guard.auto
+      ? t('ui.wave.soon', { n: s.guard.wave, s: Math.max(1, Math.ceil(m.autoIn)) })
+      : t('ui.wave.next', { n: s.guard.wave })
+  const auto = t(s.guard.auto ? 'ui.wave.auto' : 'ui.wave.manual')
+  if (key + auto === waveKey) return
+  waveKey = key + auto
+  waveBtn.replaceChildren(key)
+  waveBtn.classList.toggle('on', on)
+  autoBtn.replaceChildren(auto)
+  autoBtn.classList.toggle('on', s.guard.auto)
 }
 let rideKey = ''
 function updateRide(force = false) {
@@ -1637,6 +1703,7 @@ for (const [id, ic, key] of [
   $(id).setAttribute('aria-label', t(key))
   if (['team', 'upgrade'].includes(id)) $(id).append(t(key))
 }
+build.label()
 for (const [id, ic] of [
   ['cash', 'money'],
   ['bag', 'bag'],
@@ -1713,6 +1780,13 @@ function drawStick(dx: number, dy: number) {
   ;(stick.firstElementChild as HTMLElement).style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'
 }
 surface.addEventListener('pointerdown', (e) => {
+  // In build mode one finger drags the ghost or pans the view instead of walking.
+  if (build.on && !(e.target as HTMLElement).closest('button') && shade.hidden && launched) {
+    e.preventDefault()
+    surface.setPointerCapture(e.pointerId)
+    build.down(e)
+    return
+  }
   if ((e.target as HTMLElement).closest('button') || e.button !== 0 || finger !== null || !shade.hidden || pausedSize || !launched || scene?.voyage) return
   e.preventDefault()
   finger = e.pointerId
@@ -1726,6 +1800,7 @@ surface.addEventListener('pointerdown', (e) => {
   drawStick(0, 0)
 })
 surface.addEventListener('pointermove', (e) => {
+  if (build.on) build.move(e)
   if (e.pointerId !== finger) return
   const [x, y] = local(e),
     dx = x - origin[0],
@@ -1737,7 +1812,9 @@ surface.addEventListener('pointermove', (e) => {
   m.axis = { x: dx * v, y: dy * v }
   drawStick(dx, dy)
 })
+surface.addEventListener('pointercancel', () => build.cancelPointer())
 surface.addEventListener('pointerup', (e) => {
+  if (build.on) build.up(e)
   if (e.pointerId !== finger) return
   stop()
   if (moved || performance.now() - down > 280 || !shade.hidden) return
@@ -1843,7 +1920,9 @@ document.addEventListener(
 )
 function run(dt: number, rate: number) {
   const now = performance.now()
-  if (m.axis.x || m.axis.y) lastInput = now
+  // (A wave running in front of the player counts as play: the battery saver below waits until it is over,
+  // so a wave watched without touching the screen, as with 自动来波, stays smooth, 1.21.0.)
+  if (m.axis.x || m.axis.y || (m.waveOn && m.s.region === GUARD)) lastInput = now
   // Phaser 3.90's limiter takes milliseconds. Keep 60 Hz panels on every vsync.
   const loop = game.loop as unknown as { _limitRate: number }
   loop._limitRate = m.s.eco || now - lastInput > 45000 || !shade.hidden ? 32 : 15.7
@@ -1879,6 +1958,19 @@ function run(dt: number, rate: number) {
     d.y = s.player.y.toFixed(3)
     d.place = m.target
     d.region = String(s.region)
+    // The town and build mode (1.18.0).
+    build.frame()
+    const gh = scene.ghost
+    d.build = build.on ? (gh ? 'place' : scene.selB >= 0 || scene.selRoad >= 0 ? 'edit' : 'browse') : ''
+    d.ghost = gh ? [gh.k, gh.x, gh.y, gh.r, gh.ok ? 1 : 0, gh.cells.length].join(',') : ''
+    const hd = scene.ghostHandle()
+    d.handle = hd ? Math.round(hd.x / ratio) + ',' + Math.round(hd.y / ratio) : ''
+    d.cell = ((X * scene.zoom) / ratio).toFixed(2) + ',' + ((Y * scene.zoom) / ratio).toFixed(2)
+    const gm = scene.ghostMiddle()
+    d.middle = gm ? Math.round(gm.x / ratio) + ',' + Math.round(gm.y / ratio) : ''
+    updateWave()
+    d.wave = s.region === GUARD || s.guard.d.length ? ['w' + s.guard.wave, 'd' + s.guard.d.length, 'on' + Number(m.waveOn), 'p' + m.pests.length, 's' + m.waveScared, 'l' + m.waveLost, 'c' + s.guard.cleared, 'u' + s.guard.d.reduce((a, b) => a + b.lv, 0), 'a' + Number(s.guard.auto), 'n' + s.guard.d.filter((b) => b.k === 'net').length].join(',') : ''
+    d.town = s.region === TOWN || s.town.b.length ? ['b' + s.town.b.length, 'road' + s.town.road.length, 'res' + townResidents(s.town), 'lv' + s.town.lv, 'next' + s.town.next].join(',') : ''
     d.bag = s.bag.join(',')
     d.orders = String(s.orders)
     d.cash = String(s.cash)
@@ -2061,11 +2153,20 @@ async function launch() {
     else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
     else if (kind === 'rush') banner('msg.rush')
     else if (kind === 'shop') banner('msg.shop', { name: t(shops[g].key) })
+    else if (kind === 'townlv') banner('msg.townlv', { n: g })
+    else if (kind === 'wish') banner('msg.wishbanner')
+    // (Waves may run while the player is elsewhere, 1.21.0: their banners show only in the valley.)
+    else if (kind === 'wave' && r === m.s.region) banner('msg.wave', { n: g })
+    else if (kind === 'waveclear' && r === m.s.region) banner('msg.waveclearbanner')
+    else if (kind === 'upgraded') {
+      const b = m.s.guard.d.find((q) => q.i === m.lastUp)
+      banner('msg.upgraded', { name: b ? t(guardDef[b.k].key) : '', n: g })
+    }
     else if (kind === 'land') {
       banner('msg.land')
       scene.focusOn(p, '', 3.2)
     }
-    const sound: Record<string, string> = { tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { scared: 'squeak', stolen: '', waveclear: 'gold', waveend: 'put', wave: 'wave', upgraded: 'tier', netted: 'pick', netset: '', finish: 'build', swept: 'pick', wish: 'gold', rent: '', built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)
