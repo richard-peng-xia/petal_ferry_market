@@ -666,7 +666,7 @@ Road building in the town was slow and unresponsive on the iPad. Diagnosed first
 
 **The same for buildings and defenses.** In build mode everywhere (the town's buildings and decorations, 守护田园's defenses): two fingers pan and pinch-zoom; a second finger while dragging a ghost puts it back where it was and places nothing; the ghost is grabbed anywhere on it, within a cell around it or by its handle; its price is on ✓ (✓ 放在这里 · 1,000); and 重做 sits beside 撤销.
 
-**Save.** Unchanged (schema 16): roads are still the list of their cells. A town saved by 1.21.0 (tests/fixtures/v16-town.txt) loads with every road, building and defense exactly where it was. Loading or importing a save now also forgets the previous save's undo and redo history and road cache (before, 撤销 after an import could have replayed an action from the save that was loaded before).
+**Save.** Unchanged (schema 16): roads are still the list of their cells. A town saved by 1.21.0 (tests/fixtures/v16-town.txt) loads with every road, building and defense exactly where it was. Loading or importing a save now also forgets the previous save's undo and redo history and road cache, and lays the town's shops out for the loaded town (before, after an import the shop counters stayed where the previous save had them, out of sight, until the town next changed, and 撤销 could have replayed an action from the save that was loaded before).
 
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
