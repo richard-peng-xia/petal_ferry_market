@@ -846,8 +846,35 @@ ui.build.why.bounds,Out of the buildable land,超出了可建造的范围
 ui.build.why.once,There is one already,已经建过一间了
 ui.build.why.cash,Not enough coins,零钱不够
 ui.noroad,Needs a road,缺路
-ui.town.home,{n}/{max} living here,住了{n}/{max}人
-ui.town.sum,Town level {lv} · {n}/{cap} residents,小镇{lv}级 · 居民{n}/{cap}
+ui.town.home,{n}/{max} ♥{joy},{n}/{max}人 ♥{joy}
+ui.town.sum,Town level {lv} · {n}/{cap} residents · happiness {joy},小镇{lv}级 · 居民{n}/{cap} · 幸福{joy}
 g.town.start,"Tap Build (bottom right): lay a road from the square, then build cottages beside it",点右下角「建造」：先从广场修一条路，再在路边盖几间小屋
 g.town.road,A building is not joined to the square yet: lay a road to it,有房子还没连到广场：修一条路接过去
 g.town.shop,"Build a breakfast shop or a florist, front onto a road: residents will shop there",盖一间早点铺或花店，门口对着路，居民就会来买东西
+tb.homeware,Homeware shop,家居小铺
+tb.sweets,Sweet shop,甜品铺
+tb.flowerbed,Flower bed,花坛
+tb.bench,Bench,长椅
+tb.lamp,Street lamp,路灯
+tb.fountain,Fountain,喷泉
+tb.park,Little park,小公园
+tb.bandstand,Bandstand,音乐台
+s.zhomeware,Homeware counter,家居小铺柜台
+s.zsweets,Sweet shop counter,甜品铺柜台
+npc.hkeep,Qing Ci,青瓷
+npc.skeep,Mi Tao,蜜桃
+job.builder,Builder,建筑工
+job.sweeper,Street cleaner,清洁工
+job.deliver,Deliverer,送货员
+npc.builder,A Zhuan,阿砖
+npc.sweeper,Sao Sao,扫扫
+msg.wish,Residents wish for {item},居民想要{item}啦
+msg.wishdone,Wish granted: {item}! Reward {n},心愿达成：{item}！奖励{n}
+msg.wishbanner,A wish of the town came true!,居民的心愿达成啦！
+ui.town.site,Building {n}%,盖房中 {n}%
+ui.town.wish,Residents' wishes,居民心愿
+ui.town.done,Finished!,盖好啦！
+ui.town.next,"Next level: {n} residents, happiness {joy}",下一级要：居民{n} · 幸福{joy}
+g.town.sweep,The streets are messy: hire a street cleaner on the square,街上有点乱：在广场雇一位清洁工
+g.town.build,Building sites are waiting: hire a builder on the square (or stand by a site),工地在等人：在广场雇一位建筑工（或者站在工地旁帮忙）
+g.town.joy,"Put flower beds, benches or a park by the homes: residents will be happier",在房子旁边放花坛、长椅或小公园，居民会更开心

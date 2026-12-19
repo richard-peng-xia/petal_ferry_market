@@ -18,6 +18,7 @@ for (let x = 8; x <= 16; x++) SQUARE.push([x, 12])
 // How far east the town may build at each level (cells), and the residents each level needs.
 export const AREA = [0, 34, 50, 66, 89]
 export const LEVELS = [0, 0, 14, 40, 100] // residents needed for levels 1..4
+export const JOYS = [0, 0, 0, 55, 65] // happiness the town needs as well (1.19.0)
 export type TownDef = {
   k: string
   key: string
@@ -27,7 +28,10 @@ export type TownDef = {
   lv: number // town level that unlocks it
   home: number // residents it houses
   shop: string // station group of a shop
-  joy: number // happiness it spreads (stage 2)
+  joy: number // happiness it spreads to homes within `reach` (1.19.0: decorations)
+  reach: number
+  time: number // seconds to build without help (0: done at once)
+  deco: boolean // a decoration: needs no road, houses nobody
   turn: boolean // can stand sideways (a shop only mirrors)
 }
 const def = (k: string, w: number, h: number, cost: number, lv: number, extra: Partial<TownDef> = {}): TownDef => ({
@@ -40,21 +44,47 @@ const def = (k: string, w: number, h: number, cost: number, lv: number, extra: P
   home: 0,
   shop: '',
   joy: 0,
+  reach: 0,
+  time: 0,
+  deco: false,
   turn: true,
   ...extra,
 })
 export const townDefs: TownDef[] = [
   def('road', 1, 1, 20, 1, { turn: false }),
-  def('cottage', 2, 2, 400, 1, { home: 3 }),
-  def('townhouse', 3, 2, 1600, 2, { home: 8 }),
-  def('apartment', 3, 3, 4800, 3, { home: 20 }),
-  def('bakery', 4, 2, 3000, 1, { shop: 'z.bakery', turn: false }),
-  def('florist', 4, 2, 3600, 1, { shop: 'z.florist', turn: false }),
+  def('cottage', 2, 2, 400, 1, { home: 3, time: 4 }),
+  def('townhouse', 3, 2, 1600, 2, { home: 8, time: 7 }),
+  def('apartment', 3, 3, 4800, 3, { home: 20, time: 12 }),
+  def('bakery', 4, 2, 3000, 1, { shop: 'z.bakery', turn: false, time: 8 }),
+  def('florist', 4, 2, 3600, 1, { shop: 'z.florist', turn: false, time: 8 }),
+  // 1.19.0: two more shops, and decorations that make the homes around them happier.
+  def('homeware', 4, 2, 5000, 2, { shop: 'z.homeware', turn: false, time: 8 }),
+  def('sweets', 4, 2, 6400, 3, { shop: 'z.sweets', turn: false, time: 8 }),
+  def('flowerbed', 1, 1, 60, 1, { deco: true, joy: 8, reach: 2.6, turn: false }),
+  def('bench', 1, 1, 80, 1, { deco: true, joy: 6, reach: 2.6 }),
+  def('lamp', 1, 1, 120, 1, { deco: true, joy: 5, reach: 3.2, turn: false }),
+  def('fountain', 2, 2, 800, 2, { deco: true, joy: 16, reach: 4.6, time: 3, turn: false }),
+  def('park', 3, 3, 1600, 2, { deco: true, joy: 26, reach: 6, time: 5 }),
+  def('bandstand', 3, 2, 3000, 3, { deco: true, joy: 34, reach: 7, time: 6 }),
 ]
 export const townDef = Object.fromEntries(townDefs.map((d) => [d.k, d])) as Record<string, TownDef>
-export type Building = { i: number; k: string; x: number; y: number; r: number; n: number }
-export type Town = { b: Building[]; road: number[]; next: number; lv: number }
-export const freshTown = (): Town => ({ b: [], road: [], next: 1, lv: 1 })
+// A building: id, kind, top-left cell, turn, residents, and how far it is built (1 when done, 1.19.0).
+export type Building = { i: number; k: string; x: number; y: number; r: number; n: number; p: number }
+// A wish of the town's residents (1.19.0): n of item g, bought in the town's shops so far `got`,
+// open for `t` seconds.
+export type Wish = { g: number; n: number; got: number; t: number }
+export type Town = {
+  b: Building[]
+  road: number[]
+  next: number
+  lv: number
+  joy: number // the town's happiness, 0–100 (1.19.0)
+  wish: Wish[]
+  litter: number[] // road cells with fallen leaves and wrappers
+  done: number // wishes granted
+  boost: number // seconds of the glow after a granted wish
+}
+export const freshTown = (): Town => ({ b: [], road: [], next: 1, lv: 1, joy: 50, wish: [], litter: [], done: 0, boost: 0 })
 export const cell = (x: number, y: number) => y * COLS + x
 export const cellXY = (c: number): [number, number] => [c % COLS, Math.floor(c / COLS)]
 // Footprint after rotation: odd turns stand sideways (shops only mirror, so they keep their shape).
@@ -134,10 +164,39 @@ export function doorOf(b: Building, roads: Set<number>): Point | undefined {
 }
 export const residents = (t: Town) => t.b.reduce((a, b) => a + (townDef[b.k]?.home ? b.n : 0), 0)
 export const capacity = (t: Town) => t.b.reduce((a, b) => a + (townDef[b.k]?.home || 0), 0)
-export function levelFor(n: number) {
+export function levelFor(n: number, joy = 100) {
   let lv = 1
-  for (let k = 2; k < LEVELS.length; k++) if (n >= LEVELS[k]) lv = k
+  for (let k = 2; k < LEVELS.length; k++) if (n >= LEVELS[k] && joy >= JOYS[k]) lv = k
   return lv
+}
+// Centre of a building's footprint (in tiles).
+export function middle(b: { k: string; x: number; y: number; r: number }) {
+  const [w, h] = size(townDef[b.k], b.r)
+  return { x: b.x + w / 2, y: b.y + h / 2 }
+}
+// How happy the people of home h are (1.19.0): a base, the decorations near them (closer counts more),
+// stocked shops in reach, litter close by, the glow of a granted wish and wishes left open long.
+export function homeJoy(t: Town, h: Building, stocked: Point[]) {
+  const c = middle(h)
+  let deco = 0
+  for (const b of t.b) {
+    const d = townDef[b.k]
+    if (!d.deco || b.p < 1) continue
+    const m = middle(b),
+      dist = Math.hypot(m.x - c.x, m.y - c.y)
+    if (dist < d.reach) deco += d.joy * (1 - (dist / d.reach) * 0.5)
+  }
+  let joy = 45 + Math.min(45, deco)
+  joy += Math.min(18, 6 * stocked.filter((p) => Math.hypot(p.x - c.x, p.y - c.y) < 14).length)
+  let mess = 0
+  for (const l of t.litter) {
+    const [x, y] = cellXY(l)
+    if (Math.hypot(x + 0.5 - c.x, y + 0.5 - c.y) < 3.2) mess++
+  }
+  joy -= Math.min(20, mess * 5)
+  if (t.boost > 0) joy += 10
+  joy -= 3 * t.wish.filter((w) => w.t > 180).length
+  return Math.max(0, Math.min(100, Math.round(joy)))
 }
 // Where a shop's stations stand inside its building: the counter and the till in front, the shopkeeper's
 // hire pad at the front corner. Mirrored when the shop is turned round.
@@ -159,6 +218,8 @@ const set = (id: string, x: number, y: number) => {
 const parts: Record<string, [string, string, string]> = {
   'z.bakery': ['z.bshelf', 'z.btill', 'z.h.bkeep'],
   'z.florist': ['z.fshelf', 'z.ftill', 'z.h.fkeep'],
+  'z.homeware': ['z.hshelf', 'z.htill', 'z.h.hkeep'],
+  'z.sweets': ['z.sshelf', 'z.still', 'z.h.skeep'],
 }
 export const shopIds = (group: string) => parts[group]
 // Put every built shop's stations where its building stands; unbuilt shops wait off to the side.

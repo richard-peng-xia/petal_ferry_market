@@ -21,8 +21,8 @@ import {
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
-import { townBuilding, roadTile, townGrid, footCell, dragHandle } from './art'
-import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1 } from './town'
+import { townBuilding, roadTile, roadStrip, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard } from './art'
+import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1, COLS, middle as townMiddle } from './town'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
@@ -95,13 +95,29 @@ export class Island extends Phaser.Scene {
     const isRoad = (x: number, y: number) => roads.has(cell(x, y)) || isSquare(cell(x, y))
     const g = this.ghost
     const stroke = new Set(g && g.k === 'road' ? g.cells : [])
-    for (const c of tw.road) {
-      const [x, y] = cellXY(c)
-      const px = (x + 0.5) * X
-      if (Math.abs(px - this.cx) > range) continue
-      const mask = (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0)
-      this.image('road' + mask, px, (y + 0.5) * Y, X + 8, Y + 8, -4, () => roadTile(mask))
-      if (this.selRoad === c) this.image('foot1', px, (y + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+    // Roads, baked into strips of 22 cells that are redrawn only when the roads change.
+    const key = tw.road.length + ':' + tw.road.reduce((a, c) => (a * 31 + c) % 1e9, 7)
+    if (key !== this.roadKey) {
+      for (const k of this.roadStrips) this.textures.remove(k)
+      this.roadStrips = []
+      this.roadKey = key
+      this.roadGen++
+    }
+    const STRIP = 22
+    for (let x0 = 0; x0 < COLS; x0 += STRIP) {
+      const x1 = Math.min(COLS, x0 + STRIP)
+      if (Math.abs(((x0 + x1) / 2) * X - this.cx) > range + (STRIP / 2) * X) continue
+      const k = 'roads' + this.roadGen + '_' + x0
+      if (!this.textures.exists(k)) {
+        const cells = tw.road.map((c) => cellXY(c)).filter(([x]) => x >= x0 && x < x1)
+        this.textures.addCanvas(k, roadStrip(x0, x1, ROW1 + 1, isRoad, cells))
+        this.roadStrips.push(k)
+      }
+      this.image(k, x0 * X + ((x1 - x0) * X + 8) / 2, ((ROW1 + 1) * Y + 8) / 2, (x1 - x0) * X + 8, (ROW1 + 1) * Y + 8, -4)
+    }
+    if (this.selRoad >= 0) {
+      const [x, y] = cellXY(this.selRoad)
+      this.image('foot1', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.4, () => footCell(true))
     }
     const lit = this.shadeAlpha > 0.22
     const bob = s.motion ? 0 : Math.sin(this.seconds * 4) * 4
@@ -117,10 +133,36 @@ export class Island extends Phaser.Scene {
       for (const a of this.fx) if (a.kind === 'built' && a.g === b.i && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 9) * 0.18 * (1 - (this.seconds - a.start) / 0.7)
       const W = w * X + 90,
         H = h * Y + 250
-      this.image('tb_' + b.k + '_' + b.r + '_' + (lit ? 1 : 0) + '_' + (b.i % 6), cx, by - (H / 2 - 12) * k, W * (2 - k), H * k, by, () => townBuilding(b.k, b.r, w, h, lit, b.i))
+      if (b.p < 1) {
+        // A building site (1.19.0): the scaffolding, the building showing through as it goes up, how far
+        // along it is, and sparks while the builder works on it.
+        this.image('tb_' + b.k + '_' + b.r + '_0_' + (b.i % 6), cx, by - (H / 2 - 12), W, H, by - 0.5, () => townBuilding(b.k, b.r, w, h, false, b.i)).setAlpha(0.15 + 0.6 * b.p)
+        this.image('site' + w + 'x' + h, cx, by - (H / 2 - 12), W, H, by, () => townSite(w, h))
+        this.text(t('ui.town.site', { n: Math.floor(b.p * 100) }), cx, by - h * Y - 110, true, b.p, by + 2)
+        const hb = s.hands['z.build']
+        if (hb && Math.hypot(hb.x - cx / X, hb.y - (b.y + h + 0.45)) < 0.5 && !s.motion)
+          for (let j = 0; j < 3; j++) this.icon('spark', cx - 30 + ((this.seconds * 90 + j * 37) % 60), by - 40 - ((this.seconds * 140 + j * 50) % 50), 0.5, by + 3)
+      } else this.image('tb_' + b.k + '_' + b.r + '_' + (lit ? 1 : 0) + '_' + (b.i % 6), cx, by - (H / 2 - 12) * k, W * (2 - k), H * k, by, () => townBuilding(b.k, b.r, w, h, lit, b.i))
+      if (b.k === 'fountain' && b.p >= 1 && !s.motion) for (let j = 0; j < 3; j++) this.icon('spark', cx - 20 + j * 20, by - 80 - ((this.seconds * 60 + j * 21) % 30), 0.35, by + 1)
       if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
-      if (!m.townWorks(b)) this.text(t('ui.noroad'), cx, by - h * Y - 150 + bob, true, -1, by + 2)
-      else if (this.buildOn && d.home) this.text(t('ui.town.home', { n: b.n, max: d.home }), cx, by - h * Y - 120, false, -1, by + 2)
+      if (b.p >= 1 && !m.townHasRoad(b)) this.text(t('ui.noroad'), cx, by - h * Y - 150 + bob, true, -1, by + 2)
+      else if (this.buildOn && d.home && b.p >= 1) this.text(t('ui.town.home', { n: b.n, max: d.home, joy: m.homeJoys.get(b.i) ?? tw.joy }), cx, by - h * Y - 120, false, -1, by + 2)
+    }
+    // Litter on the roads (1.19.0).
+    for (const c of tw.litter) {
+      const [x, y] = cellXY(c)
+      if (Math.abs((x + 0.5) * X - this.cx) > range) continue
+      this.image('litter' + (c % 5), (x + 0.5) * X, (y + 0.55) * Y, 60, 40, -3.2, () => litterArt(c % 5))
+    }
+    // The residents' wishes, on a board above the notice board (1.19.0).
+    if (tw.wish.length && Math.abs(4 * X - this.cx) < range) {
+      const rows = tw.wish.length
+      this.image('wishboard' + rows, 3.75 * X, 5.55 * Y + (46 + rows * 37 + 12) / 2 - 18, 200, 46 + rows * 37 + 12, 829, () => noteBoard(rows))
+      this.text(t('ui.town.wish'), 4 * X, 5.7 * Y, true, -1, 830)
+      tw.wish.forEach((w, k) => {
+        this.icon(String(w.g), 2.9 * X, (6.5 + k * 0.85) * Y, 0.62, 831)
+        this.text(w.got + '/' + w.n, 4.4 * X, (6.5 + k * 0.85) * Y, false, w.got / w.n, 831)
+      })
     }
     if (!this.buildOn) return
     // The grid over the area the town may use at its level.
@@ -141,6 +183,11 @@ export class Island extends Phaser.Scene {
         by = (g.y + h) * Y
       for (let yy = g.y; yy < g.y + h; yy++)
         for (let xx = g.x; xx < g.x + w; xx++) this.image(g.ok ? 'foot1' : 'foot0', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(g.ok))
+      // How far a decoration's happiness reaches.
+      if (d.deco) {
+        const c = townMiddle(g)
+        this.image('reach' + d.reach, c.x * X, c.y * Y, d.reach * 2 * X + 8, d.reach * 2 * Y + 8, -3.3, () => reachRing(d.reach))
+      }
       const W = w * X + 90,
         H = h * Y + 250
       this.image('tb_' + g.k + '_' + g.r + '_0_' + (tw.next % 6), cx, by - H / 2 + 12, W, H, 960, () => townBuilding(g.k, g.r, w, h, false, tw.next)).setAlpha(0.78).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
@@ -257,6 +304,9 @@ export class Island extends Phaser.Scene {
   // Town build mode (1.18.0): the camera follows `buildFocus` instead of the player; `ghost` is the
   // building being placed or moved (with a road stroke's cells), `selB`/`selRoad` what is selected.
   buildOn = false
+  private roadKey = ''
+  private roadGen = 0
+  private roadStrips: string[] = []
   buildFocus: { x: number; y: number } | null = null
   ghost: { k: string; x: number; y: number; r: number; ok: boolean; cells: number[]; moving: number } | null = null
   selB = -1
@@ -1316,6 +1366,22 @@ export class Island extends Phaser.Scene {
         if (rr < 1.2) {
           this.icon('heart', X0, Y0 - 150 - rr * 50, 0.7, 952).setAlpha(Math.max(0, 1.2 - rr))
           this.text('+1', X0 + 34, Y0 - 160 - rr * 50, true, -1, 953)
+        }
+        continue
+      }
+      if (a.kind === 'finish' || a.kind === 'wish') {
+        for (let j = 0; j < 10 * many; j++) {
+          const h = j * 0.63
+          this.icon(j % 3 ? 'spark' : a.kind === 'wish' ? 'coin' : 'heart', X0 + Math.cos(h) * rr * 100, Y0 - 90 - Math.sin(h) * rr * 70, 0.6 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.2 - rr))
+        }
+        if (rr < 1.2) this.text(a.kind === 'wish' ? '+' + a.g : t('ui.town.done'), X0, Y0 - 150 - rr * 30, true, -1, 953)
+        continue
+      }
+      if (a.kind === 'swept' || a.kind === 'rent') {
+        if (a.kind === 'swept') for (let j = 0; j < 3 * many; j++) this.icon('dust', X0 - 24 + j * 24, Y0 - 10 - rr * 30, 0.7 + rr, 950).setAlpha(Math.max(0, 0.7 - rr))
+        if (a.g > 0 && rr < 1.1) {
+          this.icon('coin', X0, Y0 - 60 - rr * 40, 0.5, 951).setAlpha(Math.max(0, 1.1 - rr))
+          this.text('+' + a.g, X0 + 30, Y0 - 66 - rr * 40, true, -1, 952)
         }
         continue
       }

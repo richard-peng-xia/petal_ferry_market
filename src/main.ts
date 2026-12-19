@@ -2100,11 +2100,12 @@ async function launch() {
     else if (kind === 'rush') banner('msg.rush')
     else if (kind === 'shop') banner('msg.shop', { name: t(shops[g].key) })
     else if (kind === 'townlv') banner('msg.townlv', { n: g })
+    else if (kind === 'wish') banner('msg.wishbanner')
     else if (kind === 'land') {
       banner('msg.land')
       scene.focusOn(p, '', 3.2)
     }
-    const sound: Record<string, string> = { built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { finish: 'build', swept: 'pick', wish: 'gold', rent: '', built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)

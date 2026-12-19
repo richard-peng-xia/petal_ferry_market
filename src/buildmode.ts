@@ -6,7 +6,7 @@
 // it down (80 % back). ↶ takes back the last action.
 import type { Market } from './game'
 import { t, X, fmt } from './data'
-import { TOWN, townDefs, townDef, size, cell, cellXY, ROW0, ROW1, COLS, AREA } from './town'
+import { TOWN, townDefs, townDef, size, cell, cellXY, ROW0, ROW1, COLS, AREA, LEVELS, JOYS } from './town'
 import { townBuilding, roadTile } from './art'
 import type { Island } from './scene'
 
@@ -271,7 +271,9 @@ export function buildMode(dep: Deps) {
     if (!st.on) return
     const s = m.s,
       g = scene()?.ghost
-    let text = t('ui.town.sum', { lv: s.town.lv, n: s.town.b.reduce((a, b) => a + b.n, 0), cap: s.town.b.reduce((a, b) => a + townDef[b.k].home, 0) })
+    let text = t('ui.town.sum', { lv: s.town.lv, n: s.town.b.reduce((a, b) => a + b.n, 0), cap: s.town.b.reduce((a, b) => a + townDef[b.k].home, 0), joy: s.town.joy })
+    // What the next level needs (1.19.0: residents and happiness).
+    if (s.town.lv < LEVELS.length - 1) text += ' · ' + t('ui.town.next', { n: LEVELS[s.town.lv + 1], joy: JOYS[s.town.lv + 1] })
     if (g) {
       const why = check()
       text = why ? t('ui.build.why.' + why) : g.k === 'road' ? t('ui.build.road', { n: g.cells.length }) : t('ui.build.drag')

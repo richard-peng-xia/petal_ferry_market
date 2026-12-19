@@ -3270,12 +3270,12 @@ export function townBuilding(k: string, r: number, w: number, h: number, lit = f
       }
       b(-14, -40, 28, 40, [8, 8, 0, 0], '#6d3f2c', ink, 2)
       b(-20, -46, 40, 8, 2, roof, ink, 1.5)
-    } else if (k === 'bakery' || k === 'florist') {
+    } else if (k === 'bakery' || k === 'florist' || k === 'homeware' || k === 'sweets') {
       // A shop house: the shopfront with an awning and a sign, a display counter and a till in front.
       const bw = w * X - 18,
         half = bw / 2
-      const awn = k === 'bakery' ? '#e9883b' : '#4f9a6a',
-        body = k === 'bakery' ? '#fbe0b8' : '#e8f4d0'
+      const awn = k === 'bakery' ? '#e9883b' : k === 'florist' ? '#4f9a6a' : k === 'homeware' ? '#5f8fb0' : '#e86a9a',
+        body = k === 'bakery' ? '#fbe0b8' : k === 'florist' ? '#e8f4d0' : k === 'homeware' ? '#e4ecf4' : '#fde4ee'
       b(-half, -150, bw, 150, 4, body, '#7a4a35', 3)
       poly(k === 'bakery' ? '#b8584a' : '#4f6f8b', '#4a2a22', 3, -half - 12, -146, -half + 20, -190, half - 20, -190, half + 12, -146)
       windowPane(-half + 22, -128, 30, 26, lit)
@@ -3286,6 +3286,18 @@ export function townBuilding(k: string, r: number, w: number, h: number, lit = f
         e(-14, -172, 14, 8, '#d89a4a', ink, 1.6)
         for (const a of [-20, -14, -8]) line('#a86a2a', 1.5, a, -178, a + 3, -167)
         e(16, -172, 9, 7, '#e86a5a', ink, 1.4)
+      } else if (k === 'homeware') {
+        // A cup and a ball of yarn.
+        b(-26, -182, 18, 18, [2, 2, 6, 6], '#8fc8b8', ink, 1.4)
+        e(16, -172, 10, 10, '#e86a7a', ink, 1.4)
+        for (const a of [-4, 0, 4]) line('#c84a5a', 1.2, 16 + a - 6, -180, 16 + a + 6, -164)
+      } else if (k === 'sweets') {
+        // A lollipop and a cup of milk tea.
+        line('#a86a3a', 2, -16, -160, -16, -172)
+        e(-16, -177, 9, 9, '#ff9fb0', ink, 1.4)
+        e(-16, -177, 4, 4, '#fff4f8')
+        b(8, -184, 16, 22, [2, 2, 6, 6], '#e8c890', ink, 1.4)
+        line('#6a4a2a', 2, 18, -190, 14, -178)
       } else {
         for (const [a, col] of [[-18, '#ff8fb0'], [0, '#ffd166'], [18, '#ffffff']] as [number, string][]) daisy(a, -172, 7, col)
       }
@@ -3302,9 +3314,85 @@ export function townBuilding(k: string, r: number, w: number, h: number, lit = f
       e(half - bw * 0.22 + 15, -76, 5, 3, '#ffd56a')
       if (k === 'florist') for (const a of [-half - 14, half + 6]) at(a + 4, 0, 1.2, () => [daisy(0, -18, 6, '#ff8fb0'), b(-8, -12, 16, 12, 3, '#d0703a', ink, 1.5)])
       if (lit) e(0, -40, half, 30, '#ffd56a22')
+    } else if (k === 'flowerbed') {
+      b(-26, -18, 52, 18, 4, '#b8763a', ink, 2)
+      b(-24, -24, 48, 10, 4, '#7a5a3a')
+      for (let j = 0; j < 5; j++) daisy(-20 + j * 10, -30 - (j % 2) * 6, 6, ['#ff8fb0', '#ffd166', white, '#c6a0ff', '#ff9f6a'][(j + seed) % 5])
+    } else if (k === 'bench') {
+      if (side) {
+        b(-8, -30, 16, 30, 3, '#c87c45', ink, 2)
+        b(-10, -44, 6, 20, 2, '#a8643a', ink, 1.5)
+      } else {
+        b(-26, -22, 52, 8, 3, '#c87c45', ink, 2)
+        b(-26, -38, 52, 8, 3, '#d89050', ink, 2)
+        for (const a of [-22, 18]) b(a, -16, 5, 16, 1, '#7a4a2a', ink, 1.2)
+      }
+    } else if (k === 'lamp') {
+      b(-3, -86, 6, 86, 2, '#4a4a5a', ink, 1.5)
+      b(-12, -100, 24, 18, 5, lit ? '#ffe08a' : '#f4f0d8', ink, 2)
+      poly('#4a4a5a', ink, 1.5, -14, -100, 0, -110, 14, -100)
+      if (lit) e(0, -90, 44, 40, '#ffd56a33')
+    } else if (k === 'fountain') {
+      e(0, -18, 50, 22, '#c8c0b0', ink, 2.5)
+      e(0, -22, 42, 16, '#7fc8e0')
+      b(-6, -64, 12, 44, 3, '#d8d0c0', ink, 2)
+      e(0, -64, 16, 6, '#c8c0b0', ink, 2)
+      for (const a of [-1, 1]) line('#cfefff', 3, 0, -68, a * 18, -40)
+      line('#cfefff', 3, 0, -68, 0, -86)
+      for (const a of [-24, -8, 10, 26]) e(a, -24, 4, 2, '#ffffffaa')
+    } else if (k === 'park') {
+      const bw = w * X - 14,
+        bh = h * Y - 12
+      b(-bw / 2, -bh, bw, bh, 18, '#8ccc6a', '#5f9a4a', 2.5)
+      e(0, -bh / 2, bw * 0.32, bh * 0.22, '#e6d6b4')
+      for (let j = 0; j < 10; j++) daisy(-bw / 2 + 12 + ((j * 37) % (bw - 24)), -10 - ((j * 23) % (bh - 20)), 5, j % 2 ? '#ffb3c6' : white)
+      tree(side ? -14 : -bw / 4, -bh * 0.55, 0.62, greens, false)
+      tree(side ? 18 : bw / 4, -bh * 0.35, 0.5, pinks, true)
+      b(-18, -16, 36, 6, 2, '#c87c45', ink, 1.5)
+    } else if (k === 'bandstand') {
+      const bw = (side ? h : w) * X - 30
+      e(0, -8, bw / 2 + 6, 16, '#c8b090', ink, 2)
+      for (const a of [-1, -0.35, 0.35, 1]) b(a * (bw / 2 - 8) - 4, -96, 8, 88, 2, white, ink, 1.5)
+      poly('#c8584a', ink, 3, -bw / 2 - 12, -94, 0, -140, bw / 2 + 12, -94)
+      b(-bw / 2 - 8, -98, bw + 16, 10, 3, '#e8d8b8', ink, 2)
+      if (lit) for (const a of [-bw / 3, 0, bw / 3]) e(a, -88, 6, 6, '#ffd56a')
     } else {
       b(-30, -40, 60, 40, 4, wall, ink, 2)
     }
+  })
+}
+// A building site (1.19.0): scaffolding of poles and planks over the footprint, a little sign.
+export function townSite(w: number, h: number) {
+  const W = w * X + 90,
+    H = h * Y + 250
+  return canvas(W, H, () => {
+    c.translate(W / 2, H - 12)
+    const bw = w * X - 20,
+      half = bw / 2
+    b(-half, -h * Y + 8, bw, h * Y - 10, 8, '#b8946a44')
+    const tall = 60 + h * 22
+    for (const a of [-half, -half / 3, half / 3, half]) b(a - 4, -tall - 10, 8, tall, 2, '#c89a5a', ink, 1.5)
+    for (const y of [-tall * 0.35, -tall * 0.75]) b(-half - 6, y - 4, bw + 12, 9, 2, '#e0b878', ink, 1.5)
+    line('#a87a4a', 3, -half, -10, half, -tall)
+    b(half - 30, -28, 34, 26, 4, '#fff4d8', ink, 2)
+    poly('#ffb43a', ink, 1.5, half - 13, -24, half - 22, -8, half - 4, -8)
+    e(-half / 2, -8, 14, 6, '#d8c090', ink, 1.5)
+  })
+}
+// Litter on a road (1.19.0): a few fallen leaves and a paper wrapper.
+export function litter(seed: number) {
+  return canvas(60, 40, () => {
+    c.translate(30, 22)
+    const r = rng(seed * 7 + 1)
+    for (let j = 0; j < 3; j++) leaf(-16 + r() * 32, -6 + r() * 12, r() * 3, 0.9, j % 2 ? '#c88a3a' : '#d8a84a')
+    b(-4 + r() * 8, -4, 12, 8, 2, '#f4f4f0', '#a8a8a0', 1)
+  })
+}
+// A ring showing how far a decoration's happiness reaches (in tiles).
+export function reachRing(reach: number) {
+  return canvas(reach * 2 * X + 8, reach * 2 * Y + 8, () => {
+    c.translate(reach * X + 4, reach * Y + 4)
+    e(0, 0, reach * X, reach * Y, '#ffe08a22', '#ffb43a', 3)
   })
 }
 // A road cell: packed cobbles that run out towards each neighbour (bits: 1 up, 2 right, 4 down, 8 left).
@@ -3375,5 +3463,27 @@ export function dragHandle() {
         poly('#2f9a4a', '', 0, 12, -7, 26, 0, 12, 7)
         line('#2f9a4a', 5, 4, 0, 14, 0)
       }, (k * Math.PI) / 2)
+  })
+}
+// A strip of the town's roads baked into one picture (1.19.0): cells x0..x1 of every row, each tile joined
+// to its neighbours (`isRoad`). Roads change only when the player builds, so the renderer draws a few of
+// these instead of one image per cell.
+const roadTiles = new Map<number, HTMLCanvasElement>()
+export function roadStrip(x0: number, x1: number, rows: number, isRoad: (x: number, y: number) => boolean, cells: [number, number][]) {
+  return canvas((x1 - x0) * X + 8, rows * Y + 8, () => {
+    for (const [x, y] of cells) {
+      const mask = (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0)
+      if (!roadTiles.has(mask)) roadTiles.set(mask, roadTile(mask))
+      c.drawImage(roadTiles.get(mask)!, (x - x0) * X, y * Y)
+    }
+  })
+}
+// The board the residents' wishes are pinned to (1.19.0): a wooden frame with a sheet of paper.
+export function noteBoard(rows: number) {
+  const h = 46 + rows * 37
+  return canvas(200, h + 12, () => {
+    b(4, 4, 192, h, 10, '#c87c45', ink, 3)
+    b(14, 14, 172, h - 20, 6, '#fff8e0', '#d8b888', 1.5)
+    for (const a of [30, 170]) e(a, 18, 5, 5, '#e9603b', ink, 1.2)
   })
 }

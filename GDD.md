@@ -200,6 +200,8 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 陶杯 clay cup | cup blank, 8-place kiln (陶艺坊) | 4.5 s per firing | 14 each, 16 per full kiln |
 | (town) 早点铺 bread / jam / milk | shipped in | — | 48 / 22 / 18, ×1.7 in the town |
 | (town) 花店 bouquets / flower pots / vases | shipped in | — | 12 / 18 / 40, ×1.7 in the town |
+| (town) 家居小铺 clay cups / yarn / scarves | shipped in | — | 14 / 40 / 120, ×1.7 in the town |
+| (town) 甜品铺 sugar paintings / milk tea / jam toast | shipped in | — | 38 / 110 / 100, ×1.7 in the town |
 | 花盆 flower pot | 2 clay (陶艺坊) | 1.0 s | 18 each, 3 per press |
 | 插花瓶 flower vase | cup + bouquet (陶艺坊) | 1.2 s | 40 each, 4 per bouquet |
 | 阳春面 plain noodle soup | noodle portion (拉面馆) | 0.8 s | 30 a bowl, 2 per portion |
@@ -507,6 +509,47 @@ Both new scenes play differently from the shop-and-carry scenes, stay cozy (no t
 
 **Save.** Schema 14: `town = { b: [{ i, k, x, y, r, n }], road: [cell], next, lv }`. Validation checks kinds, cells inside the grid, no two things on one cell, residents within each home's room. Saves before 1.18.0 get an empty town; the per-scene counters grow by one. The undo history is not saved.
 
+**The town grows (1.19.0).**
+
+*Building sites.* Homes, shops and the bigger decorations go up as a building site first: scaffolding over the footprint, the building showing through as it rises, 盖房中 n %. Alone a site takes its time (cottage 4 s, townhouse 7 s, apartment block 12 s, shop 8 s, fountain 3 s, park 5 s, bandstand 6 s); the player standing by makes it three times as fast, and the builder (建筑工 阿砖, hired on the square) walks to the nearest site and makes it about five times as fast, with sparks. When it is finished it bounces and pops with sparkles and 盖好啦. A shop opens, and people move into a home, only when it is finished. Roads, flower beds, benches and lamps are done at once.
+
+*Decorations.* 花坛 flower bed (1×1, 150, +8 within 2.6), 长椅 bench (1×1, 200, +6 within 2.6), 路灯 street lamp (1×1, 300, +5 within 3.2, aglow at night), 喷泉 fountain (2×2, 2,000, +16 within 4.6, level 2), 小公园 little park (3×3, 4,000, +26 within 6, level 2), 音乐台 bandstand (3×2, 7,500, +34 within 7, level 3). A decoration needs no road. While its ghost is out, a golden ring shows how far its happiness reaches.
+
+*Happiness.* Each home: 45, plus its decorations (each counts fully at the home and half at the edge of its reach; at most +45), plus 6 for each stocked town shop within 14 tiles (at most +18), minus 5 for each piece of litter within 3 tiles (at most −20), plus 10 while a granted wish glows (5 minutes), minus 3 for each wish open over 3 minutes; 0–100. The town's happiness is the residents' average. Happy residents buy more (a shopper's basket × (0.6 + happiness ÷ 100): about 5 items at 30, 9 at 90), move in faster (every 1.2 × (1.6 − happiness ÷ 100) s) and pay more town income (every 10 s, residents × (0.3 + happiness ÷ 100) coins, a coin popping up by the notice board). In build mode each home shows n/max人 ♥happiness, and the bar shows the town's level, residents, happiness and what the next level needs.
+
+*Levels.* Level 2: 14 residents. Level 3: 40 residents and happiness 55. Level 4: 100 residents and happiness 65. Each opens more land (34 → 50 → 66 → 89 cells) and new kinds: townhouse, fountain, park, homeware shop at 2; apartment block, bandstand, sweet shop at 3. A level, once reached, is kept.
+
+*Litter.* A busy town leaves fallen leaves and wrappers on its roads (about one every 240 ÷ residents seconds, at most 24). The street cleaner (清洁工 扫扫, hired on the square) sweeps the nearest one; the player sweeps what they walk over (+2).
+
+*Wishes.* Up to three at a time, one every 25 s while there is room: "居民想要面包啦" for something the town's open shops sell, 10 + 5 per 10 residents of it (at most 60). It shows on a board above the notice board (item, got/needed, a bar). Residents buying it in the town's shops grant it: twice its value in coins, a banner and a fanfare, and the glow. Nothing is ever lost when a wish waits.
+
+*Two more shops.* 家居小铺 homeware (level 2, 12,500): clay cups (pottery studio), yarn (village farm shop), scarves (river town). 甜品铺 sweet shop (level 3, 16,000): sugar paintings (night market), milk tea (tea terraces), jam toast (inn café). Each of these products is now sold in two places. The inn's clerk (600) ships jam toast.
+
+*Staff.* Shopkeepers (one per shop), the deliverer (送货员: the town's dock worker), the builder and the street cleaner. With all of them hired the town counts as running on its own (自动化): on the 240-minute bot save a town of 8 homes and 2 shops left alone for 15 minutes keeps selling (190 sales), grants wishes and keeps its streets clean.
+
+*Night.* Windows glow; street lamps light up with a halo; the bandstand's bulbs come on.
+
+*Performance.* Roads are baked into strips of 22 cells (redrawn only when the roads change) instead of one image per cell; on the headless browser a town of 65 buildings and 190 residents runs at about 51 frames a second (60 in a small town).
+
+*Save.* Schema 15: `town.joy`, `town.wish` (item, needed, got, open for), `town.litter` (road cells), `town.done`, `town.boost`; each building has `p` (how far built). A 1.18.0 town migrates with everything it built finished.
+
+Routing (161 routes in all, none without a job); the town's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 小镇 | 面包 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 草莓酱 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 牛奶 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 雏菊花束 | 到货区 | 花店柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 花盆 | 到货区 | 花店柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 插花瓶 | 到货区 | 花店柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 陶杯 | 到货区 | 家居小铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 毛线 | 到货区 | 家居小铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 围巾 | 到货区 | 家居小铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 糖画 | 到货区 | 甜品铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 奶茶 | 到货区 | 甜品铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+| 小镇 | 果酱吐司 | 到货区 | 甜品铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+
 #### B. 守护田园 Cozy Defense (built in 1.20.0–1.21.0)
 
 **Layout.** Scene 10, a wide valley reached by a second ferry from the windmill village. On the east side a big golden pumpkin field with a red storehouse; three winding dirt paths come in from the woods (top left), the hills (left) and under the fence (bottom left) and meet at the field. Soft grid cells beside the paths take defenses; the paths themselves stay free.
@@ -545,7 +588,7 @@ Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, hone
 | 渔港码头 | 晒鱼场 5,000 · 彩旗 3,500 · 灯柱 4,000 · 长椅 3,000 | |
 | 风车面包村 | 果酱面包坊 7,000 · 彩旗 3,600 · 花盆 4,200 · 长椅 4,000 · **拉面馆 14,000 · 葱油·鸡蛋面 8,000** | |
 | 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 · **渡口 → 小镇 60,000** | |
-| 小镇 | built freely: road 20 a cell · cottage 400 · townhouse 1,600 · apartment 4,800 · 早点铺 3,000 · 花店 3,600 (base values; ×2.5 in game) | |
+| 小镇 | built freely: road 20 a cell · cottage 400 · townhouse 1,600 · apartment 4,800 · 早点铺 3,000 · 花店 3,600 · 家居小铺 5,000 · 甜品铺 6,400 · 花坛 60 · 长椅 80 · 路灯 120 · 喷泉 800 · 小公园 1,600 · 音乐台 3,000 (base values; ×2.5 in game) | |
 
 Decorations raise reputation (more customers) and are deliberately the most expensive items in each scene.
 

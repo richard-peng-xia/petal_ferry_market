@@ -12,6 +12,10 @@ import {
   applyLayout,
   roadPath,
   COLS,
+  middle as townMiddle,
+  homeJoy,
+  cellXY,
+  shopIds,
   size as townSize,
   type Building,
   type Town,
@@ -133,8 +137,10 @@ export type TownAct =
   | { t: 'move'; i: number; x: number; y: number; r: number }
   | { t: 'del'; b: Building; refund: number }
   | { t: 'unroad'; cells: number[]; refund: number }
+// A product's name (for notices inside methods where `t` is the town).
+const itemName = (g: number) => t(goods[g])
 export const fresh = () => ({
-  version: 14,
+  version: 15,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -254,7 +260,7 @@ export const autoRules: string[][][] = [
   [['w.cash', 'w.selfpay'], ['w.farm', 'w.belt1'], ['w.baker']],
   [['c.cash', 'c.selfpay'], ['c.pick', 'c.belt1', 'c.cable'], ['c.roast'], ['c.server']],
   // The town (1.18.0): someone brings the shipped goods from the landing pile to the shops.
-  [['z.dock', 'z.crane']],
+  [['z.dock', 'z.crane'], ['z.build'], ['z.sweep']],
 ]
 // Wind strength for the windmill village: a slow swell between 0.6× and 1.8×.
 export const windFactor = (s: State) => 0.6 + 1.2 * (0.5 + 0.5 * Math.sin(s.wind))
@@ -457,6 +463,8 @@ export class Market {
   }
   automated(r: number) {
     const s = this.s
+    // (The town also needs a keeper in every shop it has built.)
+    if (r === TOWN && s.town && s.town.b.some((b) => townDef[b.k].shop && !jobs.some((j) => j.need === townDef[b.k].shop && s.hired[j.id]))) return false
     return autoRules[r].every((any) => any.some((id) => s.hired[id] || s.mach[id]))
   }
   // Purchases -------------------------------------------------------------
@@ -1409,8 +1417,12 @@ export class Market {
   townRoads() {
     return (this.roadCache ||= linkedRoads(this.s.town))
   }
+  // Whether a building does its job: built, and (unless it is a decoration) joined to the square.
   townWorks(b: Building) {
-    return townLinked(b, this.townRoads())
+    return b.p >= 1 && (townDef[b.k].deco || townLinked(b, this.townRoads()))
+  }
+  townHasRoad(b: Building) {
+    return townDef[b.k].deco || townLinked(b, this.townRoads())
   }
   townShopWorks(group: string) {
     const b = this.s.town.b.find((q) => townDef[q.k]?.shop === group)
@@ -1462,9 +1474,10 @@ export class Market {
     const d = townDef[k]
     if (!d || k === 'road' || this.townCan(k, x, y, r) || this.s.cash < d.cost) return false
     this.s.cash -= d.cost
-    const b: Building = { i: this.s.town.next++, k, x, y, r: d.turn ? r % 4 : r === 2 ? 2 : 0, n: 0 }
+    // (Bigger buildings go up as a building site first, 1.19.0; the shop opens when it is finished.)
+    const b: Building = { i: this.s.town.next++, k, x, y, r: d.turn ? r % 4 : r === 2 ? 2 : 0, n: 0, p: d.time ? 0 : 1 }
     this.s.town.b.push(b)
-    if (d.shop && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    if (d.shop && b.p >= 1 && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
     this.pushAct({ t: 'add', i: b.i, cost: d.cost })
     this.townChanged()
     this.effect('built', this.townSpot(b), b.i, TOWN)
@@ -1556,7 +1569,7 @@ export class Market {
       }
       this.s.cash -= a.refund
       t.b.push({ ...a.b })
-      if (d.shop && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+      if (d.shop && a.b.p >= 1 && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
     } else if (a.t === 'unroad') {
       if (this.s.cash < a.refund) {
         this.undoStack.push(a)
@@ -1569,24 +1582,192 @@ export class Market {
     this.effect('undo', this.s.player, -1, TOWN)
     return true
   }
-  // Residents move in, one every moment, into homes a road leads to; the town grows a level as it fills.
+  // The town's life (1.19.0): building sites go up (faster with the builder, or with the player close
+  // by); litter the player walks over is swept; once a second, happiness, residents moving in, the level,
+  // litter, wishes and the town's income.
+  private townT = 0
+  private moveAcc = 0
+  private litterAcc = 0
+  private wishT = 8
+  private rentT = 10
+  private builderAt = -1
+  private builderWork = 1
+  homeJoys = new Map<number, number>()
   private townStep(dt: number) {
-    const t = this.s.town
-    this.moveInT -= dt
-    if (this.moveInT > 0) return
-    this.moveInT = 1.2
-    const home = t.b.find((b) => townDef[b.k]?.home && b.n < townDef[b.k].home && this.townWorks(b))
-    if (home) {
+    const s = this.s,
+      t = s.town
+    for (const b of t.b) {
+      if (b.p >= 1) continue
+      const d = townDef[b.k]
+      let rate = 1 / Math.max(0.5, d.time)
+      if (this.builderAt === b.i) rate *= 1 + 3 * this.builderWork
+      if (s.region === TOWN && distance(s.player, townMiddle(b)) < 3.6) rate *= 3
+      b.p = Math.min(1, b.p + dt * rate)
+      if (b.p >= 1) this.townFinish(b)
+    }
+    this.builderAt = -1
+    if (s.region === TOWN && t.litter.length) {
+      const k = t.litter.findIndex((c) => {
+        const [x, y] = cellXY(c)
+        return Math.hypot(x + 0.5 - s.player.x, y + 0.6 - s.player.y) < 0.8
+      })
+      if (k >= 0) this.townSwept(k, 2)
+    }
+    t.boost = Math.max(0, t.boost - dt)
+    for (const w of t.wish) w.t += dt
+    this.townT -= dt
+    if (this.townT > 0) return
+    this.townT = 1
+    // Happiness, home by home, and the town's (weighted by who lives where).
+    const stocked = t.b.filter((b) => townDef[b.k].shop && this.townWorks(b) && this.townStock(b) > 0).map((b) => townMiddle(b))
+    let sum = 0,
+      n = 0
+    for (const b of t.b) {
+      if (!townDef[b.k].home) continue
+      const j = homeJoy(t, b, stocked)
+      this.homeJoys.set(b.i, j)
+      sum += j * Math.max(1, b.n)
+      n += Math.max(1, b.n)
+    }
+    t.joy = n ? Math.round(sum / n) : 50
+    // Residents move in, faster in a happy town.
+    this.moveAcc += 1 / (1.2 * (1.6 - t.joy / 100))
+    while (this.moveAcc >= 1) {
+      this.moveAcc--
+      const home = t.b.find((b) => townDef[b.k]?.home && b.n < townDef[b.k].home && this.townWorks(b))
+      if (!home) {
+        this.moveAcc = 0
+        break
+      }
       home.n++
       this.effect('movein', this.townSpot(home), home.n, TOWN)
     }
-    const lv = levelFor(townResidents(t))
+    const lv = Math.max(t.lv, levelFor(townResidents(t), t.joy))
     if (lv > t.lv) {
       t.lv = lv
-      if (this.s.region === TOWN) this.notice('msg.townlv', { n: lv })
-      this.effect('townlv', this.s.player, lv, TOWN)
+      if (s.region === TOWN) this.notice('msg.townlv', { n: lv })
+      this.effect('townlv', s.player, lv, TOWN)
+    }
+    const people = this.townPeople()
+    // A busy town leaves leaves and wrappers on its roads.
+    const roads = [...this.townRoads()].filter((c) => t.road.includes(c))
+    this.litterAcc += people / 240
+    if (this.litterAcc >= 1 && roads.length && t.litter.length < 24) {
+      this.litterAcc = 0
+      const c = roads[Math.floor(Math.random() * roads.length)]
+      if (!t.litter.includes(c)) t.litter.push(c)
+    }
+    // Wishes: up to three at a time, for goods the town's open shops sell.
+    this.wishT -= 1
+    const goods = [...new Set(t.b.filter((b) => townDef[b.k].shop && this.townWorks(b)).flatMap((b) => P[shopIds(townDef[b.k].shop)[0]].items))]
+    if (this.wishT <= 0 && people > 0 && t.wish.length < Math.min(3, goods.length)) {
+      this.wishT = 25
+      const free = goods.filter((g) => !t.wish.some((w) => w.g === g))
+      if (free.length) {
+        const g = free[Math.floor(Math.random() * free.length)]
+        t.wish.push({ g, n: Math.min(60, 10 + 5 * Math.floor(people / 10)), got: 0, t: 0 })
+        if (s.region === TOWN) this.notice('msg.wish', { item: itemName(g) })
+      }
+    }
+    // The town's income: its residents, the happier the more.
+    this.rentT -= 1
+    if (this.rentT <= 0) {
+      this.rentT = 10
+      const rent = Math.round(people * (0.3 + t.joy / 100))
+      if (rent > 0) {
+        s.cash += rent
+        this.effect('rent', { x: 4, y: 9.6 }, rent, TOWN)
+      }
     }
   }
+  // Stock on a shop building's counter.
+  townStock(b: Building) {
+    const id = shopIds(townDef[b.k].shop)[0]
+    return this.sta(id).i.reduce((a, v) => a + v, 0)
+  }
+  private townFinish(b: Building) {
+    const d = townDef[b.k]
+    if (d.shop && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    this.townChanged()
+    this.effect('built', this.townSpot(b), b.i, TOWN)
+    this.effect('finish', this.townSpot(b), b.i, TOWN)
+  }
+  private townSwept(k: number, tip: number) {
+    const t = this.s.town
+    const [x, y] = cellXY(t.litter[k])
+    t.litter.splice(k, 1)
+    if (tip) this.s.cash += tip
+    this.effect('swept', { x: x + 0.5, y: y + 0.6 }, tip, TOWN)
+  }
+  // Residents bought n of item g in a town shop: wishes for it come closer.
+  private townSold(g: number, n: number) {
+    const t = this.s.town
+    for (let k = t.wish.length - 1; k >= 0; k--) {
+      const w = t.wish[k]
+      if (w.g !== g) continue
+      w.got = Math.min(w.n, w.got + n)
+      if (w.got < w.n) continue
+      const reward = Math.round(price[g] * w.n * 2)
+      this.earn(reward, { x: 4, y: 9.6 }, TOWN, false)
+      t.wish.splice(k, 1)
+      t.done++
+      t.boost = 300
+      this.effect('wish', { x: 4, y: 9.6 }, reward, TOWN)
+      if (this.s.region === TOWN) this.notice('msg.wishdone', { item: itemName(g), n: reward })
+    }
+  }
+  // The town's builder and street cleaner (1.19.0): the builder walks to the nearest building site and
+  // works on it; the cleaner sweeps the nearest litter. Idle, they wait by their pads on the square.
+  private townHelper(j: Job, h: Hand, dt: number, walk: number, work: number) {
+    const t = this.s.town
+    if (j.id === 'z.build') {
+      let best: Building | undefined,
+        d = 1e9
+      for (const b of t.b) {
+        if (b.p >= 1) continue
+        const e = distance(h, townMiddle(b))
+        if (e < d) [best, d] = [b, e]
+      }
+      if (!best) {
+        h.ph = 0
+        this.move(h, j.home, walk, dt, 'h' + j.id, TOWN)
+        return
+      }
+      const [w, hh] = townSize(townDef[best.k], best.r)
+      h.ph = 1
+      if (this.move(h, { x: best.x + w / 2, y: best.y + hh + 0.45 }, walk, dt, 'h' + j.id, TOWN)) {
+        // (Standing at work: phase 0, as the renderer reads 4 as tending a station.)
+        h.ph = 0
+        this.builderAt = best.i
+        this.builderWork = work
+      }
+      return
+    }
+    // The street cleaner.
+    let best = -1,
+      d = 1e9
+    t.litter.forEach((c, k) => {
+      const [x, y] = cellXY(c)
+      const e = Math.hypot(x + 0.5 - h.x, y + 0.6 - h.y)
+      if (e < d) [best, d] = [k, e]
+    })
+    if (best < 0) {
+      h.ph = 0
+      this.move(h, j.home, walk, dt, 'h' + j.id, TOWN)
+      return
+    }
+    const [x, y] = cellXY(t.litter[best])
+    h.ph = 1
+    if (this.move(h, { x: x + 0.5, y: y + 0.6 }, walk, dt, 'h' + j.id, TOWN)) {
+      h.ph = 0
+      h.delay += dt * work
+      if (h.delay >= 0.6) {
+        h.delay = 0
+        this.townSwept(best, 0)
+      }
+    }
+  }
+
   // How many more of item g all destinations together could take from a crate right now.
   shipRoom(g: number, from: number) {
     return this.destinations(g, from).reduce((a, d) => a + d.room, 0)
@@ -2018,6 +2199,8 @@ export class Market {
       const shelf = P[flow.use]
       if (shelf && shelf.items.length) g.want = shelf.items[id % shelf.items.length]
     } else if (flow.kind === 'pass') g.want = flow.item
+    // (Happy residents buy more, 1.19.0.)
+    if (r === TOWN) g.n = Math.max(1, Math.round(g.n * (0.6 + s.town.joy / 100)))
     s.guests.push(g)
     return true
   }
@@ -2197,6 +2380,7 @@ export class Market {
       s.orders++
       s.sold[r] += g.n
       this.earn(n, flow, r, byPlayer)
+      if (r === TOWN) this.townSold(g.it, g.n)
       g.mood = 2
       g.st = 6
       g.w = 0
@@ -2655,6 +2839,7 @@ export class Market {
     const work = helperWork(lv[2]),
       cap = helperCarry(lv[1]),
       walk = helperWalk(lv[0])
+    if (j.kind === 'town') return this.townHelper(j, h, dt, walk, work)
     if (h.ph === 3) {
       // Attending: leave when a carry task is available or targets appeared.
       if (this.dispatch <= 0 && (j.routes.length || j.targets.length)) {

@@ -7,7 +7,7 @@ import { townDef, freshTown, COLS, ROW1, cellsOf } from './town'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 14
+export const SCHEMA = 15
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
@@ -174,12 +174,16 @@ export function valid(s: State) {
 function townOk(t: any) {
   if (!t || typeof t !== 'object' || !integer(t.next, 1e9, 1) || !integer(t.lv, 9, 1)) return false
   if (!list(t.road, (c) => integer(c, COLS * ROW1), 4000)) return false
+  // 1.19.0: happiness, wishes, litter, wishes granted, the glow of the last one.
+  if (!number(t.joy, 100) || !integer(t.done) || !number(t.boost, 1e4)) return false
+  if (!list(t.wish, (w) => !!w && integer(w.g, goods.length - 1) && integer(w.n, 1000, 1) && integer(w.got, w.n) && number(w.t, 1e9), 5)) return false
+  if (!list(t.litter, (c) => integer(c, COLS * ROW1), 200)) return false
   const used = new Set<number>(t.road)
   if (used.size !== t.road.length) return false
   return list(
     t.b,
     (b) => {
-      if (!b || !integer(b.i, 1e9, 1) || !Object.hasOwn(townDef, b.k) || b.k === 'road' || !integer(b.x, COLS) || !integer(b.y, ROW1) || !integer(b.r, 3) || !integer(b.n, townDef[b.k].home)) return false
+      if (!b || !integer(b.i, 1e9, 1) || !Object.hasOwn(townDef, b.k) || b.k === 'road' || !integer(b.x, COLS) || !integer(b.y, ROW1) || !integer(b.r, 3) || !integer(b.n, townDef[b.k].home) || !number(b.p, 1)) return false
       for (const c of cellsOf(b)) {
         if (used.has(c)) return false
         used.add(c)
@@ -574,6 +578,15 @@ function up11(o: any): any {
 function up13(o: any): any {
   return { ...o, version: 14, town: freshTown() }
 }
+// Version 14 → 15 (1.19.0, the town grows): happiness, wishes, litter; what is already built is finished.
+function up14(o: any): any {
+  const t = o.town && typeof o.town === 'object' ? o.town : freshTown()
+  return {
+    ...o,
+    version: 15,
+    town: { ...freshTown(), ...t, b: (Array.isArray(t.b) ? t.b : []).map((b: any) => ({ ...b, p: 1 })), joy: 50, wish: [], litter: [], done: 0, boost: 0 },
+  }
+}
 function up12(o: any): any {
   const s: any = { ...o, version: 13, open: Array.isArray(o.open) ? [...o.open] : [], mount: 0, ride: false, chests: [], picnic: 0, found: {}, daynight: true, weather: true, minimap: true }
   const need = (g: string) => !s.open.includes(g) && s.open.push(g)
@@ -599,6 +612,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 11) s = up11(s)
     if (s && s.version === 12) s = up12(s)
     if (s && s.version === 13) s = up13(s)
+    if (s && s.version === 14) s = up14(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

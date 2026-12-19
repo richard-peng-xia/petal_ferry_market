@@ -755,6 +755,16 @@ hire('z.h.bkeep', 8, 6, 4.6, 'z.bkeep', { group: 'z.bakery' })
 shelf('z.fshelf', 8, 2, 4.6, [5, 55, 56], { group: 'z.florist', key: 's.zflorist' })
 till('z.ftill', 8, 4, 4.6, 'z.fshelf', { group: 'z.florist' })
 hire('z.h.fkeep', 8, 6, 4.6, 'z.fkeep', { group: 'z.florist' })
+// 1.19.0: a homeware shop (clay cups, yarn, scarves) and a sweet shop (sugar paintings, milk tea, jam toast).
+shelf('z.hshelf', 8, 2, 4.6, [54, 43, 44], { group: 'z.homeware', key: 's.zhomeware' })
+till('z.htill', 8, 4, 4.6, 'z.hshelf', { group: 'z.homeware' })
+hire('z.h.hkeep', 8, 6, 4.6, 'z.hkeep', { group: 'z.homeware' })
+shelf('z.sshelf', 8, 2, 4.6, [27, 41, 37], { group: 'z.sweets', key: 's.zsweets' })
+till('z.still', 8, 4, 4.6, 'z.sshelf', { group: 'z.sweets' })
+hire('z.h.skeep', 8, 6, 4.6, 'z.skeep', { group: 'z.sweets' })
+// The town's builder and street cleaner hire on the square.
+hire('z.h.build', 8, 2.3, 10.9, 'z.build')
+hire('z.h.sweep', 8, 6.7, 10.9, 'z.sweep')
 scenery('f.castle', 5, 62, 13.0, 'sc.rock')
 scenery('f.rocks', 5, 68, 5.35, 'sc.rock')
 scenery('w.mill2', 6, 60, 5.35, 'sc.windmill')
@@ -812,7 +822,7 @@ for (const r of regions) {
 }
 // Shipping staff and dock machines per scene (hire pads and build pads sit on the shore row).
 export const shipCosts = {
-  clerk: [150, 350, 0, 900, 1500, 2200, 2800, 3500, 0],
+  clerk: [150, 350, 600, 900, 1500, 2200, 2800, 3500, 0],
   dock: [0, 300, 450, 800, 1400, 2100, 2600, 3300, 2400],
   belt: [900, 1100, 0, 2700, 0, 6200, 7200, 8500, 0],
   crane: [0, 1300, 2200, 2900, 5200, 6800, 7800, 9500, 6000],
@@ -845,7 +855,7 @@ export type Job = {
   r: number
   key: string // job title key
   who: string // helper name key
-  kind: 'carry' | 'attend' | 'tend'
+  kind: 'carry' | 'attend' | 'tend' | 'town' // town: the town's builder and street cleaner (1.19.0)
   routes: [string, string][]
   at: string
   targets: Kind[]
@@ -869,7 +879,7 @@ const jobTypes: Record<string, JobType> = {
   'job.dough': 'kitchen', 'job.steamer': 'kitchen', 'job.runner': 'shop',
   'job.potter': 'craft', 'job.kilner': 'craft', 'job.potclerk': 'shop',
   'job.miller': 'farm', 'job.puller': 'kitchen',
-  'job.keeper': 'shop',
+  'job.keeper': 'shop', 'job.builder': 'craft', 'job.sweeper': 'inn', 'job.deliver': 'ship',
 }
 const job = (
   id: string,
@@ -1089,6 +1099,12 @@ job('w.ncash', 6, 'job.cash', 'npc.wncash', 'attend', 2400, 70, { x: 59.6, y: 11
 // The town's shopkeepers (1.18.0); their place moves with the shop (town.ts).
 job('z.bkeep', 8, 'job.keeper', 'npc.bkeep', 'attend', 1800, 71, { x: 4, y: 5.2 }, { at: 'z.btill', need: 'z.bakery' })
 job('z.fkeep', 8, 'job.keeper', 'npc.fkeep', 'attend', 1800, 72, { x: 4, y: 5.2 }, { at: 'z.ftill', need: 'z.florist' })
+job('z.hkeep', 8, 'job.keeper', 'npc.hkeep', 'attend', 2200, 75, { x: 4, y: 5.2 }, { at: 'z.htill', need: 'z.homeware' })
+job('z.skeep', 8, 'job.keeper', 'npc.skeep', 'attend', 2600, 76, { x: 4, y: 5.2 }, { at: 'z.still', need: 'z.sweets' })
+// 1.19.0: the builder finishes building sites four times as fast; the street cleaner sweeps the litter
+// that a busy town leaves on its roads (both walk the town on their own, see game.ts townHelper).
+job('z.build', 8, 'job.builder', 'npc.builder', 'town', 2000, 73, { x: 2.3, y: 10.3 })
+job('z.sweep', 8, 'job.sweeper', 'npc.sweeper', 'town', 1600, 74, { x: 6.7, y: 10.3 })
 job('f.fish', 5, 'job.fisher', 'npc.fisher', 'carry', 2000, 28, { x: 6, y: 7 }, {
   routes: [
     ['f.net', 'f.grill'],
@@ -1162,6 +1178,8 @@ for (const r of regions) {
     job(pre + '.dock', r.id, 'job.docker', 'npc.dock' + r.id, 'carry', shipCosts.dock[r.id], 47 + r.id, { x: r.pier + 4.6, y: 13.5 }, { routes, need: 'r1' })
   }
 }
+// (In the town, 1.19.0, the dock worker is its deliverer: the same work, a town name.)
+for (const j of jobs) if (j.id === 'z.dock') j.key = 'job.deliver'
 export const jobById = Object.fromEntries(jobs.map((j) => [j.id, j])) as Record<string, Job>
 // Animal pens (1.12.0): where the estate's animals wander once their group is open. Positions are not
 // saved; the animals are born in their pen when a scene is shown.

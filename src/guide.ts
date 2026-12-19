@@ -176,6 +176,10 @@ export function guide(m: Market): Hint {
     if (!tw.road.length && !tw.b.length) return h('g.town.start')
     if (tw.b.some((b) => !m.townWorks(b))) return h('g.town.road')
     if (!tw.b.some((b) => townDef[b.k].shop) && tw.b.length) return h('g.town.shop')
+    // 1.19.0: a messy street, sites waiting, an unhappy town.
+    if (tw.litter.length >= 6 && !s.hired['z.sweep']) return h('g.town.sweep', 'z.h.sweep')
+    if (tw.b.filter((b) => b.p < 1).length >= 2 && !s.hired['z.build']) return h('g.town.build', 'z.h.build')
+    if (tw.joy < 45 && tw.b.some((b) => b.n > 0)) return h('g.town.joy')
   }
   // The next purchase.
   const pad = nextPad(m)

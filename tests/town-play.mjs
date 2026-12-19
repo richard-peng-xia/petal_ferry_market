@@ -150,7 +150,8 @@ try {
   await until((x) => x.ghost.startsWith('bakery'), 3000)
   await ghostTo(22, 8)
   await tap('#bok')
-  await until((x) => x.open.split(',').includes('z.bakery'), 3000)
+  // (1.19.0: it goes up as a building site first and opens when finished.)
+  await until((x) => x.open.split(',').includes('z.bakery'), 15000)
   await tap('#bcancel')
   console.log('PASS ghost red on the square and refused, green by the road, built with ✓; panning placed nothing')
   // 4. Select, turn, move, remove, undo.
@@ -183,7 +184,7 @@ try {
   await tap('#bdone')
   await until((x) => x.build === '', 3000)
   // 5. The town alive: hire the shopkeeper, stock arrives, residents move in and walk.
-  await wait(9000)
+  await wait(12000)
   const live = await state()
   assert(num(live, 'res') >= 12, 'residents moved in: ' + live.town)
   await dbg()

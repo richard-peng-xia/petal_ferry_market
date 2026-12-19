@@ -125,11 +125,14 @@ try {
       const end = Date.now() + 38000
       let best = null
       while (Date.now() < end) {
-        await wait(2500)
-        const x = await state()
-        fps.push(+x.fps)
-        const sold = sta(x, byId[shop.till].use)
-        if (sold && sold.i.filter((v) => v > 0).length >= 2 && !best) best = x
+        // (The counter is looked at every half second: customers empty it fast.)
+        for (let k = 0; k < 5; k++) {
+          await wait(500)
+          const x = await state()
+          const sold = sta(x, byId[shop.till].use)
+          if (sold && sold.i.filter((v) => v > 0).length >= 2 && !best) best = x
+        }
+        fps.push(+(await state()).fps)
       }
       const x = await state()
       const queue = +(x.guests || 0)
