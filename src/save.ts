@@ -284,10 +284,46 @@ function prune(o: any) {
   if (Array.isArray(o.open)) o.open = o.open.filter((g: unknown) => typeof g === 'string')
   if (refund > 0 && Number.isFinite(o.cash)) o.cash = Math.round(o.cash + refund)
 }
+// Before 1.21.1 a road cell counted as free when placing, so a road could be laid twice on one cell and a
+// building could go on a road. Either made the whole save fail its check. Heal it: one road per cell, and
+// a building keeps its spot while the road under it is lifted (its price refunded).
+function healTown(o: any) {
+  const t = o.town
+  if (!t || typeof t !== 'object' || !Array.isArray(t.road) || !Array.isArray(t.b)) return
+  const under = new Set<number>()
+  for (const b of t.b) if (b && Object.hasOwn(townDef, b.k)) for (const c of cellsOf(b)) under.add(c)
+  const seen = new Set<number>()
+  let lifted = 0
+  t.road = t.road.filter((c: unknown) => {
+    if (typeof c !== 'number' || seen.has(c)) return false
+    seen.add(c)
+    if (under.has(c)) {
+      lifted++
+      return false
+    }
+    return true
+  })
+  if (lifted && Number.isFinite(o.cash)) o.cash = Math.round(o.cash + lifted * townDef.road.cost)
+  // Two buildings on one cell (not expected, but never let it cost the whole save): the later one moves
+  // out, refunded in full.
+  const used = new Set<number>()
+  t.b = t.b.filter((b: any) => {
+    if (!b || !Object.hasOwn(townDef, b.k)) return true
+    const cells = cellsOf(b)
+    if (cells.some((c) => used.has(c))) {
+      if (Number.isFinite(o.cash)) o.cash = Math.round(o.cash + townDef[b.k].cost)
+      return false
+    }
+    for (const c of cells) used.add(c)
+    return true
+  })
+  if (Number.isInteger(t.next)) for (const b of t.b) if (b && Number.isInteger(b.i) && b.i >= t.next) t.next = b.i + 1
+}
 export function repair<T>(s: T): T {
   const o = s as any
   if (!o || typeof o !== 'object' || !o.st || typeof o.st !== 'object') return s
   prune(o)
+  healTown(o)
   const cols = o.cols && typeof o.cols === 'object' ? o.cols : {}
   for (const [id, a] of Object.entries(o.st) as [string, any][]) {
     const p = byId[id]
@@ -838,7 +874,8 @@ export class Archive {
         // 'previous' when this build can read it, else aside as 'lost' so it is never silently
         // overwritten. (Same-version saves skip this, so autosaves stay cheap.)
         else if (old && old.s && typeof old.s === 'object' && integer(old.s.version, SCHEMA - 1, 1) && readable(old.s)) db.put(old, 'previous')
-        else if (old && old.s && typeof old.s === 'object' && !(integer(old.s.version, 99, 1) && old.s.version === SCHEMA)) {
+        // A same-version save that fails its check is kept aside too (only happens after a bug, so cheap).
+        else if (old && old.s && typeof old.s === 'object') {
           const lost = db.get('lost')
           lost.onsuccess = () => {
             if (!lost.result) db.put({ at: number(old.s.at, 1e14) ? old.s.at : Date.now(), s: old.s }, 'lost')

@@ -118,7 +118,10 @@ export function why(t: Town, k: string, x: number, y: number, r: number, ignore 
       const c = cell(xx, yy)
       if (squareCells.has(c)) return 'square'
       const o = at.get(c)
-      if (o !== undefined && o !== ignore) return 'taken'
+      // (Road cells are -1 in the occupancy map: always taken. `ignore` only lets a building being moved
+      // overlap its own old spot. Before 1.21.1 a road counted as free, so roads could be laid twice and
+      // buildings put on roads; the save then failed its check and the game fell back to an older one.)
+      if (o !== undefined && (o < 0 || o !== ignore)) return 'taken'
     }
   return ''
 }
