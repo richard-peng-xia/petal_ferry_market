@@ -198,6 +198,8 @@ Machine upgrades cost 0.6× then 1.1× the build price. Belts pull from a source
 | 煎饺 fried dumplings | raw dumplings (饺子铺) | 1.2 s | 24 each, 4 per pan |
 | 汤圆 sweet rice balls | dough + malt sugar (饺子铺) | 1.4 s | 18 each, 5 per pot |
 | 陶杯 clay cup | cup blank, 8-place kiln (陶艺坊) | 4.5 s per firing | 14 each, 16 per full kiln |
+| (town) 早点铺 bread / jam / milk | shipped in | — | 48 / 22 / 18, ×1.7 in the town |
+| (town) 花店 bouquets / flower pots / vases | shipped in | — | 12 / 18 / 40, ×1.7 in the town |
 | 花盆 flower pot | 2 clay (陶艺坊) | 1.0 s | 18 each, 3 per press |
 | 插花瓶 flower vase | cup + bouquet (陶艺坊) | 1.2 s | 40 each, 4 per bouquet |
 | 阳春面 plain noodle soup | noodle portion (拉面馆) | 0.8 s | 30 a bowl, 2 per portion |
@@ -479,6 +481,54 @@ Routing (142 routes in all, none without a job); the noodle house's rows:
 | 风车面包村 | 小葱 | 葱地 | 葱油锅 | 拉面师傅 | — |
 | 风车面包村 | 鸭蛋 | 到货区 | 鸡蛋面锅 | 码头搬运工 | 码头吊臂、码头小推车 |
 
+### 7i. Two new kinds of scene: designs (1.18.0)
+
+Both new scenes play differently from the shop-and-carry scenes, stay cozy (no timers that punish, nothing violent, losing only ever costs a little of what was produced), and tie into the rest of the island through the boat.
+
+#### A. 小镇建造 The Town (built in 1.18.0–1.19.0)
+
+**Layout.** Scene 9 (`TOWN = 8`), 90 tiles of open meadow reached by ferry from the tea terraces. The player arrives at a cobbled town square by the pier (bottom left) with a notice board; the main street runs along the shore to the passenger dock. Everything else is an empty soft grid of one-tile cells (rows 4–12), opened eastwards as the town grows: 34 cells at level 1, then 50, 66 and the whole meadow. Trees ring the top and the far end; wildflowers line the shore.
+
+**Core loop.** Build mode → lay roads from the square → put homes beside them → residents move in (one every moment, only into homes a road reaches) → residents walk the roads to the town's shops and buy → coins → more homes and shops → the town levels up (by residents in 1.18.0; by residents and happiness from 1.19.0), opening more land and bigger buildings. In 1.19.0: decorations and parks raise happiness nearby, happy residents spend more and attract more; residents ask for goods from the other scenes; town staff let it run alone.
+
+**Build mode (iPad, one finger).** 建造 (above 伙伴, only in the town) opens a bar of building cards (picture, name, price; locked kinds show the level they need). Tapping a card puts a ghost of the building in the middle of the view. Dragging the ghost (anywhere on it or by the big round handle above it) moves it; it snaps to the grid; its footprint cells are green where it fits and red where it does not (on the square, on something else, past the opened land, a kind not unlocked, not enough coins). A tap on the map moves the ghost there. Nothing is built until the big ✓ button: dragging anywhere else pans the view, so scrolling the map can never place anything. After ✓ the ghost stays out one footprint further on, so a row of houses is ✓ ✓ ✓. A road ghost paints: dragging it lays a stroke of cells (always joined side to side), ✓ lays them all as one action. Tapping a building selects it (its cells light up): 移动 picks it up as a ghost (✓ puts it down), 旋转 turns it a quarter (homes) or mirrors it (shops), 拆除 takes it down for 80 % of its price. 撤销 takes back the last action (placing is refunded in full; up to 30 actions this session). 完成 leaves build mode.
+
+**Buildings (1.18.0).** Road (1 cell, 50), cottage (2×2, houses 3, 1,000), townhouse (3×2, houses 8, level 2, 4,000), apartment block (3×3, houses 20, level 3, 12,000), 早点铺 breakfast shop (4×2, 7,500) and 花店 florist (4×2, 9,000). A building works once a road beside it (or the square) leads to the square; until then 缺路 floats over it and nobody moves in. Each shop can be built once.
+
+**Shops.** A shop is a counter and a till (stations, painted into the shop's front) and its shopkeeper's hire pad; they move with the building, so the existing systems all apply: the landing pile and the town's dock worker stock them, queues form on the road in front, the shopkeeper (or the player) serves, 需要雇佣 lines show what is missing. Each sells three goods shipped in from the other scenes, each of them sold in at most two places: 早点铺 bread (windmill village), strawberry jam and milk (village); 花店 daisy bouquets (village), flower pots and flower vases (pottery studio). Shipped goods fetch the town's premium (×1.7).
+
+**Residents.** Homes fill one resident every 1.2 s. Shoppers come out of homes (weighted by who lives there), walk the roads (a breadth-first route over road cells, then the last step to the counter), queue, buy, and walk home. The more residents, the more often one comes out (every 26 ÷ (residents + 1) seconds, at most 4 + residents ÷ 2 out at once).
+
+**Connection to the island.** The town makes nothing: everything it sells comes by boat, so it pulls on the whole supply chain (more clerks, more boat trips). From 1.19.0 its residents ask for specific goods.
+
+**Unlock.** The tea terraces' new ferry (渡口 on its shore): 300 items sold in the tea terraces and 150,000 coins. Shown on the world map and as the next goal once the tea terraces are done.
+
+**What makes it fun.** A blank meadow that becomes the player's own place; immediate feedback (bounce, dust, hearts and +1 as people move in, the town square filling with walkers); short placing actions with a forgiving undo; lights in the windows at night.
+
+**Save.** Schema 14: `town = { b: [{ i, k, x, y, r, n }], road: [cell], next, lv }`. Validation checks kinds, cells inside the grid, no two things on one cell, residents within each home's room. Saves before 1.18.0 get an empty town; the per-scene counters grow by one. The undo history is not saved.
+
+#### B. 守护田园 Cozy Defense (built in 1.20.0–1.21.0)
+
+**Layout.** Scene 10, a wide valley reached by a second ferry from the windmill village. On the east side a big golden pumpkin field with a red storehouse; three winding dirt paths come in from the woods (top left), the hills (left) and under the fence (bottom left) and meet at the field. Soft grid cells beside the paths take defenses; the paths themselves stay free.
+
+**Core loop.** Between waves the player places and upgrades defenses beside the paths (same build mode as the town: drag, snap, green/red, move, sell for 80 %, undo). 下一波 starts a wave; pests walk (or fly) the paths toward the field; defenses frighten them; a frightened pest runs back off the map with a puff and a squeak and drops coins. A pest that reaches the field takes a pumpkin and leaves with it. A wave ends when every pest has run off or left; a fully defended wave gives a bonus (coins and a cartful of pumpkins) with a fanfare. The field grows pumpkins all the time; the storehouse keeps them; they ship out by boat.
+
+**Pests (gentle).** Crows fly straight over the paths (fast, flimsy), rabbits hop the paths (medium), moles dig under (only cats and net traps can catch them), field mice come in swarms (small, many). Each has "fright" instead of health.
+
+**Defenses.** Scarecrow (frightens crows and rabbits around it), sprinkler (soaks and slows everything in a circle), watchdog (runs at the nearest pest), cat (pounces on mice and moles), bee hive (a buzzing cloud over the path), net trap (catches the first few pests to cross, then resets), wind chime (everything nearby walks slower). Each has three levels.
+
+**Connection to the island.** Upgrades cost coins and goods shipped in: bee hives want honey jars, cats want dried fish treats, the watchdog wants grilled fish, the scarecrow wants a scarf. The pumpkins (a new product, 金南瓜) are sold at the town's breakfast shop and used at one workshop (decided in 1.20.0), so the defense feeds the town.
+
+**Gentle difficulty.** Losing a wave costs only pumpkins, never buildings, levels or coins; the next wave is never forced (a clear wave counter and a 下一波 button), with an option for waves to come on their own every so often. Waves grow by count and mix, not by unfair speed.
+
+**Unlock.** The windmill village's second ferry: 300 items sold there and 120,000 coins.
+
+**What makes it fun.** Big waves streaming in, a satisfying chain of puffs and squeaks as they turn tail, coins bursting out, a cheerful fanfare for a clean wave; planning where a cat or a hive goes; seeing the field stay full.
+
+**A light link with the town (considered).** Rabbits might now and then nibble the town's flower beds; kept out unless it stays fun and never stressful.
+
+**Performance (both scenes).** Every building, road tile and pest uses the scene's pooled images (no new objects per frame), only what is near the camera is drawn, building pictures are cached per kind/turn/night, and scenes the player is not in run a light simulation (residents walk in straight lines off screen).
+
 All pad, hire, machine, gate and upgrade costs in this document are the 1.1–1.3 base values; the game multiplies them by `ECON = 2.5` since 1.4.0 (e.g. the cashier costs 150, the first gate 9,000), and older saves convert their cash by the same factor.
 
 Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, honeycomb 2 per 6 s, mint 2 per 4 s, mum 2 per 6 s, osm 2 per 8 s (herbs grow at 0.3× when dry; water lasts 75 s), well 2 per 0.6 s, lotus 3 per 4 s (cap 16), flour 1 per 4 s, paper 1 per 2.4 s, coloured paper 2 per 3.5 s, candle 1 per 5 s, sugar 2 per 4 s.
@@ -494,7 +544,8 @@ Sources: flowers 2 per 3.4 s (cap 12), eggs 2 per 4.2 s, berries 2 per 5 s, hone
 | 花灯夜市 | 糖画摊 4,000 · 花灯树 3,000 · 彩旗 2,400 · 长椅 2,000 · **饺子铺 9,000 · 煎饺·汤圆 5,000** | |
 | 渔港码头 | 晒鱼场 5,000 · 彩旗 3,500 · 灯柱 4,000 · 长椅 3,000 | |
 | 风车面包村 | 果酱面包坊 7,000 · 彩旗 3,600 · 花盆 4,200 · 长椅 4,000 · **拉面馆 14,000 · 葱油·鸡蛋面 8,000** | |
-| 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 | |
+| 茶山梯田 | 高坡茶园 9,000 · 蜜茶台 11,000 · 第三张茶桌 8,000 · 灯柱 4,500 · 小鸟水盆 4,000 · 长椅 4,200 · **渡口 → 小镇 60,000** | |
+| 小镇 | built freely: road 20 a cell · cottage 400 · townhouse 1,600 · apartment 4,800 · 早点铺 3,000 · 花店 3,600 (base values; ×2.5 in game) | |
 
 Decorations raise reputation (more customers) and are deliberately the most expensive items in each scene.
 

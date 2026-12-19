@@ -3,7 +3,7 @@ import { build } from 'esbuild'
 const [{ text }] = (
   await build({
     stdin: {
-      contents: "export * from './src/game';export * from './src/save';export * from './src/data';export * from './src/guide';export { blocked } from './src/paths';",
+      contents: "export * from './src/game';export * from './src/save';export * from './src/data';export * from './src/guide';export { blocked } from './src/paths';export * as T from './src/town';",
       resolveDir: process.cwd(),
     },
     bundle: true,

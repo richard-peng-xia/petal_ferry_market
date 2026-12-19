@@ -1,5 +1,22 @@
 import { path, blocked, minX, minY, maxY } from './paths'
 import {
+  TOWN,
+  townDef,
+  freshTown,
+  why as townWhy,
+  linkedRoads,
+  linked as townLinked,
+  doorOf,
+  residents as townResidents,
+  levelFor,
+  applyLayout,
+  roadPath,
+  COLS,
+  size as townSize,
+  type Building,
+  type Town,
+} from './town'
+import {
   t,
   byId as P,
   stations,
@@ -109,8 +126,15 @@ export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<s
 // One thing a migration moved or refunded: item g × n taken from station `from`, put on station
 // `to` ('' when refunded) for `cash` coins. Shown once on the next launch.
 export type Tidy = { g: number; n: number; from: string; to: string; cash: number }
+// A town build action that can be undone (1.18.0).
+export type TownAct =
+  | { t: 'add'; i: number; cost: number }
+  | { t: 'roads'; cells: number[]; cost: number }
+  | { t: 'move'; i: number; x: number; y: number; r: number }
+  | { t: 'del'; b: Building; refund: number }
+  | { t: 'unroad'; cells: number[]; refund: number }
 export const fresh = () => ({
-  version: 13,
+  version: 14,
   at: Date.now(),
   cash: 0,
   region: 0,
@@ -171,6 +195,7 @@ export const fresh = () => ({
   daynight: true, // day and night tint
   weather: true, // light rain now and then (it also waters the herbs)
   minimap: true, // minimap in the corner
+  town: freshTown() as Town, // the town the player builds (1.18.0)
 })
 // A shelf, crate or landing pile saved by an older build can have fewer slots than today's item list.
 // Pad with zeros and replace anything that is not a count, so a grown list never poisons the state.
@@ -228,6 +253,8 @@ export const autoRules: string[][][] = [
   [['f.cash', 'f.selfpay'], ['f.fish', 'f.belt1'], ['f.cook']],
   [['w.cash', 'w.selfpay'], ['w.farm', 'w.belt1'], ['w.baker']],
   [['c.cash', 'c.selfpay'], ['c.pick', 'c.belt1', 'c.cable'], ['c.roast'], ['c.server']],
+  // The town (1.18.0): someone brings the shipped goods from the landing pile to the shops.
+  [['z.dock', 'z.crane']],
 ]
 // Wind strength for the windmill village: a slow swell between 0.6× and 1.8×.
 export const windFactor = (s: State) => 0.6 + 1.2 * (0.5 + 0.5 * Math.sin(s.wind))
@@ -309,7 +336,10 @@ export class Market {
   rain() {
     return !this.s.weather ? 0 : this.forceRain ? 1 : rainLevel(this.now())
   }
-  constructor(public s: State) {}
+  constructor(public s: State) {
+    // (Older saves pass through here during their migration, before they have a town.)
+    applyLayout(s.town || freshTown())
+  }
   get max() {
     return capacity(this.s.up[0])
   }
@@ -633,6 +663,7 @@ export class Market {
     s.wind = (s.wind + dt / 30) % (Math.PI * 2)
     this.dispatch -= dt
     for (const j of jobs) if (s.hired[j.id]) this.helper(j, dt)
+    if (this.regionOpen(TOWN) && s.town) this.townStep(dt)
     if (this.dispatch <= 0) this.dispatch = 0.2
     for (let i = s.drops.length - 1; i >= 0; i--) {
       const c = s.drops[i]
@@ -1368,6 +1399,194 @@ export class Market {
   invalidate() {
     this.destCache.clear()
   }
+  // The town (1.18.0) --------------------------------------------------------------------------------
+  // Build actions change `s.town`; each can be undone (the last 30, this session). Roads are cells; every
+  // other building an entry with a footprint. A shop's stations follow its building (applyLayout).
+  private undoStack: TownAct[] = []
+  private roadCache: Set<number> | null = null
+  private moveInT = 0
+  // Road cells (with the square) that lead to the square.
+  townRoads() {
+    return (this.roadCache ||= linkedRoads(this.s.town))
+  }
+  townWorks(b: Building) {
+    return townLinked(b, this.townRoads())
+  }
+  townShopWorks(group: string) {
+    const b = this.s.town.b.find((q) => townDef[q.k]?.shop === group)
+    return !!b && this.townWorks(b)
+  }
+  // Residents living in homes a road leads to (the ones who come out to shop).
+  townPeople() {
+    return this.s.town.b.reduce((a, b) => a + (townDef[b.k]?.home && b.n && this.townWorks(b) ? b.n : 0), 0)
+  }
+  // The road in front of a home people of guest `id` live in (weighted by how many live there).
+  townHome(id: number) {
+    const homes = this.s.town.b.filter((b) => townDef[b.k]?.home && b.n && this.townWorks(b))
+    const total = homes.reduce((a, b) => a + b.n, 0)
+    if (!total) return
+    let k = (id * 7919) % total
+    for (const b of homes) {
+      if (k < b.n) return doorOf(b, this.townRoads())
+      k -= b.n
+    }
+  }
+  townCan(k: string, x: number, y: number, r: number, ignore = -1) {
+    const d = townDef[k]
+    if (d?.shop && this.s.town.b.some((b) => b.k === k && b.i !== ignore)) return 'once' as const
+    return townWhy(this.s.town, k, x, y, r, ignore)
+  }
+  private townChanged() {
+    this.roadCache = null
+    applyLayout(this.s.town)
+    this.legs.clear()
+    this.solidCache.clear()
+    this.visibleCache.clear()
+    this.gapCache.clear()
+    this.invalidate()
+    this.commit()
+  }
+  private pushAct(a: TownAct) {
+    this.undoStack.push(a)
+    if (this.undoStack.length > 30) this.undoStack.shift()
+  }
+  get canUndo() {
+    return this.undoStack.length > 0
+  }
+  // Centre of a building's footprint, for effects.
+  townSpot(b: { k: string; x: number; y: number; r: number }) {
+    const [w, h] = townSize(townDef[b.k], b.r)
+    return { x: b.x + w / 2, y: b.y + h }
+  }
+  townBuild(k: string, x: number, y: number, r: number) {
+    const d = townDef[k]
+    if (!d || k === 'road' || this.townCan(k, x, y, r) || this.s.cash < d.cost) return false
+    this.s.cash -= d.cost
+    const b: Building = { i: this.s.town.next++, k, x, y, r: d.turn ? r % 4 : r === 2 ? 2 : 0, n: 0 }
+    this.s.town.b.push(b)
+    if (d.shop && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    this.pushAct({ t: 'add', i: b.i, cost: d.cost })
+    this.townChanged()
+    this.effect('built', this.townSpot(b), b.i, TOWN)
+    return true
+  }
+  // Lay road on these cells (the ones that are free and affordable); one undo for all of them.
+  townRoad(cells: number[]) {
+    const d = townDef.road
+    const done: number[] = []
+    for (const c of [...new Set(cells)]) {
+      if (this.s.cash < d.cost) break
+      const x = c % COLS,
+        y = Math.floor(c / COLS)
+      if (this.townCan('road', x, y, 0)) continue
+      this.s.cash -= d.cost
+      this.s.town.road.push(c)
+      done.push(c)
+    }
+    if (!done.length) return 0
+    this.pushAct({ t: 'roads', cells: done, cost: d.cost * done.length })
+    this.townChanged()
+    this.effect('paved', { x: (done[done.length - 1] % COLS) + 0.5, y: Math.floor(done[done.length - 1] / COLS) + 1 }, done.length, TOWN)
+    return done.length
+  }
+  townMove(i: number, x: number, y: number, r: number) {
+    const b = this.s.town.b.find((q) => q.i === i)
+    if (!b) return false
+    const d = townDef[b.k]
+    const turn = d.turn ? r % 4 : r === 2 ? 2 : 0
+    if (this.townCan(b.k, x, y, turn, i)) return false
+    if (b.x === x && b.y === y && b.r === turn) return true
+    this.pushAct({ t: 'move', i, x: b.x, y: b.y, r: b.r })
+    ;[b.x, b.y, b.r] = [x, y, turn]
+    this.townChanged()
+    this.effect('built', this.townSpot(b), b.i, TOWN)
+    return true
+  }
+  // Remove a building (most of its price back: 80 %). Its residents move out; a shop closes, its stock
+  // stays in its stations for when it is built again.
+  townRemove(i: number) {
+    const k = this.s.town.b.findIndex((q) => q.i === i)
+    if (k < 0) return false
+    const b = this.s.town.b[k]
+    const d = townDef[b.k]
+    const refund = Math.round(d.cost * 0.8)
+    this.s.town.b.splice(k, 1)
+    if (d.shop) this.s.open = this.s.open.filter((g) => g !== d.shop)
+    this.s.cash += refund
+    this.pushAct({ t: 'del', b: { ...b }, refund })
+    this.townChanged()
+    this.effect('razed', this.townSpot(b), refund, TOWN)
+    return true
+  }
+  townUnroad(c: number) {
+    const k = this.s.town.road.indexOf(c)
+    if (k < 0) return false
+    const refund = Math.round(townDef.road.cost * 0.8)
+    this.s.town.road.splice(k, 1)
+    this.s.cash += refund
+    this.pushAct({ t: 'unroad', cells: [c], refund })
+    this.townChanged()
+    this.effect('razed', { x: (c % COLS) + 0.5, y: Math.floor(c / COLS) + 1 }, refund, TOWN)
+    return true
+  }
+  // Take back the last build action (placing refunds in full).
+  townUndo() {
+    const a = this.undoStack.pop()
+    if (!a) return false
+    const t = this.s.town
+    if (a.t === 'add') {
+      const k = t.b.findIndex((q) => q.i === a.i)
+      if (k >= 0) {
+        const d = townDef[t.b[k].k]
+        if (d.shop) this.s.open = this.s.open.filter((g) => g !== d.shop)
+        t.b.splice(k, 1)
+        this.s.cash += a.cost
+      }
+    } else if (a.t === 'roads') {
+      t.road = t.road.filter((c) => !a.cells.includes(c))
+      this.s.cash += a.cost
+    } else if (a.t === 'move') {
+      const b = t.b.find((q) => q.i === a.i)
+      if (b && !this.townCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+    } else if (a.t === 'del') {
+      const d = townDef[a.b.k]
+      if (this.s.cash < a.refund || this.townCan(a.b.k, a.b.x, a.b.y, a.b.r)) {
+        this.undoStack.push(a)
+        return false
+      }
+      this.s.cash -= a.refund
+      t.b.push({ ...a.b })
+      if (d.shop && !this.s.open.includes(d.shop)) this.s.open.push(d.shop)
+    } else if (a.t === 'unroad') {
+      if (this.s.cash < a.refund) {
+        this.undoStack.push(a)
+        return false
+      }
+      for (const c of a.cells) if (!t.road.includes(c) && !this.townCan('road', c % COLS, Math.floor(c / COLS), 0)) t.road.push(c)
+      this.s.cash -= a.refund
+    }
+    this.townChanged()
+    this.effect('undo', this.s.player, -1, TOWN)
+    return true
+  }
+  // Residents move in, one every moment, into homes a road leads to; the town grows a level as it fills.
+  private townStep(dt: number) {
+    const t = this.s.town
+    this.moveInT -= dt
+    if (this.moveInT > 0) return
+    this.moveInT = 1.2
+    const home = t.b.find((b) => townDef[b.k]?.home && b.n < townDef[b.k].home && this.townWorks(b))
+    if (home) {
+      home.n++
+      this.effect('movein', this.townSpot(home), home.n, TOWN)
+    }
+    const lv = levelFor(townResidents(t))
+    if (lv > t.lv) {
+      t.lv = lv
+      if (this.s.region === TOWN) this.notice('msg.townlv', { n: lv })
+      this.effect('townlv', this.s.player, lv, TOWN)
+    }
+  }
   // How many more of item g all destinations together could take from a crate right now.
   shipRoom(g: number, from: number) {
     return this.destinations(g, from).reduce((a, d) => a + d.room, 0)
@@ -1755,6 +1974,8 @@ export class Market {
   private flows(r: number) {
     const out: Station[] = []
     for (const p of this.visible(r)) {
+      // (In the town a shop serves only once a road leads to it.)
+      if (r === TOWN && !this.townShopWorks(p.group)) continue
       if (p.kind === 'till' || p.kind === 'desk') out.push(p)
       if (p.kind === 'pass') out.push(p)
     }
@@ -1765,7 +1986,8 @@ export class Market {
       flows = this.flows(r)
     if (!flows.length) return false
     const mine = s.guests.filter((g) => g.r === r)
-    const cap = Math.min(maxGuests, 10 + 2 * rep(s))
+    const people = r === TOWN ? this.townPeople() : 0
+    const cap = r === TOWN ? Math.min(maxGuests, 4 + Math.ceil(people / 2)) : Math.min(maxGuests, 10 + 2 * rep(s))
     if (!force && mine.length >= cap) return false
     const waiting = mine.filter((g) => g.st <= 3).length
     if (!force && waiting >= 16) return false
@@ -1774,7 +1996,7 @@ export class Market {
       roll = Math.random()
     const tip = id % 11 === 0 ? 1 : id % 17 === 0 ? 2 : 0
     // Customers of a shop in the open land (1.15.0) come in from the east edge of the scene.
-    const door = this.door(r, flow)
+    const door = this.door(r, flow, false, id)
     const g: Guest = {
       id,
       r,
@@ -1805,7 +2027,11 @@ export class Market {
     if (s.spawn[r] <= 0) {
       // An open shop (1.15.0) brings its own customers on top of the scene's.
       const open = shops.filter((sh) => sh.r === r && this.isOpen(sh.group)).length
-      const every = (clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)) / (1 + 0.7 * open)
+      // The town's shoppers are its residents: the more there are, the more often one comes out.
+      const every =
+        r === TOWN
+          ? clamp(26 / (this.townPeople() + 1), 0.4, 8) * (this.rushing ? 0.5 : 1)
+          : (clamp(regions[r].spawn / (1 + 0.09 * rep(s)), 0.8, 9) * (this.rushing ? 0.5 : 1)) / (1 + 0.7 * open)
       s.spawn[r] = every * (0.7 + Math.random() * 0.6)
       if (s.firstStock || r > 0 || s.orders) this.spawnGuest(r)
     }
@@ -1928,7 +2154,7 @@ export class Market {
           this.leave(g, false)
         }
       } else if (g.st === 6) {
-        if (this.move(g, this.door(r, flow, true), speed * g.sp, dt, 'g' + g.id, r)) {
+        if (this.move(g, this.door(r, flow, true, g.id), speed * g.sp, dt, 'g' + g.id, r)) {
           s.guests.splice(i, 1)
           this.legs.delete('g' + g.id)
         }
@@ -1937,8 +2163,10 @@ export class Market {
   }
   // Where a customer of this flow comes in and leaves: the scene's entry, or its east edge for a shop in
   // the open land.
-  door(r: number, flow?: Station, leaving = false) {
+  door(r: number, flow?: Station, leaving = false, id = 0) {
     const reg = regions[r]
+    // In the town (1.18.0) people come out of their homes and go back to the same one.
+    if (r === TOWN) return this.townHome(id) || reg.entry
     return flow && flow.x > reg.core ? { x: reg.w - 1.9, y: 12.4 } : leaving ? reg.exit : reg.entry
   }
   private leave(g: Guest, sad: boolean) {
@@ -2042,7 +2270,9 @@ export class Market {
     if (r === this.s.region) {
       let leg = this.legs.get(key)
       if (!leg || leg.tx !== target.x || leg.ty !== target.y) {
-        leg = { tx: target.x, ty: target.y, points: path(o, target, this.solids(r), regions[r].w) }
+        // Town residents (1.18.0) keep to the roads when a road route joins the two places.
+        const road = r === TOWN && key[0] === 'g' ? roadPath(this.s.town, this.townRoads(), o, target) : undefined
+        leg = { tx: target.x, ty: target.y, points: road || path(o, target, this.solids(r), regions[r].w) }
         this.legs.set(key, leg)
       }
       goal = leg.points[0]

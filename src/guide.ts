@@ -1,5 +1,6 @@
 import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, shops, type Station } from './data'
 import { Market, padCost, slots, statOf, LAND_WAIT } from './game'
+import { TOWN, townDef } from './town'
 // The hint always reflects the current situation, so it recovers after any detour.
 export type Hint = { text: string; id: string }
 const h = (k: string, id = '', v: Record<string, string | number> = {}): Hint => ({ text: t(k, v), id })
@@ -168,6 +169,13 @@ export function guide(m: Market): Hint {
     if (r === 5 && !s.sold[5] && !bag.length && !m.sta('f.grill').n) return h('f01', m.sta('f.net').n ? 'f.net' : 'f.grill')
     if (r === 6 && !s.sold[6] && !bag.length && !m.sta('w.oven').n) return h('w01', 'w.wheat')
     if (r === 7 && !s.sold[7] && !bag.length && !m.sta('c.roast').n) return h('c01', 'c.tea1')
+  }
+  // The town (1.18.0): how to start, a house no road reaches, a first shop.
+  if (r === TOWN) {
+    const tw = s.town
+    if (!tw.road.length && !tw.b.length) return h('g.town.start')
+    if (tw.b.some((b) => !m.townWorks(b))) return h('g.town.road')
+    if (!tw.b.some((b) => townDef[b.k].shop) && tw.b.length) return h('g.town.shop')
   }
   // The next purchase.
   const pad = nextPad(m)

@@ -1,7 +1,7 @@
 // Sound effects and background music, all generated with the Web Audio API.
 // Drop files into /audio to replace any of them (see README): music-<track>.mp3
 // and sfx-<name>.mp3 are picked up on the first tap when they exist.
-export const trackNames = ['village', 'hill', 'inn', 'town', 'night', 'pier', 'wind', 'tea']
+export const trackNames = ['village', 'hill', 'inn', 'town', 'night', 'pier', 'wind', 'tea', 'hometown']
 const sfxNames = ['pick', 'put', 'cash', 'unlock', 'gold', 'ready', 'hire', 'build', 'sail', 'pay', 'sad', 'rush', 'tip', 'region', 'ship']
 type Track = {
   bpm: number
@@ -31,6 +31,8 @@ function compose(name: string): Track {
     wind: { bpm: 112, beats: 4, root: 64, chords: [[0, 4, 7], [5, 9, 12], [7, 11, 14], [0, 4, 7]], scale: [0, 2, 4, 5, 7, 9, 12, 14], arp: false, drums: true, wave: 'triangle', padCut: 1600, seed: 83 },
     // Tea terraces: pentatonic and airy, slow and high.
     tea: { bpm: 72, beats: 4, root: 69, chords: [[0, 4, 7], [-3, 0, 4], [-5, -1, 2], [0, 4, 7]], scale: [0, 2, 4, 7, 9, 12, 14, 16], arp: true, drums: false, wave: 'sine', padCut: 900, seed: 97 },
+    // The town the player builds (1.18.0): a bouncy major tune with a walking bass and a light kick.
+    hometown: { bpm: 96, beats: 4, root: 62, chords: [[0, 4, 7], [5, 9, 12], [-3, 0, 4], [7, 11, 14]], scale: [0, 2, 4, 5, 7, 9, 11, 12], arp: true, drums: true, wave: 'triangle', padCut: 1400, seed: 109 },
   }
   const d = defs[name] || defs.village
   const r = rng(d.seed)

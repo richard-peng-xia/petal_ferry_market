@@ -3,17 +3,18 @@ import { fresh, fixSlots, slots, Market, type State, type Tidy } from './game'
 import { byId, jobById, machineById, regions, goods, stations, ECON, boatPeriod, price, crateOf, landOf, makerOf, prefixes, shipCosts } from './data'
 import colsV8 from './cols-v8.json'
 import colsV10 from './cols-v10.json'
+import { townDef, freshTown, COLS, ROW1, cellsOf } from './town'
 
 // Every save carries a schema version. Migrations run one step at a time (1 → 2 → 3 …) and
 // keep any field they do not recognise, so a newer build never throws progress away.
-export const SCHEMA = 13
+export const SCHEMA = 14
 // Accept only finite, bounded snapshots. No imported text is used as markup.
 const integer = (v: unknown, n = 1e9, low = 0): v is number => Number.isSafeInteger(v) && (v as number) >= low && (v as number) <= n
 const number = (v: unknown, n = 1e9, low = 0): v is number => Number.isFinite(v) && (v as number) >= low && (v as number) <= n
 const vector = (a: unknown, n: number, ok: (x: any) => boolean) => Array.isArray(a) && a.length === n && a.every(ok)
 const list = (a: unknown, ok: (x: any) => boolean, max = 5000) => Array.isArray(a) && a.length <= max && a.every(ok)
 const str = (v: unknown, n = 40) => typeof v === 'string' && v.length <= n
-const pos = (p: any) => !!p && number(p.x, 80) && number(p.y, 20)
+const pos = (p: any) => !!p && number(p.x, 120) && number(p.y, 20)
 export function valid(s: State) {
   try {
     const shape = fresh()
@@ -162,11 +163,31 @@ export function valid(s: State) {
       Number.isFinite(s.boat.t) &&
       list(s.boat.cargo, (c) => !!c && integer(c.g, goods.length - 1) && integer(c.to, regions.length - 1, -1), 100) &&
       list(s.drops, (a) => pos(a) && integer(a.r, regions.length - 1) && integer(a.cash, 1e6) && number(a.age, 1e4), 1200) &&
-      list(s.tidy, (a) => !!a && integer(a.g, goods.length - 1) && integer(a.n, 1e6) && str(a.from) && str(a.to) && integer(a.cash, 1e9), 200)
+      list(s.tidy, (a) => !!a && integer(a.g, goods.length - 1) && integer(a.n, 1e6) && str(a.from) && str(a.to) && integer(a.cash, 1e9), 200) &&
+      townOk(s.town)
     )
   } catch {
     return false
   }
+}
+// The town's layout (1.18.0): known kinds on the grid, no two things on one cell, residents within room.
+function townOk(t: any) {
+  if (!t || typeof t !== 'object' || !integer(t.next, 1e9, 1) || !integer(t.lv, 9, 1)) return false
+  if (!list(t.road, (c) => integer(c, COLS * ROW1), 4000)) return false
+  const used = new Set<number>(t.road)
+  if (used.size !== t.road.length) return false
+  return list(
+    t.b,
+    (b) => {
+      if (!b || !integer(b.i, 1e9, 1) || !Object.hasOwn(townDef, b.k) || b.k === 'road' || !integer(b.x, COLS) || !integer(b.y, ROW1) || !integer(b.r, 3) || !integer(b.n, townDef[b.k].home)) return false
+      for (const c of cellsOf(b)) {
+        if (used.has(c)) return false
+        used.add(c)
+      }
+      return b.i < t.next
+    },
+    2000,
+  )
 }
 // Move saved per-item counts from the slot order they were saved in (`from`) to today's order (`to`),
 // by item id, so a reordered or grown list never shifts stock onto the wrong product.
@@ -251,6 +272,8 @@ export function repair<T>(s: T): T {
     for (const k of ['n', 'p', 'w', 't', 'paid', 'm'] as const) if (!Number.isFinite(a[k])) a[k] = k === 'w' ? 1 : 0
   }
   if (!Array.isArray(o.tidy)) o.tidy = []
+  // Per-scene counters grow with the scenes (1.18.0): pad with zeros, never drop anything.
+  for (const k of ['spawn', 'sold']) if (Array.isArray(o[k])) while (o[k].length < regions.length) o[k].push(0)
   for (const k of ['cfg', 'staffCfg', 'beltCfg', 'pet']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}
   stampCols(o)
   return s
@@ -546,6 +569,11 @@ function up11(o: any): any {
 // A save that already opened estate plots gets the parcels they stand on, so nothing disappears. New:
 // the travel mount, discoveries (chests opened, last picnic, finds), and the day, weather and minimap
 // options (all on).
+// Version 13 → 14 (1.18.0, the town): a new scene, so the per-scene counters grow by one (repair pads
+// them); the town starts as an empty meadow. Nothing that exists moves.
+function up13(o: any): any {
+  return { ...o, version: 14, town: freshTown() }
+}
 function up12(o: any): any {
   const s: any = { ...o, version: 13, open: Array.isArray(o.open) ? [...o.open] : [], mount: 0, ride: false, chests: [], picnic: 0, found: {}, daynight: true, weather: true, minimap: true }
   const need = (g: string) => !s.open.includes(g) && s.open.push(g)
@@ -570,6 +598,7 @@ export function migrate(o: any): State | undefined {
     if (s && s.version === 10) s = up10(s)
     if (s && s.version === 11) s = up11(s)
     if (s && s.version === 12) s = up12(s)
+    if (s && s.version === 13) s = up13(s)
     if (s) repair(s)
     return s && valid(s) ? s : undefined
   } catch {

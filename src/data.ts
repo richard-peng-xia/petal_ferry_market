@@ -247,6 +247,22 @@ export const regions: Region[] = [
     pier: 5,
     core: 50,
   },
+  // The town (1.18.0): an open meadow the player builds on, reached from the tea terraces. Its shoppers
+  // are its residents, who come out of their homes (see town.ts), so the entry here is only a fallback.
+  {
+    id: 8,
+    key: 'map.9',
+    w: 90,
+    entry: { x: 4.5, y: 11.6 },
+    exit: { x: 4.5, y: 11.6 },
+    music: 'hometown',
+    cost: 60000,
+    goal: { stat: 'sold', n: 300 },
+    spawn: 2.0,
+    arrive: { x: 5.5, y: 12.4 },
+    pier: 4,
+    core: 90,
+  },
 ]
 export const goalStat = (r: Region) => r.goal.stat
 
@@ -641,6 +657,8 @@ deco('c.d1', 7, 40, 5.35, 'lantern', 4500)
 deco('c.d2', 7, 44, 5.35, 'birdbath', 4000)
 deco('c.d3', 7, 40, 10.2, 'bench', 4200)
 add(base('c.dock', 7, 46, 14.9, 'dock', 'ui.dock', { flat: true }))
+// 1.18.0: the ferry on to the town.
+gate('c.gate', 7, 41, 14.9, 8)
 // Open land east of every scene (1.14.0). The working core keeps its place; the passenger docks moved
 // to the shore. Landmarks the player walks around are solid scenery, painted by wilds() in art.ts. A
 // stream or canal is a column of solid posts with a gap where the bridge crosses.
@@ -726,6 +744,17 @@ hire('w.h.ncash', 6, 60.8, 13.2, 'w.ncash', { group: 'w.noodle' })
 build('w.b.nbelt', 6, 47.0, 7.7, 'w.nbelt', { group: 'w.noodle' })
 build('w.b.npress', 6, 53.6, 7.7, 'w.npress', { group: 'w.noodle' })
 build('w.b.nselfpay', 6, 57.4, 13.2, 'w.nselfpay', { group: 'w.noodle' })
+// The town's shops (1.18.0). Each is a counter, a till and its shopkeeper's hire pad, standing wherever
+// the player puts the shop's building (town.ts moves them); until then they are closed and out of the way.
+// Each sells goods shipped in from other scenes, three of its own kind, each sold in at most two places.
+// The town's passenger dock, by the square.
+add(base('z.dock', 8, 16.5, 14.9, 'dock', 'ui.dock', { flat: true }))
+shelf('z.bshelf', 8, 2, 4.6, [31, 7, 38], { group: 'z.bakery', key: 's.zbakery' })
+till('z.btill', 8, 4, 4.6, 'z.bshelf', { group: 'z.bakery' })
+hire('z.h.bkeep', 8, 6, 4.6, 'z.bkeep', { group: 'z.bakery' })
+shelf('z.fshelf', 8, 2, 4.6, [5, 55, 56], { group: 'z.florist', key: 's.zflorist' })
+till('z.ftill', 8, 4, 4.6, 'z.fshelf', { group: 'z.florist' })
+hire('z.h.fkeep', 8, 6, 4.6, 'z.fkeep', { group: 'z.florist' })
 scenery('f.castle', 5, 62, 13.0, 'sc.rock')
 scenery('f.rocks', 5, 68, 5.35, 'sc.rock')
 scenery('w.mill2', 6, 60, 5.35, 'sc.windmill')
@@ -762,12 +791,12 @@ export const importsOf = (p: Station) => {
   return v
 }
 // What an imported product sells for in each scene, relative to its base price.
-export const importPremium = [1, 1.3, 1.6, 1.4, 1.9, 1.5, 1.4, 1.5]
+export const importPremium = [1, 1.3, 1.6, 1.4, 1.9, 1.5, 1.4, 1.5, 1.7]
 // Gentle demand swell per scene (period about four minutes, phases spread out).
 export const demandWave = (r: number, now = Date.now()) => 1 + 0.3 * Math.sin(now / 1000 / 240 + r * 1.3)
 // Which scene makes an item (the first one that does).
 export const makerOf = (g: number) => regions.find((r) => madeIn(r.id).includes(g))?.id ?? -1
-export const prefixes = ['v', 'h', 'i', 't', 'n', 'f', 'w', 'c']
+export const prefixes = ['v', 'h', 'i', 't', 'n', 'f', 'w', 'c', 'z']
 for (const r of regions) {
   const local = madeIn(r.id)
   const wanted = uniqItems(
@@ -783,11 +812,11 @@ for (const r of regions) {
 }
 // Shipping staff and dock machines per scene (hire pads and build pads sit on the shore row).
 export const shipCosts = {
-  clerk: [150, 350, 0, 900, 1500, 2200, 2800, 3500],
-  dock: [0, 300, 450, 800, 1400, 2100, 2600, 3300],
-  belt: [900, 1100, 0, 2700, 0, 6200, 7200, 8500],
-  crane: [0, 1300, 2200, 2900, 5200, 6800, 7800, 9500],
-  need: [7, 8, 10, 14, 18, 22, 25, 28],
+  clerk: [150, 350, 0, 900, 1500, 2200, 2800, 3500, 0],
+  dock: [0, 300, 450, 800, 1400, 2100, 2600, 3300, 2400],
+  belt: [900, 1100, 0, 2700, 0, 6200, 7200, 8500, 0],
+  crane: [0, 1300, 2200, 2900, 5200, 6800, 7800, 9500, 6000],
+  need: [7, 8, 10, 14, 18, 22, 25, 28, 4],
 }
 export const shipPads: Station[] = []
 for (const r of regions) {
@@ -840,6 +869,7 @@ const jobTypes: Record<string, JobType> = {
   'job.dough': 'kitchen', 'job.steamer': 'kitchen', 'job.runner': 'shop',
   'job.potter': 'craft', 'job.kilner': 'craft', 'job.potclerk': 'shop',
   'job.miller': 'farm', 'job.puller': 'kitchen',
+  'job.keeper': 'shop',
 }
 const job = (
   id: string,
@@ -1056,6 +1086,9 @@ job('w.nserve', 6, 'job.serve', 'npc.nserve', 'carry', 2600, 68, { x: 64.4, y: 7
 })
 job('w.nclean', 6, 'job.clean', 'npc.nclean', 'tend', 2400, 69, { x: 67.4, y: 12.6 }, { targets: ['table'], need: 'w.noodle' })
 job('w.ncash', 6, 'job.cash', 'npc.wncash', 'attend', 2400, 70, { x: 59.6, y: 11.6 }, { at: 'w.ntill', need: 'w.noodle' })
+// The town's shopkeepers (1.18.0); their place moves with the shop (town.ts).
+job('z.bkeep', 8, 'job.keeper', 'npc.bkeep', 'attend', 1800, 71, { x: 4, y: 5.2 }, { at: 'z.btill', need: 'z.bakery' })
+job('z.fkeep', 8, 'job.keeper', 'npc.fkeep', 'attend', 1800, 72, { x: 4, y: 5.2 }, { at: 'z.ftill', need: 'z.florist' })
 job('f.fish', 5, 'job.fisher', 'npc.fisher', 'carry', 2000, 28, { x: 6, y: 7 }, {
   routes: [
     ['f.net', 'f.grill'],

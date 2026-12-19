@@ -32,6 +32,7 @@ import {
   pens,
   spots,
   X,
+  Y,
 } from './data'
 import { Archive, encode, decode } from './save'
 import stamp from './version.json'
@@ -39,6 +40,8 @@ import { Island } from './scene'
 import { Sound } from './audio'
 import { glyph, makeSprite, person } from './art'
 import { guide } from './guide'
+import { buildMode } from './buildmode'
+import { TOWN, townDef, residents as townResidents } from './town'
 import './style.css'
 
 const $ = (id: string) => document.getElementById(id)!
@@ -936,7 +939,8 @@ function logisticsPanel() {
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 540 320')
   svg.setAttribute('class', 'logi')
-  const pos = (r: number) => ({ x: 75 + (r % 4) * 130, y: r < 4 ? 70 : 230 })
+  // Four scenes to a row (1.18.0: a third row for the town and what comes after it).
+  const pos = (r: number) => ({ x: 75 + (r % 4) * 130, y: 55 + Math.floor(r / 4) * 105 })
   const rates = m.flowRates()
   const planned = regions.filter((r) => m.regionOpen(r.id)).flatMap((r) => m.nextLoad(r.id).map(([g, n, to]) => ({ from: r.id, to, g, perMin: 0, n })))
   const pairs = new Map<string, { from: number; to: number; perMin: number; items: Set<number>; planned: boolean }>()
@@ -1572,6 +1576,18 @@ function fullMap() {
   box.append(me)
   wide('nav.map', map, 'travelmap', '')
 }
+// Town build mode (1.18.0): the 建造 button above 伙伴 in the town, the build bar, one-finger placing.
+const build = buildMode({
+  m,
+  scene: () => scene,
+  ratio: () => ratio,
+  toast,
+  sound: (k) => audio.play(k),
+  changed: () => {
+    updateHUD()
+    void save()
+  },
+})
 // The ride button above 伙伴: get on or off the bicycle or pony.
 const rideBtn = document.createElement('button')
 rideBtn.id = 'ride'
@@ -1637,6 +1653,7 @@ for (const [id, ic, key] of [
   $(id).setAttribute('aria-label', t(key))
   if (['team', 'upgrade'].includes(id)) $(id).append(t(key))
 }
+build.label()
 for (const [id, ic] of [
   ['cash', 'money'],
   ['bag', 'bag'],
@@ -1713,6 +1730,13 @@ function drawStick(dx: number, dy: number) {
   ;(stick.firstElementChild as HTMLElement).style.transform = 'translate(' + dx * k + 'px,' + dy * k + 'px)'
 }
 surface.addEventListener('pointerdown', (e) => {
+  // In build mode one finger drags the ghost or pans the view instead of walking.
+  if (build.on && !(e.target as HTMLElement).closest('button') && shade.hidden && launched) {
+    e.preventDefault()
+    surface.setPointerCapture(e.pointerId)
+    build.down(e)
+    return
+  }
   if ((e.target as HTMLElement).closest('button') || e.button !== 0 || finger !== null || !shade.hidden || pausedSize || !launched || scene?.voyage) return
   e.preventDefault()
   finger = e.pointerId
@@ -1726,6 +1750,7 @@ surface.addEventListener('pointerdown', (e) => {
   drawStick(0, 0)
 })
 surface.addEventListener('pointermove', (e) => {
+  if (build.on) build.move(e)
   if (e.pointerId !== finger) return
   const [x, y] = local(e),
     dx = x - origin[0],
@@ -1737,7 +1762,9 @@ surface.addEventListener('pointermove', (e) => {
   m.axis = { x: dx * v, y: dy * v }
   drawStick(dx, dy)
 })
+surface.addEventListener('pointercancel', () => build.cancelPointer())
 surface.addEventListener('pointerup', (e) => {
+  if (build.on) build.up(e)
   if (e.pointerId !== finger) return
   stop()
   if (moved || performance.now() - down > 280 || !shade.hidden) return
@@ -1879,6 +1906,17 @@ function run(dt: number, rate: number) {
     d.y = s.player.y.toFixed(3)
     d.place = m.target
     d.region = String(s.region)
+    // The town and build mode (1.18.0).
+    build.frame()
+    const gh = scene.ghost
+    d.build = build.on ? (gh ? 'place' : scene.selB >= 0 || scene.selRoad >= 0 ? 'edit' : 'browse') : ''
+    d.ghost = gh ? [gh.k, gh.x, gh.y, gh.r, gh.ok ? 1 : 0, gh.cells.length].join(',') : ''
+    const hd = scene.ghostHandle()
+    d.handle = hd ? Math.round(hd.x / ratio) + ',' + Math.round(hd.y / ratio) : ''
+    d.cell = ((X * scene.zoom) / ratio).toFixed(2) + ',' + ((Y * scene.zoom) / ratio).toFixed(2)
+    const gm = scene.ghostMiddle()
+    d.middle = gm ? Math.round(gm.x / ratio) + ',' + Math.round(gm.y / ratio) : ''
+    d.town = s.region === TOWN || s.town.b.length ? ['b' + s.town.b.length, 'road' + s.town.road.length, 'res' + townResidents(s.town), 'lv' + s.town.lv, 'next' + s.town.next].join(',') : ''
     d.bag = s.bag.join(',')
     d.orders = String(s.orders)
     d.cash = String(s.cash)
@@ -2061,11 +2099,12 @@ async function launch() {
     else if (kind === 'auto') banner('msg.auto', { name: t(regions[r ?? m.s.region].key) })
     else if (kind === 'rush') banner('msg.rush')
     else if (kind === 'shop') banner('msg.shop', { name: t(shops[g].key) })
+    else if (kind === 'townlv') banner('msg.townlv', { n: g })
     else if (kind === 'land') {
       banner('msg.land')
       scene.focusOn(p, '', 3.2)
     }
-    const sound: Record<string, string> = { tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)

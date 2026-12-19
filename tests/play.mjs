@@ -1,5 +1,8 @@
 // Production smoke test in headless Chromium: the full checklist for the big iteration.
 import { page, browser, assert, errors, tap, shot, until, walk, dbg, wait, state, closePanel } from './driver.mjs'
+import { readFileSync } from 'node:fs'
+// (The export code starts with the current save schema.)
+const SCHEMA = +readFileSync('src/save.ts', 'utf8').match(/export const SCHEMA = (\d+)/)[1]
 const sta = (s, id) => {
   const m = (' ' + s.st + ' ').match(' ' + id.replace(/\./g, '\\.') + '=([^ ]*)')
   if (!m) return null
@@ -178,7 +181,7 @@ try {
   await tap('#map')
   await tap('#logistics')
   await page.locator('svg.logi').waitFor({ timeout: 3000 })
-  assert((await page.locator('svg.logi circle.node').count()) === 8, 'eight scenes on the logistics map')
+  assert((await page.locator('svg.logi circle.node').count()) === 9, 'nine scenes on the logistics map (1.18.0: with the town)')
   assert((await page.locator('svg.logi circle.dot').count()) >= 1, 'a marker travels along the live route')
   const headings = await page.locator('#content h3').allTextContents()
   assert(headings.some((h) => h.includes('盈余')) && headings.some((h) => h.includes('缺货')), 'shortage and surplus sections: ' + headings.join('|'))
@@ -370,7 +373,7 @@ try {
   await tap('#backups')
   await tap('#export')
   const code = await page.locator('#code').inputValue()
-  assert(/^PFM13\./.test(code), code.slice(0, 8))
+  assert(new RegExp('^PFM' + SCHEMA + '\\.').test(code), code.slice(0, 8))
   const [download] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), tap('#download')])
   assert(/huadu-save-\d+-\d+\.json/.test(download.suggestedFilename()), download.suggestedFilename())
   const saved = await download.path()

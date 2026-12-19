@@ -754,3 +754,98 @@ html.large {
 #panel.wide {
   width: min(1120px, 100%);
 }
+/* Town build mode (1.18.0): the 建造 button, and the bar of building cards and actions. */
+#actions #build {
+  background: linear-gradient(#bff0c8, #7fd49a);
+  box-shadow:
+    inset 0 -4px #4fae6e,
+    var(--shadow);
+}
+#buildbar {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: min(900px, calc(100% - 150px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+  background: #fff8e8ee;
+  border: 3px solid #e8c88a;
+  border-radius: 22px;
+  padding: 10px 12px;
+  box-shadow: var(--shadow);
+}
+#buildbar[hidden] {
+  display: none;
+}
+#buildbar .binfo {
+  font-weight: 800;
+  color: #6a4a2a;
+  min-height: 1.3em;
+  text-align: center;
+}
+#buildbar .bacts {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+#buildbar .bacts button {
+  min-width: 92px;
+  height: 50px;
+  font-size: 1.08rem;
+  padding: 0 14px;
+}
+#buildbar .bacts button.big {
+  min-width: 150px;
+  background: linear-gradient(#bff0c8, #6fd08a);
+}
+#buildbar .bacts button.warn {
+  background: linear-gradient(#ffe0d8, #ffb3a0);
+}
+#buildbar .bacts button.done {
+  background: linear-gradient(#ffec8e, #ffc75a);
+}
+#buildbar .bcards {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  touch-action: pan-x;
+  padding-bottom: 4px;
+}
+#buildbar .bcard {
+  flex: 0 0 auto;
+  width: 100px;
+  height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  border-radius: 16px;
+  background: #fffdf4;
+}
+#buildbar .bcard img {
+  width: 72px;
+  height: 48px;
+  object-fit: contain;
+}
+#buildbar .bcard b {
+  font-size: 0.95rem;
+}
+#buildbar .bcard small {
+  font-size: 0.85rem;
+  color: #8a6a3a;
+}
+#buildbar .bcard.on {
+  outline: 4px solid #4fae6e;
+}
+#buildbar .bcard:disabled {
+  opacity: 0.55;
+}
+#shell.building #hint,
+#shell.building #minimap {
+  visibility: hidden;
+}

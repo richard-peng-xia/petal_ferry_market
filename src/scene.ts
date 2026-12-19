@@ -21,6 +21,8 @@ import {
 } from './data'
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
+import { townBuilding, roadTile, townGrid, footCell, dragHandle } from './art'
+import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1 } from './town'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
 type Fx = { kind: string; pos: Point; g: number; start: number; r: number }
@@ -81,6 +83,88 @@ export class Island extends Phaser.Scene {
     this.cameras.main.setBackgroundColor(palettes[this.market.s.region].sky)
     // Day and night, and rain, tint the world below the labels and icons (1.13.0).
     this.shade = this.add.rectangle(0, 0, 10, 10, 0x000000, 0).setDepth(790).setOrigin(0.5, 0.5)
+  }
+  // The town (1.18.0): roads (each tile joined to its neighbours), buildings (bouncing when placed, lit at
+  // night), and in build mode the grid of the area the town may use, the ghost being placed, the
+  // selection and the buildings no road reaches yet.
+  private drawTown(range: number) {
+    const m = this.market,
+      s = m.s,
+      tw = s.town
+    const roads = new Set(tw.road)
+    const isRoad = (x: number, y: number) => roads.has(cell(x, y)) || isSquare(cell(x, y))
+    const g = this.ghost
+    const stroke = new Set(g && g.k === 'road' ? g.cells : [])
+    for (const c of tw.road) {
+      const [x, y] = cellXY(c)
+      const px = (x + 0.5) * X
+      if (Math.abs(px - this.cx) > range) continue
+      const mask = (isRoad(x, y - 1) ? 1 : 0) | (isRoad(x + 1, y) ? 2 : 0) | (isRoad(x, y + 1) ? 4 : 0) | (isRoad(x - 1, y) ? 8 : 0)
+      this.image('road' + mask, px, (y + 0.5) * Y, X + 8, Y + 8, -4, () => roadTile(mask))
+      if (this.selRoad === c) this.image('foot1', px, (y + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+    }
+    const lit = this.shadeAlpha > 0.22
+    const bob = s.motion ? 0 : Math.sin(this.seconds * 4) * 4
+    for (const b of tw.b) {
+      if (g && g.moving === b.i) continue
+      const d = townDef[b.k]
+      const [w, h] = townSize(d, b.r)
+      const cx = (b.x + w / 2) * X,
+        by = (b.y + h) * Y
+      if (Math.abs(cx - this.cx) > range + w * X) continue
+      // A bounce when it has just been built or moved.
+      let k = 1
+      for (const a of this.fx) if (a.kind === 'built' && a.g === b.i && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 9) * 0.18 * (1 - (this.seconds - a.start) / 0.7)
+      const W = w * X + 90,
+        H = h * Y + 250
+      this.image('tb_' + b.k + '_' + b.r + '_' + (lit ? 1 : 0) + '_' + (b.i % 6), cx, by - (H / 2 - 12) * k, W * (2 - k), H * k, by, () => townBuilding(b.k, b.r, w, h, lit, b.i))
+      if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
+      if (!m.townWorks(b)) this.text(t('ui.noroad'), cx, by - h * Y - 150 + bob, true, -1, by + 2)
+      else if (this.buildOn && d.home) this.text(t('ui.town.home', { n: b.n, max: d.home }), cx, by - h * Y - 120, false, -1, by + 2)
+    }
+    if (!this.buildOn) return
+    // The grid over the area the town may use at its level.
+    const right = AREA[Math.min(tw.lv, AREA.length - 1)] + 1
+    this.image('tgrid' + right, ((1 + right) / 2) * X, ((ROW0 + ROW1) / 2) * Y, (right - 1) * X, (ROW1 - ROW0) * Y, -3.6, () => townGrid(right - 1, ROW1 - ROW0)).setAlpha(0.7)
+    if (!g) return
+    const d = townDef[g.k]
+    if (g.k === 'road') {
+      for (const c of stroke) {
+        const [x, y] = cellXY(c)
+        const free = !roads.has(c) && !isSquare(c)
+        this.image('road15', (x + 0.5) * X, (y + 0.5) * Y, X + 8, Y + 8, -3.5, () => roadTile(15)).setAlpha(0.75)
+        this.image(free && g.ok ? 'foot1' : 'foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.4, () => footCell(free && g.ok))
+      }
+    } else {
+      const [w, h] = townSize(d, g.r)
+      const cx = (g.x + w / 2) * X,
+        by = (g.y + h) * Y
+      for (let yy = g.y; yy < g.y + h; yy++)
+        for (let xx = g.x; xx < g.x + w; xx++) this.image(g.ok ? 'foot1' : 'foot0', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(g.ok))
+      const W = w * X + 90,
+        H = h * Y + 250
+      this.image('tb_' + g.k + '_' + g.r + '_0_' + (tw.next % 6), cx, by - H / 2 + 12, W, H, 960, () => townBuilding(g.k, g.r, w, h, false, tw.next)).setAlpha(0.78).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
+    }
+    // The big handle to drag the ghost with (above it).
+    const [w, h] = townSize(d, g.r)
+    const hx = (g.x + w / 2) * X,
+      hy = (g.y - (g.k === 'road' ? 0.4 : 0.2)) * Y - (g.k === 'road' ? 40 : 170)
+    this.image('drag', hx, hy + bob, 84, 84, 965, () => dragHandle())
+  }
+  // Where the middle of the ghost's footprint is on screen (canvas pixels), for the tests.
+  ghostMiddle() {
+    const g = this.ghost
+    if (!g) return null
+    const [w, h] = townSize(townDef[g.k], g.r)
+    return this.screenOf({ x: g.x + w / 2, y: g.y + h / 2 })
+  }
+  // Where the ghost's drag handle is on screen (canvas pixels), for the build mode and the tests.
+  ghostHandle() {
+    const g = this.ghost
+    if (!g) return null
+    const [w, h] = townSize(townDef[g.k], g.r)
+    void h
+    return this.screenOf({ x: g.x + w / 2, y: g.y - (g.k === 'road' ? 0.4 : 0.2) - (g.k === 'road' ? 40 : 170) / Y })
   }
   atPoint(x: number, y: number) {
     const p = this.cameras.main.getWorldPoint(x, y)
@@ -170,6 +254,13 @@ export class Island extends Phaser.Scene {
   private terrainGen = 0 // repaints of the same scene use new texture names, so nothing points at a removed one
   private shade?: Phaser.GameObjects.Rectangle
   shadeAlpha = 0 // how strong the day/night and rain tint is right now (for tests)
+  // Town build mode (1.18.0): the camera follows `buildFocus` instead of the player; `ghost` is the
+  // building being placed or moved (with a road stroke's cells), `selB`/`selRoad` what is selected.
+  buildOn = false
+  buildFocus: { x: number; y: number } | null = null
+  ghost: { k: string; x: number; y: number; r: number; ok: boolean; cells: number[]; moving: number } | null = null
+  selB = -1
+  selRoad = -1
   private gbirds: { x: number; y: number; fly: number; home: { x: number; y: number }; back: number }[] = []
   private gbirdRegion = -1
   focusOn(p: { x: number; y: number }, id = '', seconds = 2.5) {
@@ -212,7 +303,8 @@ export class Island extends Phaser.Scene {
       if (age < 0.7 && !s.motion) bounce = 1 + Math.sin(age * 9) * 0.22 * (1 - age / 0.7)
       else this.born.delete(p.id)
     }
-    this.image('pad' + p.id + ':' + state, x, y - 76 * bounce, 218 * bounce, 190 * bounce, p.sweep ? y - 150 : y - 18, () => station(p, state))
+    // (A town shop's counter and till are painted into its building, 1.18.0.)
+    if (!(p.r === TOWN && (p.kind === 'shelf' || p.kind === 'till'))) this.image('pad' + p.id + ':' + state, x, y - 76 * bounce, 218 * bounce, 190 * bounce, p.sweep ? y - 150 : y - 18, () => station(p, state))
     let l = t(p.key),
       bar = -1,
       dy = 122,
@@ -953,13 +1045,14 @@ export class Island extends Phaser.Scene {
     const worldW = reg.w * X
     const leftEdge = Math.min(half - 40, half + 8)
     // Camera: a dead zone around the centre so small steps do not move the view, then an eased follow.
-    const follow = this.focus && this.seconds < this.focus.until ? this.focus : u
+    const follow = this.buildOn && this.buildFocus ? this.buildFocus : this.focus && this.seconds < this.focus.until ? this.focus : u
     if (this.focus && this.seconds >= this.focus.until) this.focus = null
     const dest = this.overview ? worldW / 2 : clamp(follow.x * X, leftEdge, Math.max(leftEdge, worldW + 40 - half))
     const vertical = H / zoom / 2
     const high = Math.min(389, vertical - 37)
     const low = Math.max(high, HEIGHT * Y - vertical)
-    const destY = this.overview ? (HEIGHT * Y) / 2 : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
+    // (In build mode the view sits low enough that every buildable row shows above the build bar.)
+    const destY = this.overview ? (HEIGHT * Y) / 2 : this.buildOn ? Math.max(high, Math.min(vertical + 150, 500)) : high + (low - high) * clamp((follow.y - 10) / 3, 0, 1)
     if (this.first || s.motion) {
       this.cx = dest
       this.cy = destY
@@ -1033,6 +1126,7 @@ export class Island extends Phaser.Scene {
       this.lastVisible = vis
     }
     this.belts(r)
+    if (r === TOWN) this.drawTown(half + 220)
     const focus = guide(m).id
     const range = half + 150
     this.wanted.clear()
@@ -1214,6 +1308,20 @@ export class Island extends Phaser.Scene {
       }
       if (a.kind === 'steam' && stationAt(a.pos) === 'h.kiln') {
         for (let j = 0; j < 7 * many; j++) this.icon('flame', X0 - 40 + j * 13, Y0 - 50 - rr * 50, 1 + rr * 0.6, 950).setAlpha(Math.max(0, 0.9 - rr))
+        continue
+      }
+      // The town (1.18.0): someone moves in (a heart and +1), a building comes down or a road is laid
+      // (a puff of dust, the refund rising).
+      if (a.kind === 'movein') {
+        if (rr < 1.2) {
+          this.icon('heart', X0, Y0 - 150 - rr * 50, 0.7, 952).setAlpha(Math.max(0, 1.2 - rr))
+          this.text('+1', X0 + 34, Y0 - 160 - rr * 50, true, -1, 953)
+        }
+        continue
+      }
+      if (a.kind === 'razed' || a.kind === 'paved') {
+        for (let j = 0; j < 6 * many; j++) this.icon('dust', X0 - 60 + j * 24, Y0 - 20 - rr * 40, 1 + rr, 950).setAlpha(Math.max(0, 0.8 - rr))
+        if (a.kind === 'razed' && rr < 1.1) this.text('+' + a.g, X0, Y0 - 120 - rr * 30, true, -1, 952)
         continue
       }
       // A rare glaze out of the kiln: a shining vase rises, sparkles and coins burst around it.
