@@ -181,7 +181,7 @@ try {
   await tap('#map')
   await tap('#logistics')
   await page.locator('svg.logi').waitFor({ timeout: 3000 })
-  assert((await page.locator('svg.logi circle.node').count()) === 9, 'nine scenes on the logistics map (1.18.0: with the town)')
+  assert((await page.locator('svg.logi circle.node').count()) === 10, 'ten scenes on the logistics map (1.18.0: the town; 1.20.0: 守护田园)')
   assert((await page.locator('svg.logi circle.dot').count()) >= 1, 'a marker travels along the live route')
   const headings = await page.locator('#content h3').allTextContents()
   assert(headings.some((h) => h.includes('盈余')) && headings.some((h) => h.includes('缺货')), 'shortage and surplus sections: ' + headings.join('|'))
