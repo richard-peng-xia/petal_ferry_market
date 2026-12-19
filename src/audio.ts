@@ -314,8 +314,10 @@ export class Sound {
   play(key: string, pitch = 0) {
     const c = this.ctx
     if (!c || this.muted || c.state !== 'running' || document.hidden || !this.sfxGain) return
-    if ((key === 'pick' || key === 'put' || key === 'pay') && c.currentTime - this.last < 0.035) return
-    if (key === 'pick' || key === 'put' || key === 'pay') this.last = c.currentTime
+    // (Quick repeated pops, and the road tool's tile ticks, 1.22.0, never pile up.)
+    const quick = key === 'pick' || key === 'put' || key === 'pay' || key === 'tile' || key === 'erase'
+    if (quick && c.currentTime - this.last < 0.035) return
+    if (quick) this.last = c.currentTime
     const file = this.files.get('sfx-' + key)
     if (file) {
       const s = c.createBufferSource()
@@ -345,10 +347,17 @@ export class Sound {
       steam: [784, 659, 523, 392],
       tier: [659],
       shop: [523, 659, 784, 1046, 1318, 1568, 2093],
+      // The road tool (1.22.0): a soft tick per tile (rising along a stroke), a lower one for the eraser,
+      // the stroke laid, and a little chime when a building is joined up.
+      tile: [880],
+      erase: [440],
+      pave: [523, 784],
+      link: [659, 880, 1175, 1568],
     }
     const seq = (notes[key] || []).map((hz) => hz * Math.pow(2, pitch / 12))
     if (!seq.length) return
-    const type: OscillatorType = key === 'build' ? 'square' : key === 'pay' ? 'triangle' : 'sine'
+    const type: OscillatorType = key === 'build' ? 'square' : key === 'pay' || key === 'tile' || key === 'erase' ? 'triangle' : 'sine'
+    const soft = key === 'tile' || key === 'erase'
     seq.forEach((hz, i) => {
       const a = c.createOscillator(),
         v = c.createGain(),
@@ -356,8 +365,8 @@ export class Sound {
       a.type = type
       a.frequency.value = hz
       v.gain.setValueAtTime(0, time)
-      v.gain.linearRampToValueAtTime(key === 'build' ? 0.03 : key === 'pay' ? 0.04 : 0.065, time + 0.014)
-      v.gain.exponentialRampToValueAtTime(0.0001, time + 0.28)
+      v.gain.linearRampToValueAtTime(key === 'build' ? 0.03 : key === 'pay' ? 0.04 : soft ? 0.035 : 0.065, time + (soft ? 0.006 : 0.014))
+      v.gain.exponentialRampToValueAtTime(0.0001, time + (soft ? 0.12 : 0.28))
       a.connect(v)
       v.connect(this.sfxGain!)
       a.start(time)

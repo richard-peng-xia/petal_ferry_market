@@ -1589,10 +1589,10 @@ const build = buildMode({
   ratio: () => ratio,
   toast,
   toast2: say,
-  sound: (k) => audio.play(k),
+  sound: (k, p) => audio.play(k, p || 0),
   changed: () => {
     updateHUD()
-    void save()
+    m.commit()
   },
 })
 // The ride button above 伙伴: get on or off the bicycle or pony.
@@ -1661,7 +1661,13 @@ function updateRide(force = false) {
   rideBtn.replaceChildren(i, t(s.ride ? 'ride.off' : s.mount === 2 ? 'ride.pony' : 'ride.bike'))
   rideBtn.classList.toggle('on', s.ride)
 }
-m.commit = () => void save()
+// (1.22.0: a burst of changes, as a road stroke laid with the buildings it joins up, is saved once, a
+// moment later, off the frame the finger lifts in. Leaving the page still saves at once.)
+let saveTimer = 0
+m.commit = () => {
+  clearTimeout(saveTimer)
+  saveTimer = window.setTimeout(() => void save(), 250)
+}
 bind('upgrade', upgrades)
 bind('team', team)
 bind('settings', settings)
@@ -1812,7 +1818,7 @@ surface.addEventListener('pointermove', (e) => {
   m.axis = { x: dx * v, y: dy * v }
   drawStick(dx, dy)
 })
-surface.addEventListener('pointercancel', () => build.cancelPointer())
+surface.addEventListener('pointercancel', (e) => build.cancelPointer(e))
 surface.addEventListener('pointerup', (e) => {
   if (build.on) build.up(e)
   if (e.pointerId !== finger) return
@@ -1932,6 +1938,8 @@ function run(dt: number, rate: number) {
     frames = 0
     windowStart = now
   }
+  // (Build mode's edge scrolling runs every frame, 1.22.0.)
+  if (build.on) build.tick(dt)
   const active = launched && shade.hidden && !pausedSize && !hidden && !busy && !store.conflict && !scene.voyage
   if (active) {
     accum += dt * (fast ? 5 : 1)
@@ -1970,6 +1978,12 @@ function run(dt: number, rate: number) {
     d.middle = gm ? Math.round(gm.x / ratio) + ',' + Math.round(gm.y / ratio) : ''
     updateWave()
     d.wave = s.region === GUARD || s.guard.d.length ? ['w' + s.guard.wave, 'd' + s.guard.d.length, 'on' + Number(m.waveOn), 'p' + m.pests.length, 's' + m.waveScared, 'l' + m.waveLost, 'c' + s.guard.cleared, 'u' + s.guard.d.reduce((a, b) => a + b.lv, 0), 'a' + Number(s.guard.auto), 'n' + s.guard.d.filter((b) => b.k === 'net').length].join(',') : ''
+    // The road tool (1.22.0): mode, tool, the stroke (cells, new ones), the plan, zoom, buildings no road reaches.
+    const dr = scene.roadDraft
+    d.road = build.on ? [build.mode, build.tool, dr ? dr.cells.length : 0, dr ? dr.cells.filter((c) => dr.state.get(c) === 'new' || dr.state.get(c) === 'del').length : 0, build.plan ? build.plan.cells.length : -1, build.fingers].join(',') : ''
+    d.zoom = scene.buildZoom.toFixed(2)
+    d.focus = scene.buildFocus ? scene.buildFocus.x.toFixed(2) + ',' + (isNaN(scene.buildFocus.y) ? 'nan' : scene.buildFocus.y.toFixed(2)) : ''
+    d.unlinked = String(s.town.b.filter((b) => !townDef[b.k].deco && !m.townHasRoad(b)).length)
     d.town = s.region === TOWN || s.town.b.length ? ['b' + s.town.b.length, 'road' + s.town.road.length, 'res' + townResidents(s.town), 'lv' + s.town.lv, 'next' + s.town.next].join(',') : ''
     d.bag = s.bag.join(',')
     d.orders = String(s.orders)
@@ -2166,7 +2180,7 @@ async function launch() {
       banner('msg.land')
       scene.focusOn(p, '', 3.2)
     }
-    const sound: Record<string, string> = { scared: 'squeak', stolen: '', waveclear: 'gold', waveend: 'put', wave: 'wave', upgraded: 'tier', netted: 'pick', netset: '', finish: 'build', swept: 'pick', wish: 'gold', rent: '', built: 'build', movein: 'tip', razed: 'cash', paved: 'put', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
+    const sound: Record<string, string> = { scared: 'squeak', stolen: '', waveclear: 'gold', waveend: 'put', wave: 'wave', upgraded: 'tier', netted: 'pick', netset: '', finish: 'build', swept: 'pick', wish: 'gold', rent: '', built: 'build', movein: 'tip', razed: 'cash', paved: 'pave', linked: 'link', undo: 'put', townlv: 'region', tier: 'tier', steam: 'steam', batch: 'gold', shop: 'shop', glaze: 'shop', pull: 'tier', find: 'pick', chest: 'gold', picnic: 'tip', land: 'region', pet: 'pick', react: '', firsthire: 'hire', hire: 'hire', firstmachine: 'build', build: 'build', auto: 'region', region: 'region', hpick: '', hput: '', hand: '', cut: 'pick', shake: '', dust: '', streak: 'gold', tide: 'ship' }
     const key = kind in sound ? sound[kind] : kind
     // Pops climb in pitch during a pickup streak.
     if (key && (r === undefined || r === m.s.region)) audio.play(key, key === 'pick' ? Math.min(16, m.streak) * 0.5 : 0)
@@ -2189,6 +2203,8 @@ async function launch() {
       },
     },
   })
+  // Read-only handles for the browser tests (latency of drawing a road under the finger, 1.22.0).
+  ;(window as unknown as { __pfm: unknown }).__pfm = { m, scene, build, game }
   const ok = await store
     .write(m.s)
     .then(() => true)

@@ -57,4 +57,14 @@ async function dbg() {
 async function closePanel() {
   if (await page.locator('#close').isVisible()) await tap('#close')
 }
-export { page, browser, assert, errors, tap, shot, until, walk, dbg, wait, state, closePanel }
+// Where the middle of grid cell (x, y) is on the screen, in CSS pixels (1.22.0, for the road tool's tests).
+async function cellAt(x, y) {
+  return page.evaluate(([x, y]) => {
+    const sc = window.__pfm.scene
+    const p = sc.screenOf({ x: x + 0.5, y: y + 0.5 })
+    const cv = sc.game.canvas,
+      r = cv.getBoundingClientRect()
+    return [r.left + (p.x * r.width) / cv.width, r.top + (p.y * r.height) / cv.height]
+  }, [x, y])
+}
+export { page, browser, assert, errors, tap, shot, until, walk, dbg, wait, state, closePanel, cellAt }

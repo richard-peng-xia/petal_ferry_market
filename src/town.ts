@@ -275,3 +275,48 @@ export function roadPath(t: Town, roads: Set<number>, a: Point, b: Point): Point
   void t
   return out
 }
+// The road tool (1.22.0).
+// Every grid cell a straight finger movement from a to b passes through (in cells), side by side, never
+// corner to corner: a fast swipe still paints a road without gaps.
+export function cellsAlong(ax: number, ay: number, bx: number, by: number) {
+  let x = Math.floor(ax),
+    y = Math.floor(ay)
+  const ex = Math.floor(bx),
+    ey = Math.floor(by)
+  const out: [number, number][] = [[x, y]]
+  const dx = bx - ax,
+    dy = by - ay
+  const sx = Math.sign(dx),
+    sy = Math.sign(dy)
+  const tdx = dx ? Math.abs(1 / dx) : Infinity,
+    tdy = dy ? Math.abs(1 / dy) : Infinity
+  let tx = dx ? (sx > 0 ? x + 1 - ax : ax - x) * tdx : Infinity,
+    ty = dy ? (sy > 0 ? y + 1 - ay : ay - y) * tdy : Infinity
+  for (let k = 0; (x !== ex || y !== ey) && k < 600; k++) {
+    if (tx < ty) {
+      x += sx
+      tx += tdx
+    } else {
+      y += sy
+      ty += tdy
+    }
+    out.push([x, y])
+  }
+  return out
+}
+// A straight road from a to b, or one with a single corner: along the first way the finger went, then the other.
+export function lineCells(sx: number, sy: number, ex: number, ey: number, axis: 'x' | 'y') {
+  const out: [number, number][] = []
+  const run = (x0: number, y0: number, x1: number, y1: number) => {
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))
+    for (let k = 0; k <= n; k++) out.push([x0 + Math.sign(x1 - x0) * k, y0 + Math.sign(y1 - y0) * k])
+  }
+  if (axis === 'x') {
+    run(sx, sy, ex, sy)
+    if (ey !== sy) run(ex, sy + Math.sign(ey - sy), ex, ey)
+  } else {
+    run(sx, sy, sx, ey)
+    if (ex !== sx) run(sx + Math.sign(ex - sx), ey, ex, ey)
+  }
+  return out
+}

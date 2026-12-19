@@ -890,3 +890,80 @@ html.large {
 #actions #autowave[hidden] {
   display: none;
 }
+/* The road tool (1.22.0): the three tools as one segmented switch, big undo / redo, the zoom buttons on the
+   right, and the price of a stroke floating above the finger. */
+#buildbar.roadbar .bacts {
+  gap: 8px;
+}
+#buildbar .rtools {
+  display: flex;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 3px #e8c88a;
+}
+#buildbar .rtools button {
+  border-radius: 0;
+  min-width: 96px;
+  height: 56px;
+  font-size: 1.12rem;
+  background: #fff8e8;
+  box-shadow: none;
+}
+#buildbar .rtools button.on {
+  background: linear-gradient(#bff0c8, #6fd08a);
+  font-weight: 800;
+}
+#buildbar.roadbar .bacts button#bundo,
+#buildbar.roadbar .bacts button#bredo {
+  min-width: 104px;
+  height: 56px;
+  font-size: 1.15rem;
+}
+#buildbar .bacts button:disabled {
+  opacity: 0.45;
+}
+#bzoom {
+  position: absolute;
+  right: 14px;
+  top: 38%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: auto;
+}
+#bzoom[hidden] {
+  display: none;
+}
+#bzoom button {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  font-size: 1.7rem;
+  font-weight: 800;
+  background: #fff8e8ee;
+  border: 3px solid #e8c88a;
+  box-shadow: var(--shadow);
+}
+#roadtip {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 22px;
+  background: #2f7a4aee;
+  color: #fffbe6;
+  font-weight: 800;
+  font-size: 1.1rem;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow);
+  z-index: 6;
+}
+#roadtip.bad {
+  background: #c8502aee;
+}
+#roadtip.erase {
+  background: #8a5a3aee;
+}
+#roadtip[hidden] {
+  display: none;
+}
