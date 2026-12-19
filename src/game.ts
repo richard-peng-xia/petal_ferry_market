@@ -1,5 +1,5 @@
 import { path, blocked, minX, minY, maxY } from './paths'
-import { GUARD, PATHS, pathLength, along, guardDef, freshGuard, gwhy, gmiddle, gsize, waveOf, pestDefs, crowGoal, type Guard, type Defense, type Pest, type PestKind } from './guard'
+import { GUARD, PATHS, pathLength, along, guardDef, freshGuard, gwhy, gmiddle, gsize, waveOf, pestDefs, crowGoal, reachOf, powerOf, slowOf, catchesOf, upCost, spentOn, MAXLV, type Guard, type Defense, type Pest, type PestKind, type NetState } from './guard'
 import {
   TOWN,
   townDef,
@@ -125,6 +125,8 @@ export type StaffCfg = { items?: number[]; routes?: [string, string][] }
 export type BeltCfg = { items?: number[] }
 export type Drop = Point & { r: number; age: number; cash: number }
 const zeros = (n: number) => Array<number>(n).fill(0)
+// 守护田园 (1.21.0): seconds between waves when they come on their own (自动来波).
+export const AUTO_GAP = 15
 export type Boat = { lv: number; t: number; cargo: Cargo[] }
 export type Cargo = { g: number; to: number } // item on the boat and the scene it is bound for (-1 any)
 export type ShipRule = { limit: number; mode: 'auto' | 'manual'; split: Record<string, number> }
@@ -1414,8 +1416,17 @@ export class Market {
   }
   // 守护田园 (1.20.0) -----------------------------------------------------------------------------------
   // Defenses are placed like the town's buildings (same build mode, same undo); a wave starts with
-  // 下一波 and runs only while the player is in the scene (leaving ends it, nothing lost).
-  private guardUndo: ({ t: 'add'; i: number; cost: number } | { t: 'move'; i: number; x: number; y: number; r: number } | { t: 'del'; d: Defense; refund: number })[] = []
+  // 下一波 and runs only while the player is in the scene (leaving ends it, nothing lost). 1.21.0: with
+  // 自动来波 on, waves come on their own every AUTO_GAP seconds and run even while the player is elsewhere.
+  private guardUndo: (
+    | { t: 'add'; i: number; cost: number }
+    | { t: 'move'; i: number; x: number; y: number; r: number }
+    | { t: 'del'; d: Defense; refund: number }
+    | { t: 'up'; i: number; cash: number; item: number; n: number }
+  )[] = []
+  nets = new Map<number, NetState>()
+  autoIn = AUTO_GAP // seconds until the next wave comes on its own (自动来波)
+  lastUp = -1 // the defense upgraded last (for its banner)
   pests: Pest[] = []
   private pestId = 0
   private spawnList: { k: PestKind; path: number; at: number }[] = []
@@ -1423,7 +1434,7 @@ export class Market {
   waveScared = 0
   waveLost = 0
   waveTotal = 0
-  dogs = new Map<number, { x: number; y: number; target: number }>()
+  dogs = new Map<number, { x: number; y: number; target: number; k: string }>() // watchdogs and cats (1.21.0) out of their homes
   guardCan(k: string, x: number, y: number, r: number, ignore = -1) {
     return gwhy(this.s.guard, k, x, y, r, ignore)
   }
@@ -1455,7 +1466,7 @@ export class Market {
     const k = this.s.guard.d.findIndex((q) => q.i === i)
     if (k < 0) return false
     const b = this.s.guard.d[k]
-    const refund = Math.round(guardDef[b.k].cost * 0.8)
+    const refund = this.guardRefund(b)
     this.s.guard.d.splice(k, 1)
     this.dogs.delete(i)
     this.s.cash += refund
@@ -1463,6 +1474,48 @@ export class Market {
     this.commit()
     this.effect('razed', { x: gmiddle(b).x, y: b.y + 1 }, refund, GUARD)
     return true
+  }
+  guardRefund(b: Defense) {
+    return Math.round(spentOn(guardDef[b.k], b.lv) * 0.8)
+  }
+  // The supply shed's stock of an upgrade good (1.21.0).
+  shedHas(item: number) {
+    const p = P['g.shed'],
+      k = p.items.indexOf(item)
+    return k < 0 ? 0 : this.sta('g.shed').i[k] || 0
+  }
+  private shedTake(item: number, n: number) {
+    const k = P['g.shed'].items.indexOf(item)
+    if (k >= 0) this.sta('g.shed').i[k] = Math.max(0, (this.sta('g.shed').i[k] || 0) - n)
+  }
+  // Why a defense cannot go up a level ('' when it can): at the top already, coins, or goods.
+  guardUpWhy(i: number): '' | 'max' | 'cash' | 'goods' {
+    const b = this.s.guard.d.find((q) => q.i === i)
+    if (!b || b.lv >= MAXLV) return 'max'
+    const c = upCost(guardDef[b.k], b.lv + 1)
+    if (this.s.cash < c.cash) return 'cash'
+    if (c.n && this.shedHas(c.item) < c.n) return 'goods'
+    return ''
+  }
+  guardUpgrade(i: number) {
+    const b = this.s.guard.d.find((q) => q.i === i)
+    if (!b || this.guardUpWhy(i)) return false
+    const c = upCost(guardDef[b.k], b.lv + 1)
+    this.s.cash -= c.cash
+    if (c.n) this.shedTake(c.item, c.n)
+    b.lv++
+    this.lastUp = i
+    this.guardUndo.push({ t: 'up', i, cash: c.cash, item: c.item, n: c.n })
+    this.nets.delete(i)
+    this.commit()
+    this.effect('upgraded', { x: gmiddle(b).x, y: b.y + gsize(guardDef[b.k], b.r)[1] }, b.lv, GUARD)
+    return true
+  }
+  // 自动来波 on or off. Turned on between waves, the next one comes after the usual pause.
+  setAutoWave(on: boolean) {
+    this.s.guard.auto = on
+    if (on && this.waveT < 0) this.autoIn = AUTO_GAP
+    this.commit()
   }
   get guardCanUndo() {
     return this.guardUndo.length > 0
@@ -1480,6 +1533,16 @@ export class Market {
     } else if (a.t === 'move') {
       const b = g.d.find((q) => q.i === a.i)
       if (b && !this.guardCan(b.k, a.x, a.y, a.r, b.i)) [b.x, b.y, b.r] = [a.x, a.y, a.r]
+    } else if (a.t === 'up') {
+      // (An upgrade taken back gives back its coins and its goods.)
+      const b = g.d.find((q) => q.i === a.i)
+      if (b && b.lv > 1) {
+        b.lv--
+        this.s.cash += a.cash
+        const k = P['g.shed'].items.indexOf(a.item)
+        if (a.n && k >= 0) this.sta('g.shed').i[k] = (this.sta('g.shed').i[k] || 0) + a.n
+        this.nets.delete(a.i)
+      }
     } else {
       if (this.s.cash < a.refund || this.guardCan(a.d.k, a.d.x, a.d.y, a.d.r)) {
         this.guardUndo.push(a)
@@ -1493,9 +1556,11 @@ export class Market {
     return true
   }
   // Start the next wave (when none is running and the player is in the scene).
-  startWave() {
+  startWave(auto = false) {
     const g = this.s.guard
-    if (this.waveT >= 0 || this.s.region !== GUARD) return false
+    if (this.waveT >= 0 || (this.s.region !== GUARD && !auto)) return false
+    this.nets.clear()
+    this.autoIn = AUTO_GAP
     this.spawnList = waveOf(g.wave)
     // (Stragglers from the last wave still running off just carry on.)
     this.pests = this.pests.filter((p) => p.st !== 'go')
@@ -1510,29 +1575,38 @@ export class Market {
     return this.waveT >= 0
   }
   // The wave: pests come in on their paths (crows fly straight), defenses in reach frighten them (the
-  // sprinkler also slows them), the watchdog runs at one; a frightened pest runs back off the map and
-  // drops coins; one that reaches the field takes a pumpkin. When all have come and gone, the wave ends.
+  // sprinkler and the wind chime also slow them), watchdogs and cats run at one; a frightened pest runs
+  // back off the map and drops coins; one that reaches the field takes a pumpkin. When all have come and
+  // gone, the wave ends. (1.21.0: field mice, moles under the path that only cats and net traps reach,
+  // levels, and waves that come on their own and run while the player is elsewhere.)
   private guardStep(dt: number) {
     const s = this.s,
-      g = s.guard
+      g = s.guard,
+      here = s.region === GUARD
     if (this.waveT < 0) {
       // (After the wave, the last ones still running off finish their run and go.)
       if (this.pests.length) {
-        if (s.region !== GUARD) this.pests = []
+        if (!here) this.pests = []
         for (const p of this.pests) {
           p.hop += dt
           this.runOff(p, dt)
         }
         this.pests = this.pests.filter((p) => p.st !== 'away')
       }
+      // 自动来波: after a pause the next wave comes on its own, whether the player is here or not.
+      if (g.auto) {
+        this.autoIn -= dt
+        if (this.autoIn <= 0) this.startWave(true)
+      }
       return
     }
-    if (s.region !== GUARD) {
+    if (!here && !g.auto) {
       // (Leaving the scene ends the wave quietly: nothing gained, nothing lost.)
       this.waveT = -1
       this.pests = []
       this.spawnList = []
       this.dogs.clear()
+      this.nets.clear()
       return
     }
     this.waveT += dt
@@ -1542,6 +1616,13 @@ export class Market {
       this.pests.push({ id: ++this.pestId, k: q.k, path: q.path, d: 0, x: p0.x, y: p0.y + (Math.random() - 0.5) * 0.4, f: 0, slow: 0, st: 'go', vx: 0, vy: 0, hop: Math.random() * 6 })
     }
     const field = this.sta('g.field')
+    // A used-up net trap is set again after a few seconds.
+    for (const [i, n] of this.nets)
+      if (n.left <= 0 && (n.reset -= dt) <= 0) {
+        const b = g.d.find((q) => q.i === i)
+        n.left = b ? catchesOf(guardDef[b.k], b.lv) : 0
+        if (b) this.effect('netset', { x: gmiddle(b).x, y: b.y + 1 }, b.i, GUARD)
+      }
     for (const p of this.pests) {
       const pd = pestDefs[p.k]
       p.hop += dt
@@ -1552,9 +1633,23 @@ export class Market {
           const d = guardDef[b.k]
           if (d.chase || !d.hits.includes(p.k)) continue
           const m = gmiddle(b)
-          if (Math.hypot(m.x - p.x, m.y - p.y) > d.range) continue
-          p.f += d.power * dt
-          p.slow = Math.max(p.slow, d.slow)
+          const e = Math.hypot(m.x - p.x, m.y - p.y)
+          if (e > reachOf(d, b.lv)) continue
+          if (d.onPath) {
+            // A net trap catches the first few to cross it (then it needs resetting): caught, then let go
+            // with a fright, as if frightened off.
+            let n = this.nets.get(b.i)
+            if (!n) this.nets.set(b.i, (n = { left: catchesOf(d, b.lv), reset: 0 }))
+            if (n.left > 0) {
+              n.left--
+              if (!n.left) n.reset = 6
+              p.f = pd.fright
+              this.effect('netted', { x: p.x, y: p.y }, b.i, GUARD)
+            }
+            continue
+          }
+          p.f += powerOf(d, b.lv) * dt
+          p.slow = Math.max(p.slow, slowOf(d, b.lv))
         }
         const v = pd.speed * (1 - p.slow) * dt
         if (pd.fly) {
@@ -1581,29 +1676,31 @@ export class Market {
         }
       } else this.runOff(p, dt)
     }
-    // Watchdogs: each runs at the nearest pest in its reach (from its kennel), and frightens it hard.
+    // Watchdogs and cats: each runs at the nearest pest it can catch within its reach (from home), and
+    // frightens it hard; then it trots home.
     for (const b of g.d) {
       const d = guardDef[b.k]
       if (!d.chase) continue
-      const home = gmiddle(b)
+      const home = gmiddle(b),
+        reach = reachOf(d, b.lv)
       let dog = this.dogs.get(b.i)
-      if (!dog) this.dogs.set(b.i, (dog = { x: home.x, y: home.y + 1, target: -1 }))
+      if (!dog) this.dogs.set(b.i, (dog = { x: home.x, y: home.y + 1, target: -1, k: b.k }))
       let best: Pest | undefined,
         bd = 1e9
       for (const p of this.pests) {
         if (p.st !== 'go' || !d.hits.includes(p.k)) continue
         const e = Math.hypot(p.x - home.x, p.y - home.y)
-        if (e < d.range && e < bd) [best, bd] = [p, e]
+        if (e < reach && e < bd) [best, bd] = [p, e]
       }
       const to = best || { x: home.x, y: home.y + 1 }
       dog.target = best ? best.id : -1
       const e = Math.hypot(to.x - dog.x, to.y - dog.y)
       if (e > 0.05) {
-        const step = Math.min(e, 4.6 * dt)
+        const step = Math.min(e, d.speed * [1, 1, 1.15, 1.3][b.lv] * dt)
         dog.x += ((to.x - dog.x) / e) * step
         dog.y += ((to.y - dog.y) / e) * step
       }
-      if (best && e < 0.6) best.f += d.power * dt
+      if (best && e < 0.6) best.f += powerOf(d, b.lv) * dt
     }
     this.pests = this.pests.filter((p) => p.st !== 'away')
     if (!this.spawnList.length && !this.pests.some((p) => p.st === 'go')) {
@@ -1617,9 +1714,11 @@ export class Market {
         g.best = Math.max(g.best, g.wave)
         this.effect('waveclear', { x: 30, y: 9 }, bonus, GUARD)
       } else this.effect('waveend', { x: 30, y: 9 }, this.waveLost, GUARD)
-      this.notice(clean ? 'msg.waveclear' : 'msg.waveend', { n: g.wave, a: this.waveScared, b: this.waveLost })
+      if (here) this.notice(clean ? 'msg.waveclear' : 'msg.waveend', { n: g.wave, a: this.waveScared, b: this.waveLost })
       g.wave++
       this.waveT = -1
+      this.autoIn = AUTO_GAP
+      this.nets.clear()
       this.commit()
     }
   }

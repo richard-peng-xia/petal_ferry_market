@@ -871,3 +871,22 @@ html.large {
   bottom: 250px;
   z-index: 5;
 }
+/* 自动来波 (1.21.0): a smaller switch under 下一波; green while on. */
+#actions #autowave {
+  font-size: 0.8em;
+  padding: 6px 12px;
+  min-height: 0;
+  background: linear-gradient(#f4f0e6, #e2d8c4);
+  box-shadow:
+    inset 0 -3px #c8b896,
+    var(--shadow);
+}
+#actions #autowave.on {
+  background: linear-gradient(#d8f6dc, #9fe0b0);
+  box-shadow:
+    inset 0 -3px #5fb37a,
+    var(--shadow);
+}
+#actions #autowave[hidden] {
+  display: none;
+}

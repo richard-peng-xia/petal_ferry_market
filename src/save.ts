@@ -205,7 +205,8 @@ function guardOk(g: any) {
     (d) => {
       if (!d || !integer(d.i, 1e9, 1) || d.i >= g.next || !Object.hasOwn(guardDef, d.k) || !integer(d.x, GCOLS) || !integer(d.y, GROW1) || !integer(d.r, 3) || !integer(d.lv, 3, 1)) return false
       for (const c of gcells(d)) {
-        if (used.has(c) || pathCells.has(c)) return false
+        // (A net trap stands on a path, everything else beside one, 1.21.0.)
+        if (used.has(c) || pathCells.has(c) !== guardDef[d.k].onPath) return false
         used.add(c)
       }
       return true

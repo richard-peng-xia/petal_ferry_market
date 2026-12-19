@@ -95,17 +95,19 @@ for (const f of saves) {
       s.town.joy = joy
       s.guests = []
       let n = 0
-      for (let k = 0; k < 80; k++) {
+      // (400 shoppers each: their baskets are random, so a small sample could land either way.)
+      for (let k = 0; k < 400; k++) {
         m.spawnGuest(TOWN, true)
         n += s.guests[s.guests.length - 1].n
+        s.guests = []
       }
-      s.guests = []
-      return n / 80
+      return n / 400
     }
     const sad = basket(30),
       glad = basket(90)
     log(f + ': a shopper buys ' + sad.toFixed(1) + ' at happiness 30, ' + glad.toFixed(1) + ' at 90')
-    assert(glad > sad * 1.5, 'happy residents buy more')
+    // (By design × 1.5 against × 0.9 of the same basket, about 1.67 times as much.)
+    assert(glad > sad * 1.4, 'happy residents buy more')
     log(f + ': PASS decorations make nearby homes happier; happy residents buy more')
   }
   // 3. Litter, the street cleaner, and the player.

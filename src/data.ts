@@ -343,6 +343,7 @@ export type Station = {
   dine: boolean // a till whose customers sit down at a free table of the scene to eat (1.17.0)
   keep: string // a station that trades only with stations of this group (and those starting with it), e.g. a
   //               shop's own wheat patch and mill, so its flour is not mixed up with the scene's other mill
+  store: boolean // a shelf that sells nothing: goods wait there to be used (守护田园's supply shed, 1.21.0)
   index: number
 }
 const base = (
@@ -388,6 +389,7 @@ const base = (
   pull: 0,
   dine: false,
   keep: '',
+  store: false,
   index: 0,
   ...extra,
 })
@@ -785,7 +787,10 @@ hire('z.h.skeep', 8, 6, 4.6, 'z.skeep', { group: 'z.sweets' })
 // 守护田园 (1.20.0): the pumpkin field (its stock is what the pests steal and what ships out), and the
 // passenger dock.
 source('g.field', 9, 64, 10.2, 's.gfield', 62, 2, { cap: 150 })
-add(base('g.dock', 9, 14, 14.9, 'dock', 'ui.dock', { flat: true }))
+add(base('g.dock', 9, 16.5, 14.9, 'dock', 'ui.dock', { flat: true }))
+// (1.21.0) The supply shed: the goods the defenses' upgrades want come here by boat (up to 20 of each);
+// the dock worker or the player carries them over from the landing pile. Nothing is sold here.
+shelf('g.shed', 9, 21, 14.3, [44, 22, 29, 34, 43, 54], { key: 's.gshed', cap: 20, store: true })
 // The town's builder and street cleaner hire on the square.
 hire('z.h.build', 8, 2.3, 10.9, 'z.build')
 hire('z.h.sweep', 8, 6.7, 10.9, 'z.sweep')

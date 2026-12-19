@@ -900,3 +900,29 @@ msg.waveend,"Wave {n} over: {a} frightened off, {b} got through",第{n}波结束
 msg.waveclearbanner,All frightened off!,全部赶跑啦！
 g.guard.start,"Tap Build: put scarecrows and sprinklers beside the paths, then tap Next wave",点「建造」在路边放稻草人和洒水器，再点「下一波」
 ui.squeak,Squeak!,吱！
+pest.mouse,Field mouse,田鼠
+pest.mole,Mole,鼹鼠
+gd.cat,Cat,猫咪
+gd.hive,Bee hive,蜂箱
+gd.net,Net trap,网兜陷阱
+gd.chime,Wind chime,风铃
+s.gshed,Supply shed,补给小屋
+ui.build.why.offpath,A net trap goes on a path,网兜陷阱要放在小路上
+ui.build.up,Level {n}: {cash},升到{n}级：{cash}
+ui.build.upgoods,Level {n}: {cash} + {item} ×{k},升到{n}级：{cash} + {item}×{k}
+ui.build.upmax,Top level,已经是最高级
+ui.build.why.goods,"Not enough {item} in the supply shed ({have}/{need}): it comes by boat",补给小屋里的{item}不够（{have}/{need}），要坐船运来
+ui.build.why.max,Already at the top level,已经是最高级了
+ui.guard.sel,{name} · level {lv},{name} · {lv}级
+ui.guard.shed,Shed: {item} {have}/{need},小屋里有{item} {have}/{need}
+ui.guard.catches,catches {n} at a time,一次能网住{n}只
+ui.wave.auto,Auto waves: on,自动来波：开
+ui.wave.manual,Auto waves: off,自动来波：关
+ui.wave.soon,Wave {n} in {s}s,第{n}波 {s}秒后来
+ui.guard.mix,Wave {n}: {list},第{n}波：{list}
+ui.guard.mixitem,{name} ×{n},{name}×{n}
+msg.upgraded,{name} is now level {n}!,{name}升到{n}级啦！
+msg.autoon,"Waves will now come on their own, even while you are away",以后每波会自己来，你不在也照常进行
+msg.autooff,Waves come when you tap Next wave,点「下一波」才会来下一波
+g.guard.mole,"Moles dig under the path: only cats and net traps catch them",鼹鼠从地底下走，只有猫咪和网兜陷阱抓得到
+g.guard.up,"Tap a defense in Build to upgrade it: honey, fish and scarves come by boat to the supply shed",在「建造」里点一下守卫就能升级：蜂蜜、鱼干、围巾这些会坐船运到补给小屋

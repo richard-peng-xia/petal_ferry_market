@@ -87,7 +87,7 @@ for (const shop of shops) {
   // Its products are sold in at most two places.
   for (const sh of shelves)
     for (const g of sh.items) {
-      const where = stations.filter((p) => (p.kind === 'shelf' || p.kind === 'pass') && (p.items?.includes(g) || p.item === g))
+      const where = stations.filter((p) => ((p.kind === 'shelf' && !p.store) || p.kind === 'pass') && (p.items?.includes(g) || p.item === g))
       assert(where.length <= 2, name + ': ' + G.goods[g] + ' is sold in ' + where.length + ' places')
     }
   for (const f of saves) {

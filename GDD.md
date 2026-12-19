@@ -51,7 +51,7 @@ A cozy Arcade Idle for iPad Safari. You are a market keeper on a river: walk pas
 | 风车面包村 | 2,800 | 2,600 | 7,200 | 7,800 | 25 |
 | 茶山梯田 | 3,500 | 3,300 | 8,500 | 9,500 | 28 |
 | 小镇 | — | 2,400 (送货员) | — | 6,000 | 4 |
-| 守护田园 | 1,600 | — (nothing comes in yet) | 3,000 | — | 6 |
+| 守护田园 | 1,600 | 1,800 (1.21.0: upgrade goods for the supply shed) | 3,000 | 5,000 | 6 |
 
 Scenes with no exports (the inn, the night market) have no clerk; the village imports nothing, so it has no dock worker.
 
@@ -599,6 +599,39 @@ Routing (163 routes in all, none without a job); the pumpkin's rows:
 |---|---|---|---|---|---|
 | 守护田园 | 金南瓜 | 金南瓜田 | 发货箱 | 发货员 | 传送带 |
 | 小镇 | 金南瓜 | 到货区 | 早点铺柜台 | 送货员 | 码头吊臂、码头小推车 |
+
+**The defense in depth (1.21.0).**
+
+*Two more pests.* 田鼠 field mice (from wave 3) come in little swarms of three, quick (1.9 tiles a second) and easily frightened (fright 3, 2 coins each). 鼹鼠 moles (from wave 4) dig along under the path, slowly (1.0), fright 12, 10 coins: they show as a moving mound of earth, a pink nose popping out now and then. Nothing above ground reaches a mole: scarecrows, sprinklers, hives and the watchdog cannot frighten it; only a cat or a net trap can (and a wind chime slows it). Wave n is still 6 + 3n slots, but from wave 3 every fifth slot is a swarm of three mice and from wave 4 every seventh is a mole: wave 3 brings 21 (8 rabbits, 4 crows, 9 mice), wave 6 34, wave 10 50, wave 15 71.
+
+*Four more defenses.* 猫咪 cat (a basket, 1×1, 2,250): the cat pounces on the nearest mouse, mole or rabbit within 4.2 tiles at 5.2 tiles a second, 16 fright a second, then strolls home. 蜂箱 bee hive (1×1, 1,750): a buzzing cloud, 4 a second within 3.0, on rabbits, crows and mice. 网兜陷阱 net trap (1×1, 1,000): the one defense that goes **on** a path (red beside one, green on it; in build mode the path cells light up green while its ghost is out): it catches the first three ground pests to cross it, moles included (each is let go with a fright and its coins), then lies sprung, faded, and is set again 6 s later. 风铃 wind chime (1×1, 1,250): everything within 3.4 tiles walks 35 % slower, moles and crows too, without being frightened, so the others have longer.
+
+*Levels.* Every defense goes up to level 3: tap it in build mode and 升级. Level 2 costs its price again; level 3 twice its price. Most also want goods from the other scenes: scarecrow 2 (then 4) scarves, watchdog 3 (6) grilled fish, cat 3 (6) dried fish treats, bee hive 3 (6) honey jars, net trap 2 (4) yarn, wind chime 2 (4) clay cups; the sprinkler only coins. Each level: reach ×1.15 then ×1.3, fright ×1.6 then ×2.3, slowing +8 then +16 points, a net catches 3 → 5 → 8, chasers run 15 % / 30 % faster. Level stars show under the defense; the scarecrow wears a blue scarf, the chime's tubes become clay cups. 撤销 takes an upgrade back with its coins and goods; selling gives back 80 % of all the coins spent on it.
+
+*The supply shed.* 补给小屋 on the valley's shore (east of the passenger dock) holds up to 20 of each upgrade good. It sells nothing; it is simply a destination: the boat ships those goods to the valley like any other import (auto mode sends what the shed has room for), they land on the landing pile, and the valley's dock worker (码头搬运工 田田, 4,500) or the dock crane (12,500) carries them in, or the player does. Selecting a defense shows "小屋里有瓶装蜂蜜 4/3" for its next level, and an upgrade refused for lack of goods says so. On the bot save, with the dock worker hired, honey reached the shed in under 3 minutes.
+
+*自动来波.* A switch under 下一波. On: the next wave comes by itself 15 s after the last one ends (the button counts down: 第9波 12秒后来; tapping it starts the wave at once), and waves keep coming and resolving while the player is in another scene, with coins, bonuses and the odd stolen pumpkin as usual (no banners or sounds away from the valley). Off (the default): waves wait for the button, and leaving ends a wave quietly. Waves do not run while the game is closed. On the bot save, with a strong layout, four minutes in the village with it on cleared six waves.
+
+*Hints.* Before wave 4 with no cat or net trap: 鼹鼠从地底下走，只有猫咪和网兜陷阱抓得到. When an upgrade is affordable and nothing is upgraded yet: 在「建造」里点一下守卫就能升级…. The build bar shows what the next wave brings (第9波：兔子×14 田鼠×21 乌鸦×8 鼹鼠×4).
+
+*Feel.* Bees buzz around a hive, a chime sways, a sprinkler sprays while a wave is on; a pest caught in a net flies off with the net; an upgrade bounces the defense with stars and sparkles, a banner (蜂箱升到2级啦！) and the tier chime.
+
+*Performance.* A wave 15 (71 pests, with 24 defenses) takes about 0.5 ms a simulation step for the whole island; the browser holds 60 frames a second through a wave 9 of 47.
+
+*Save.* Still schema 16: the new kinds, the levels and the auto switch were already in its shape (`lv`, `auto`); validation now requires a net trap to stand on a path and everything else beside one. The shed's stock is an ordinary station slot list.
+
+*Considered and left out.* Pests visiting the town's gardens: it would make the town, the calm scene, something to guard; kept out so it stays stress-free. The pumpkin stays sold in one place (the breakfast shop).
+
+Routing (169 routes in all, none without a job); the supply shed's rows:
+
+| 场景 | 货 | 从 | 到 | 谁来搬（雇佣） | 机器 |
+|---|---|---|---|---|---|
+| 守护田园 | 围巾 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 瓶装蜂蜜 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 烤鱼 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 鱼干 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 毛线 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
+| 守护田园 | 陶杯 | 到货区 | 补给小屋 | 码头搬运工 | 码头吊臂、码头小推车 |
 
 **Performance (both scenes).** Every building, road tile and pest uses the scene's pooled images (no new objects per frame), only what is near the camera is drawn, building pictures are cached per kind/turn/night, and scenes the player is not in run a light simulation (residents walk in straight lines off screen).
 

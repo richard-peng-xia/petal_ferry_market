@@ -180,9 +180,10 @@ if (process.argv[1].endsWith('sim.mjs')) {
     const asked = m.shipRoom(7, 0)
     assert(autoJam.reduce((a, [, n]) => a + n, 0) === Math.min(12, asked), 'auto mode ships what is asked for: ' + JSON.stringify(autoJam) + ' asked ' + asked)
     // 1.11.0: shops with a theme. Every product is sold in one or two places; every shelf lists 2–5.
-    for (const p of G.stations) if (p.kind === 'shelf') assert(p.items.length >= 2 && p.items.length <= 5, p.id + ' sells 2–5 products: ' + p.items)
+    // (守护田园's supply shed, 1.21.0, sells nothing: it is not a shop.)
+    for (const p of G.stations) if (p.kind === 'shelf' && !p.store) assert(p.items.length >= 2 && p.items.length <= 5, p.id + ' sells 2–5 products: ' + p.items)
     for (let g = 0; g < G.goods.length; g++) {
-      const sold = G.stations.filter((p) => (p.kind === 'shelf' && p.items.includes(g)) || (p.kind === 'pass' && p.item === g))
+      const sold = G.stations.filter((p) => (p.kind === 'shelf' && !p.store && p.items.includes(g)) || (p.kind === 'pass' && p.item === g))
       assert(sold.length <= 2, G.t(G.goods[g]) + ' is sold in at most two places: ' + sold.map((p) => p.id))
     }
     assert(G.shipTargets(25, 4).every((q) => q.r === 3), 'lanterns only travel to the market street')

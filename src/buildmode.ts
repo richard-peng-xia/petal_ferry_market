@@ -6,9 +6,9 @@
 // it down (80 % back). ↶ takes back the last action.
 // (1.20.0: the same build mode places 守护田园's defenses; each scene brings a "board" below.)
 import type { Market } from './game'
-import { t, X, fmt } from './data'
+import { t, X, fmt, goods } from './data'
 import { TOWN, townDefs, townDef, ROW0, ROW1, COLS, AREA, LEVELS, JOYS } from './town'
-import { GUARD, guardDefs, guardDef, GCOLS, GROW0, GROW1, FIELD_X } from './guard'
+import { GUARD, guardDefs, guardDef, GCOLS, GROW0, GROW1, FIELD_X, upCost, MAXLV, catchesOf, waveOf, pestDefs } from './guard'
 import { townBuilding, roadTile, guardPiece } from './art'
 import type { Island } from './scene'
 
@@ -36,6 +36,9 @@ type Board = {
   status: () => string
   selText: (i: number) => string
   road?: { cost: number; can: (c: number) => string; lay: (cells: number[]) => number; has: (c: number) => boolean; remove: (c: number) => boolean }
+  // (1.21.0) What selling gives back, and a defense's next level.
+  refund?: (i: number) => number
+  upgrade?: { label: (i: number) => string; why: (i: number) => string; run: (i: number) => boolean; whyText: (i: number) => string }
 }
 const fit = (d: Def, r: number): [number, number] => (d.turn && r % 2 ? [d.h, d.w] : [d.w, d.h])
 
@@ -44,6 +47,7 @@ type Deps = {
   scene: () => Island | undefined
   ratio: () => number
   toast: (key: string, v?: Record<string, string | number>) => void
+  toast2: (text: string) => void // a message already in words
   sound: (key: string) => void
   changed: () => void
 }
@@ -105,10 +109,49 @@ export function buildMode(dep: Deps) {
     canUndo: () => m.guardCanUndo,
     once: () => false,
     thumb: (k) => guardPiece(k, guardDef[k].w, guardDef[k].h),
-    status: () => t('ui.guard.sum', { n: m.s.guard.wave, c: m.s.guard.cleared }),
+    status: () => {
+      // The next wave and what it brings (1.21.0).
+      const n = m.s.guard.wave,
+        count = new Map<string, number>()
+      for (const q of waveOf(n)) count.set(q.k, (count.get(q.k) || 0) + 1)
+      const list = [...count].map(([k, c]) => t('ui.guard.mixitem', { name: t(pestDefs[k as keyof typeof pestDefs].key), n: c })).join(' ')
+      return t('ui.guard.sum', { n, c: m.s.guard.cleared }) + ' · ' + t('ui.guard.mix', { n, list })
+    },
     selText: (i) => {
-      const d = m.s.guard.d.find((q) => q.i === i)
-      return d ? t(guardDef[d.k].key) : ''
+      const b = m.s.guard.d.find((q) => q.i === i)
+      if (!b) return ''
+      const d = guardDef[b.k]
+      let text = t('ui.guard.sel', { name: t(d.key), lv: b.lv })
+      if (d.catches) text += ' · ' + t('ui.guard.catches', { n: catchesOf(d, b.lv) })
+      // The goods its next level wants, and how many the supply shed holds.
+      if (b.lv < MAXLV) {
+        const c = upCost(d, b.lv + 1)
+        if (c.n) text += ' · ' + t('ui.guard.shed', { item: t(goods[c.item]), have: m.shedHas(c.item), need: c.n })
+      }
+      return text
+    },
+    refund: (i) => {
+      const b = m.s.guard.d.find((q) => q.i === i)
+      return b ? m.guardRefund(b) : 0
+    },
+    upgrade: {
+      label: (i) => {
+        const b = m.s.guard.d.find((q) => q.i === i)
+        if (!b || b.lv >= MAXLV) return t('ui.build.upmax')
+        const c = upCost(guardDef[b.k], b.lv + 1)
+        return c.n ? t('ui.build.upgoods', { n: b.lv + 1, cash: fmt(c.cash), item: t(goods[c.item]), k: c.n }) : t('ui.build.up', { n: b.lv + 1, cash: fmt(c.cash) })
+      },
+      why: (i) => m.guardUpWhy(i),
+      run: (i) => m.guardUpgrade(i),
+      whyText: (i) => {
+        const why = m.guardUpWhy(i)
+        const b = m.s.guard.d.find((q) => q.i === i)
+        if (why === 'goods' && b) {
+          const c = upCost(guardDef[b.k], b.lv + 1)
+          return t('ui.build.why.goods', { item: t(goods[c.item]), have: m.shedHas(c.item), need: c.n })
+        }
+        return t('ui.build.why.' + why)
+      },
     },
   }
   const board = () => (m.s.region === GUARD ? guardBoard : townBoard)
@@ -246,6 +289,19 @@ export function buildMode(dep: Deps) {
     dep.changed()
     render()
   }
+  function upgrade(i: number) {
+    const B = board()
+    if (!B.upgrade) return
+    if (B.upgrade.why(i)) {
+      dep.toast2(B.upgrade.whyText(i))
+      dep.sound('sad')
+      return
+    }
+    if (!B.upgrade.run(i)) return
+    dep.sound('tier')
+    dep.changed()
+    render()
+  }
   function cancel() {
     const sc = scene()
     if (sc) {
@@ -296,7 +352,11 @@ export function buildMode(dep: Deps) {
       return
     }
     const sc = scene()
-    if (sc) sc.ghost = null
+    if (sc) {
+      sc.ghost = null
+      // (Nothing stays highlighted on the map once the bar is back to the cards.)
+      sc.selB = sc.selRoad = -1
+    }
     st.mode = 'browse'
     st.sel = st.road = -1
     dep.sound('put')
@@ -332,7 +392,10 @@ export function buildMode(dep: Deps) {
     if (!st.on) return
     const g = scene()?.ghost
     const B = board()
-    const key = [s.region, st.mode, st.sel, st.road, g?.k, g?.moving, B.lv(), B.canUndo(), Math.floor(s.cash / 50)].join('|')
+    // (Only what the bar shows: redrawing it as coins tick up would swap a button out from under a finger
+    // between touching it and letting go, 1.21.0.)
+    const up = st.mode === 'edit' && B.upgrade && st.sel >= 0 ? B.upgrade.why(st.sel) + B.upgrade.label(st.sel) : ''
+    const key = [s.region, st.mode, st.sel, st.road, g?.k, g?.moving, B.lv(), B.canUndo(), st.mode === 'edit' ? B.selText(st.sel) + up : ''].join('|')
     if (key === shown) return
     shown = key
     acts.replaceChildren()
@@ -346,7 +409,13 @@ export function buildMode(dep: Deps) {
         button(acts, 'bmove', '✥ ' + t('ui.build.move'), () => pick(b.k, b.i), 'primary')
         if (B.def(b.k).turn || s.region === TOWN) button(acts, 'brot', '⟳ ' + t('ui.build.turn'), turn)
       }
-      const refund = Math.round((b ? B.def(b.k).cost : B.road?.cost || 0) * 0.8)
+      const refund = b && B.refund ? B.refund(b.i) : Math.round((b ? B.def(b.k).cost : B.road?.cost || 0) * 0.8)
+      // (A defense goes up a level here: coins and goods from the supply shed, 1.21.0.)
+      if (b && B.upgrade) {
+        const up = B.upgrade
+        const u = button(acts, 'bup', '⬆ ' + up.label(b.i), () => upgrade(b.i), up.why(b.i) ? '' : 'primary')
+        u.disabled = up.why(b.i) === 'max'
+      }
       button(acts, 'bdel', '🗑 ' + t('ui.build.del', { n: fmt(refund) }), remove, 'warn')
       button(acts, 'bcancel', '✕ ' + t('ui.build.cancel'), cancel)
     }

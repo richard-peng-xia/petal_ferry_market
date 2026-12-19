@@ -2580,6 +2580,18 @@ export function station(p: Station, state = 0) {
         b(-58, -92, 116, 8, 2, '#a8784a', ink, 1.5)
         for (let k = 0; k < 4; k++) at(-45 + k * 30, -100, 0.95, () => item([54, 55, 56, 54][k]))
         for (let k = 0; k < 3; k++) at(-30 + k * 30, -74, 1, () => item([55, 54, 55][k]))
+      } else if (k === 'shelf' && id === 'g.shed') {
+        // 守护田园's supply shed (1.21.0): a little plank shed with a green roof, crates by the door.
+        b(-62, -120, 124, 96, 4, '#c89058', ink, 3)
+        for (let j = 1; j < 6; j++) line('#a8703a', 1.5, -62 + j * 21, -116, -62 + j * 21, -26)
+        poly('#4a9160', ink, 3, -74, -114, 0, -156, 74, -114)
+        b(-18, -86, 36, 62, [12, 12, 0, 0], '#7a4a2a', ink, 2.5)
+        for (const a of [-50, 30]) {
+          b(a, -44, 22, 20, 2, '#d8a85a', ink, 1.6)
+          line('#a8783a', 1.4, a, -34, a + 22, -34)
+        }
+        at(44, -60, 0.7, () => item(22))
+        at(-40, -60, 0.7, () => item(44))
       } else if (k === 'shelf' && id === 'n.dshelf') {
         // The dumpling house counter: a red awning with lanterns and a stack of steamer baskets.
         counter('#f4d4a8', '#c8584a')
@@ -3576,7 +3588,11 @@ export function guardPiece(k: string, w: number, h: number, lv = 1) {
       e(4, -96, 1.8, 1.8, ink)
       e(0, -104, 24, 6, '#e8c86a', ink, 1.6)
       b(-12, -118, 24, 14, [8, 8, 2, 2], '#e8c86a', ink, 1.6)
-      if (lv > 1) e(0, -66, 6, 6, '#ffd166', ink, 1)
+      // (A scarf, from level 2: it looks more alive.)
+      if (lv > 1) {
+        b(-16, -54, 32, 7, 3, '#5aa0d8', ink, 1.4)
+        b(6, -52, 7, 16, 2, '#5aa0d8', ink, 1.2)
+      }
     } else if (k === 'sprinkler') {
       e(0, -8, 18, 7, '#8a8a8a', ink, 1.5)
       b(-4, -40, 8, 34, 2, '#5a8ab0', ink, 1.5)
@@ -3588,6 +3604,44 @@ export function guardPiece(k: string, w: number, h: number, lv = 1) {
       poly('#c8483a', ink, 2.5, -48, -50, 0, -86, 48, -50)
       b(-16, -40, 32, 36, [14, 14, 0, 0], '#5a3a2a', ink, 2)
       e(0, -2, 22, 6, '#e8e0d0', ink, 1.5)
+      if (lv > 1) e(22, -10, 9, 5, '#f0a060', ink, 1.2)
+    } else if (k === 'cat') {
+      // A round basket with a cushion (the cat itself pounces about, drawn by the renderer).
+      e(0, -14, 26, 14, '#c89a5a', ink, 2.2)
+      for (let j = -2; j <= 2; j++) line('#a8783a', 1.5, j * 9, -24, j * 9 + 3, -4)
+      e(0, -22, 20, 6, '#e87a8a', ink, 1.6)
+      if (lv > 1) e(16, -26, 6, 4, '#d8d8e0', ink, 1.2)
+    } else if (k === 'hive') {
+      // A white bee box on legs; bees about it.
+      for (const a of [-14, 14]) line(ink, 2.5, a, -16, a, -2)
+      b(-20, -56, 40, 40, 4, '#f4ecd8', ink, 2.2)
+      for (const y of [-44, -32]) line('#c8b890', 1.5, -18, y, 18, y)
+      b(-24, -62, 48, 8, 3, '#d8a050', ink, 2)
+      b(-6, -24, 12, 5, 2, '#5a3a2a')
+      for (const [x, y] of [[-26, -70], [22, -76], [30, -58]]) {
+        e(x, y, 4, 3, '#ffd166', ink, 1)
+        line(ink, 1.2, x - 1, y - 3, x - 1, y + 3)
+      }
+    } else if (k === 'net') {
+      // A net trap on the path: two pegs and a loose net between them, a little bell.
+      for (const a of [-22, 22]) b(a - 3, -30, 6, 28, 2, '#a8783a', ink, 1.4)
+      for (let j = 0; j < 5; j++) line('#7a6a5a', 1.2, -20 + j * 10, -28, -14 + j * 8, -6)
+      for (let j = 0; j < 3; j++) line('#7a6a5a', 1.2, -20, -26 + j * 9, 20, -26 + j * 9)
+      e(0, -32, 4, 4, '#ffd166', ink, 1.2)
+    } else if (k === 'chime') {
+      // A post with a little roof and hanging chimes (clay cups from level 2).
+      b(-3, -100, 6, 98, 2, '#a8783a', ink, 1.5)
+      poly('#5aa0a0', ink, 2, -24, -96, 0, -112, 24, -96)
+      for (const a of [-14, -4, 6, 16]) {
+        line(ink, 1, a, -96, a, -80 - (a % 3) * 3)
+        if (lv > 1) b(a - 4, -82 - (a % 3) * 3, 8, 9, [1, 1, 4, 4], '#d88a6a', ink, 1)
+        else b(a - 2, -82 - (a % 3) * 3, 4, 14, 1, '#c8d8e0', ink, 1)
+      }
+    }
+    // Level stars under the defense (level 2 and 3).
+    for (let j = 1; j < lv; j++) {
+      const x = (j - lv / 2) * 16
+      poly('#ffd166', ink, 1.2, x, -13, x + 3, -7, x + 9, -6, x + 4, -2, x + 6, 4, x, 1, x - 6, 4, x - 4, -2, x - 9, -6, x - 3, -7)
     }
   })
 }
@@ -3621,6 +3675,32 @@ export function critter(k: string, frame: number) {
       poly('#8a5a2a', ink, 1.5, 10, -30, 14, -40, 16, -30)
       for (const a of [-10, 8]) line(ink, 3, a, -8, a + leg, 0)
       line('#c88a4a', 3, -18, -18, -26, -26)
+    } else if (k === 'cat') {
+      const leg = frame ? 3 : -3
+      e(0, -14, 15, 8, '#f0a050', ink, 2)
+      e(14, -22, 9, 8, '#f4b060', ink, 2)
+      poly('#f0a050', ink, 1.4, 8, -27, 10, -36, 14, -28)
+      poly('#f0a050', ink, 1.4, 15, -28, 20, -35, 21, -26)
+      e(17, -23, 1.5, 1.5, ink)
+      for (const a of [-9, 7]) line(ink, 2.5, a, -7, a + leg, 0)
+      line('#f0a050', 3, -14, -16, -22, -30 + frame * 4)
+      for (const a of [-6, 0]) line('#c87a30', 1.5, a, -21, a + 2, -9)
+    } else if (k === 'mouse') {
+      const up = frame ? -2 : 0
+      e(0, -8 + up, 10, 6, '#a8a0a0', ink, 1.6)
+      e(9, -10 + up, 5, 4.5, '#b8b0b0', ink, 1.6)
+      e(7, -15 + up, 3.5, 3.5, '#e8b8c0', ink, 1.2)
+      e(12, -11 + up, 1.2, 1.2, ink)
+      line('#c89890', 1.5, -10, -7 + up, -20, -12 + up)
+    } else if (k === 'mole') {
+      // Mostly a moving mound of earth; now and then a little nose and paws pop out.
+      e(0, -6, 20, 9, '#8a6a4a', ink, 2)
+      for (const [x, y] of [[-10, -9], [4, -12], [12, -6]]) e(x, y, 3, 2, '#6a4a2a')
+      if (frame) {
+        e(8, -16, 8, 7, '#5a4a5a', ink, 1.6)
+        e(14, -16, 3, 2.5, '#e8a0b0', ink, 1)
+        for (const a of [2, 12]) e(a, -9, 3, 2, '#e8b0b8', ink, 1)
+      }
     }
   })
 }

@@ -22,7 +22,7 @@ import {
 import { Market, slots, front, queueSpot, padCost, statOf, windFactor, LAND_WAIT, near, dayPhase, type Guest } from './game'
 import { boatPeriod, slotPos, SLOTS, fmt, cutRadius, pushed, toolNames, spots, zones, findKinds, perches, shops, stations } from './data'
 import { townBuilding, roadTile, roadStrip, townGrid, footCell, dragHandle, townSite, litter as litterArt, reachRing, noteBoard, guardPiece, critter } from './art'
-import { GUARD, guardDef, gsize, gmiddle, pathCells, GCOLS, GROW0, GROW1, FIELD_X } from './guard'
+import { GUARD, guardDef, gsize, gmiddle, pathCells, GCOLS, GROW0, GROW1, FIELD_X, reachOf, pestDefs } from './guard'
 import { TOWN, townDef, size as townSize, cell, cellXY, isSquare, AREA, ROW0, ROW1, COLS, middle as townMiddle } from './town'
 import { terrain, station, makeSprite, tag, banner, person, beltTile, railTile, palettes, ferryBoat, windmillBlades, cableTower, cableWire, gondola, sailboat, craneSprite, toolWheels } from './art'
 import { guide } from './guide'
@@ -216,29 +216,47 @@ export class Island extends Phaser.Scene {
       for (const a of this.fx) if (a.kind === 'built' && a.g === b.i && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 9) * 0.18 * (1 - (this.seconds - a.start) / 0.7)
       const W = w * X + 60,
         H = h * Y + 150
-      this.image('gp_' + b.k + '_' + b.lv, cx, by - (H / 2 - 10) * k, W * (2 - k), H * k, by, () => guardPiece(b.k, w, h, b.lv))
-      // A sprinkler at work sprays while pests are near.
-      if (b.k === 'sprinkler' && m.waveOn && !s.motion) for (let j = 0; j < 4; j++) this.icon('ripple', cx + Math.cos(this.seconds * 3 + j * 1.6) * 40, by - 20 + Math.sin(this.seconds * 3 + j * 1.6) * 20, 0.6, by - 1).setAlpha(0.5)
+      for (const a of this.fx) if (a.kind === 'upgraded' && a.pos.x === gmiddle(b).x && this.seconds - a.start < 0.7 && !s.motion) k = 1 + Math.sin((this.seconds - a.start) * 12) * 0.22 * (1 - (this.seconds - a.start) / 0.7)
+      // (A net trap that has caught its fill lies sprung, faded, until it is set again.)
+      const net = d.onPath ? m.nets.get(b.i) : undefined
+      const img = this.image('gp_' + b.k + '_' + b.lv, cx, by - (H / 2 - 10) * k, W * (2 - k), H * k, d.onPath ? by - 40 : by, () => guardPiece(b.k, w, h, b.lv))
+      if (net && net.left <= 0) img.setAlpha(0.45)
+      // A sprinkler at work sprays, a hive's bees buzz out, a wind chime sways while a wave is on.
+      if (m.waveOn && !s.motion) {
+        if (b.k === 'sprinkler') for (let j = 0; j < 4; j++) this.icon('ripple', cx + Math.cos(this.seconds * 3 + j * 1.6) * 40, by - 20 + Math.sin(this.seconds * 3 + j * 1.6) * 20, 0.6, by - 1).setAlpha(0.5)
+        if (b.k === 'hive') {
+          const reach = reachOf(d, b.lv) * 0.7
+          for (let j = 0; j < 3 + b.lv * 2; j++) {
+            const a = this.seconds * (1.5 + j * 0.13) + j * 2.1
+            this.icon('spark', cx + Math.cos(a) * reach * X * 0.8, by - 40 + Math.sin(a * 1.3) * reach * Y * 0.6, 0.28, by + 2)
+          }
+        }
+        if (b.k === 'chime') img.setRotation(Math.sin(this.seconds * 3 + b.i) * 0.04)
+      }
       if (this.buildOn || this.selB === b.i) {
-        const c = gmiddle(b)
-        this.image('reach' + d.range, c.x * X, c.y * Y, d.range * 2 * X + 8, d.range * 2 * Y + 8, -3.3, () => reachRing(d.range)).setAlpha(this.selB === b.i ? 1 : 0.35)
+        const c = gmiddle(b),
+          reach = reachOf(d, b.lv)
+        this.image('reach' + reach.toFixed(2), c.x * X, c.y * Y, reach * 2 * X + 8, reach * 2 * Y + 8, -3.3, () => reachRing(reach)).setAlpha(this.selB === b.i ? 1 : 0.35)
       }
       if (this.selB === b.i) for (let yy = b.y; yy < b.y + h; yy++) for (let xx = b.x; xx < b.x + w; xx++) this.image('foot1', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(true))
     }
-    // Watchdogs.
+    // Watchdogs and cats.
     for (const [, dog] of m.dogs) {
       const moving = dog.target >= 0
       const frame = moving && !s.motion ? Math.round(this.seconds * 10) % 2 : 0
-      this.image('critdog' + frame, dog.x * X, dog.y * Y - 30, 80, 70, dog.y * Y, () => critter('dog', frame))
+      const sz = dog.k === 'cat' ? 0.85 : 1
+      this.image('crit' + dog.k + frame, dog.x * X, dog.y * Y - 30 * sz, 80 * sz, 70 * sz, dog.y * Y, () => critter(dog.k, frame))
     }
     // Pests.
     for (const p of m.pests) {
       const x = p.x * X
       if (Math.abs(x - this.cx) > range) continue
-      const fly = p.k === 'crow'
-      const frame = s.motion ? 0 : Math.round(p.hop * (fly ? 8 : 6)) % 2
-      const lift = fly ? 46 + Math.sin(p.hop * 3) * 6 : frame ? 6 : 0
-      const img = this.image('crit' + p.k + frame, x, p.y * Y - 36 - lift, 96, 84, p.y * Y + (fly ? 200 : 0), () => critter(p.k, frame))
+      const fly = p.k === 'crow',
+        small = p.k === 'mouse' ? 0.7 : 1
+      // (A mole is a mound moving along the path, its nose popping out now and then.)
+      const frame = s.motion ? 0 : p.k === 'mole' ? Number(p.hop % 2.4 < 0.6 || p.st !== 'go') : Math.round(p.hop * (fly ? 8 : p.k === 'mouse' ? 10 : 6)) % 2
+      const lift = fly ? 46 + Math.sin(p.hop * 3) * 6 : frame && p.k !== 'mole' ? 6 * small : 0
+      const img = this.image('crit' + p.k + frame, x, p.y * Y - 36 * small - lift, 96 * small, 84 * small, p.y * Y + (fly ? 200 : 0), () => critter(p.k, frame))
       // Heading back west (frightened, or off with a pumpkin): turned round, a little ! above.
       img.setFlipX(p.st !== 'go')
       if (p.st === 'flee') {
@@ -246,7 +264,7 @@ export class Island extends Phaser.Scene {
         q.setDisplaySize(q.displayWidth * 0.65, q.displayHeight * 0.65)
       }
       else if (p.f > 0) {
-        const fr = p.f / (p.k === 'crow' ? 6 : 10)
+        const fr = p.f / pestDefs[p.k].fright
         this.image('foot1', x, p.y * Y + 6, 40 * Math.min(1, fr), 6, p.y * Y + 1, () => footCell(true)).setAlpha(0.9)
       }
     }
@@ -254,11 +272,13 @@ export class Island extends Phaser.Scene {
     // The grid west of the field, the path cells marked as off limits.
     const cols = FIELD_X - 2
     this.image('ggrid' + cols, ((2 + FIELD_X - 1) / 2) * X, ((GROW0 + GROW1) / 2) * Y, (cols - 1) * X, (GROW1 - GROW0) * Y, -3.6, () => townGrid(cols - 1, GROW1 - GROW0)).setAlpha(0.6)
+    // (With a net trap out, the other way round: the path cells are where it may go.)
+    const onPath = !!g && guardDef[g.k].onPath
     for (const c of pathCells) {
       const x = c % GCOLS,
         y = Math.floor(c / GCOLS)
-      if (Math.abs((x + 0.5) * X - this.cx) > range || x >= FIELD_X - 1) continue
-      this.image('foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.45, () => footCell(false)).setAlpha(0.25)
+      if (Math.abs((x + 0.5) * X - this.cx) > range || x >= FIELD_X - 1 || x < 2) continue
+      this.image(onPath ? 'foot1' : 'foot0', (x + 0.5) * X, (y + 0.5) * Y, X, Y, -3.45, () => footCell(onPath)).setAlpha(onPath ? 0.3 : 0.25)
     }
     if (!g) return
     const d = guardDef[g.k]
@@ -266,8 +286,9 @@ export class Island extends Phaser.Scene {
     const cx = (g.x + w / 2) * X,
       by = (g.y + h) * Y
     for (let yy = g.y; yy < g.y + h; yy++) for (let xx = g.x; xx < g.x + w; xx++) this.image(g.ok ? 'foot1' : 'foot0', (xx + 0.5) * X, (yy + 0.5) * Y, X, Y, -3.4, () => footCell(g.ok))
-    const c = gmiddle(g)
-    this.image('reach' + d.range, c.x * X, c.y * Y, d.range * 2 * X + 8, d.range * 2 * Y + 8, -3.3, () => reachRing(d.range))
+    const c = gmiddle(g),
+      reach = reachOf(d, 1)
+    this.image('reach' + reach.toFixed(2), c.x * X, c.y * Y, reach * 2 * X + 8, reach * 2 * Y + 8, -3.3, () => reachRing(reach))
     const W = w * X + 60,
       H = h * Y + 150
     this.image('gp_' + g.k + '_1', cx, by - H / 2 + 10, W, H, 960, () => guardPiece(g.k, w, h, 1)).setAlpha(0.8).setTint(g.ok ? 0xb8ffc4 : 0xff9a8a)
@@ -1460,6 +1481,18 @@ export class Island extends Phaser.Scene {
           const q = this.text(t('ui.squeak'), X0 + 20, Y0 - 76 - rr * 30, true, -1, 952)
           q.setDisplaySize(q.displayWidth * 0.8, q.displayHeight * 0.8)
           for (let j = 0; j < 3; j++) this.icon('coin', X0 - 20 + j * 20, Y0 - 50 - Math.sin(rr * 3 + j) * 30, 0.5, 951).setAlpha(Math.max(0, 1.1 - rr))
+        }
+        continue
+      }
+      // 1.21.0: a pest caught in a net trap; a defense going up a level.
+      if (a.kind === 'netted') {
+        if (rr < 1) this.image('gp_net_1', X0, Y0 - 30 - rr * 10, 70, 70, 952, () => guardPiece('net', 1, 1, 1)).setAlpha(1 - rr * 0.6).setRotation(rr * 0.4)
+        continue
+      }
+      if (a.kind === 'upgraded') {
+        for (let j = 0; j < 10 * many; j++) {
+          const h = j * 0.63
+          this.icon(j % 2 ? 'spark' : 'star', X0 + Math.cos(h) * rr * 90, Y0 - 80 - Math.sin(h) * rr * 70 - rr * 30, 0.55 * (1 - rr * 0.4), 952).setAlpha(Math.max(0, 1.2 - rr))
         }
         continue
       }

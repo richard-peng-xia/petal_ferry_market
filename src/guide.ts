@@ -1,7 +1,7 @@
 import { byId as P, t, regions, jobById, machineById, goods, stations, importsOf, shops, type Station } from './data'
 import { Market, padCost, slots, statOf, LAND_WAIT } from './game'
 import { TOWN, townDef } from './town'
-import { GUARD } from './guard'
+import { GUARD, guardDef } from './guard'
 // The hint always reflects the current situation, so it recovers after any detour.
 export type Hint = { text: string; id: string }
 const h = (k: string, id = '', v: Record<string, string | number> = {}): Hint => ({ text: t(k, v), id })
@@ -173,6 +173,9 @@ export function guide(m: Market): Hint {
   }
   // 守护田园 (1.20.0): before the first wave, how it works.
   if (r === GUARD && !s.guard.d.length && s.guard.wave === 1) return h('g.guard.start')
+  // 1.21.0: moles are coming and nothing can reach them; goods for an upgrade are waiting in the shed.
+  if (r === GUARD && !m.waveOn && s.guard.wave >= 4 && !s.guard.d.some((b) => guardDef[b.k].onPath || b.k === 'cat')) return h('g.guard.mole')
+  if (r === GUARD && !m.waveOn && s.guard.d.every((b) => b.lv === 1) && s.guard.d.some((b) => !m.guardUpWhy(b.i))) return h('g.guard.up', 'g.shed')
   // The town (1.18.0): how to start, a house no road reaches, a first shop.
   if (r === TOWN) {
     const tw = s.town
